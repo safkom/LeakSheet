@@ -38,3 +38,31 @@ Confirmed in code, not yet fixed. Each needs a live check or an owner decision f
 - **A cover that times out is missed for the session** (`ImageCache.loadImage`).
 
 Pick these up when a user reports one, or as the next fix batch.
+
+### Open findings from the 2026-11-23 audit
+
+- **No backups** of the server's `.env`, the GlitchTip database (`pg_dump`), the Uptime
+  Kuma data directory or the CasaOS app definitions. The owner deferred it. The target
+  (a disk on the server, a pull from the Mac, or a cloud bucket) is the open decision.
+- **sentry-sdk 3.0**: `enable_logs` and `send_default_pii` are removed, the logging
+  integration becomes opt-in, `ignore_logger_for_sentry_logs` is renamed
+  `ignore_logger`, and self-hosted Sentry needs 26.4.2+ for the new span format. It is
+  unknown whether GlitchTip accepts it. Migrate on a branch, then confirm in GlitchTip
+  that an API log line and an error arrive.
+- **Starlette's TestClient** warns that `httpx` support is deprecated in favour of
+  `httpx2`. Add `httpx2` to the dev group when a Starlette release drops `httpx`.
+- **Badge colours mix three dimensions**: blue is Lossless and also Full, green is OG
+  File and also CD Quality, red is Snippet and also Low Quality. One hue family per
+  dimension (quality, availability, type) would make the colour readable. Owner decision.
+- **Explore Trackers shows initials** where Recent shows cover art for the same tracker.
+  `/trackers` carries no artwork; adding it would let the list show covers.
+- **Persisted cover keys go stale**: about four `/image-proxy?url=leaksheet:art/v2/<key>`
+  requests a day answer 404. The likely cause is a key saved in favourites, history or
+  recents that outlives the server's 30-day `_IMAGE_ALIAS_TTL`. Confirm, then fall back to
+  the original URL or refresh the key.
+- **"OG Filename" without a colon stays in the notes** (Ye: "Love Me The Most [V9]"), so
+  the line is neither extracted nor stripped.
+- **`BGTaskScheduler.submit` is deprecated** in the iOS 27.2 SDK (`LoadActivity.swift`).
+  The replacement, `submitTaskRequest`, calls back on the scheduler's queue, so its
+  closure needs `@Sendable`: a main-actor closure there traps, as in 1.0.1. Verify on a
+  device.
