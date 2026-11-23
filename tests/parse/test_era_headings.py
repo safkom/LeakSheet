@@ -69,14 +69,18 @@ class TestSubEraHeadingRows:
         artist = parse_sheet(self.HTML, "SynthWave")
         assert artist.parse_metadata.unmatched_rows_total == 0
 
-    def test_single_line_label_beside_a_range_is_a_section(self):
+    def test_single_line_label_beside_a_range_is_not_a_heading(self):
+        # Only the two-line form is seen in trackers; a one-line label would inherit
+        # the group of an earlier two-line heading.
         html = _table(
             _row("1 Full", "Neon Nights", "(2020) (Neon Nights begins)"),
-            _row("", "", "Bonus Sessions", "(Jan 1, 2021) (Bonus Sessions begin)"),
             _song("Neon Nights", "Glass City"),
+            _row("", "", "Bonus Sessions", "(Jan 1, 2021) (Bonus Sessions begin)"),
+            _song("Neon Nights", "Static Dreams"),
         )
         artist = parse_sheet(html, "SynthWave")
-        assert _sections(artist.eras[0]) == [(None, "Bonus Sessions", ["Glass City"])]
+        assert [s.name for s in artist.eras[0].sections] == [""]
+        assert artist.parse_metadata.unmatched_rows_total == 1
 
     def test_alias_line_is_not_a_section(self):
         html = _table(
@@ -132,6 +136,28 @@ class TestImageOnlyEraNames:
         artist = parse_sheet(self.HTML, "SynthWave")
         assert [e.name for e in artist.eras] == ["Glass Garden", "Prism", "Untitled Era 3"]
 
+    def test_derived_name_never_takes_a_real_eras_name(self):
+        # A scrapped era's range often ends with the next album's release.
+        html = _table(
+            _row("1 Full", '<img src="https://example.com/a.png">',
+                 "(2019) (Prism is released)<br>(2021) (Neon Nights is released)"),
+            _row('<img src="https://example.com/a.png">', "Glass City", "A demo.", "2:10", "Demo", "Full", "CD Quality"),
+            _row("1 Full", "Neon Nights", "(2021) (Neon Nights is released)"),
+            _song("Neon Nights", "Static Dreams"),
+        )
+        assert [e.name for e in parse_sheet(html, "SynthWave").eras] == ["Untitled Era 1", "Neon Nights"]
+
+    def test_a_shared_derived_name_goes_to_the_later_era(self):
+        html = _table(
+            _row("1 Full", '<img src="https://example.com/a.png">',
+                 "(2019) (Prism is released)<br>(2021) (Neon Nights is released)"),
+            _row('<img src="https://example.com/a.png">', "Glass City", "A demo.", "2:10", "Demo", "Full", "CD Quality"),
+            _row("1 Full", '<img src="https://example.com/b.png">',
+                 "(2020) (Neon Nights begins recording)<br>(2021) (Neon Nights is released)"),
+            _row('<img src="https://example.com/b.png">', "Static Dreams", "A demo.", "2:10", "Demo", "Full", "CD Quality"),
+        )
+        assert [e.name for e in parse_sheet(html, "SynthWave").eras] == ["Untitled Era 1", "Neon Nights"]
+
 
 @pytest.mark.parametrize("description,timeline,expected", [
     ("Untold Static is the fifth album by SynthWave.", [], "Untold Static"),
@@ -142,7 +168,13 @@ class TestImageOnlyEraNames:
     (None, [("2001", "Prism begins recording"), ("2002", "Prism Is Released")], "Prism"),
     (None, [("2019", "'Fine Glass' is released"), ("2021", "'Neon Hearts' is released")], "Neon Hearts"),
     (None, [("2001", "Untold Static releases")], "Untold Static"),
+    (None, [("2001", "Glass Garden officially releases")], "Glass Garden"),
+    (None, [("2001", "Glass Garden is officially released")], "Glass Garden"),
+    (None, [("2001", "The Neon Years is released")], "The Neon Years"),
     # A clause, a pronoun or a non-album subject is not a name.
+    (None, [("2004", "The album is released")], None),
+    (None, [("2004", "It is released")], None),
+    ("The debut album is the band's most celebrated record.", [], None),
     ("The very first EP released by SynthWave, Glass was the true beginning.", [], None),
     ("A week after the compilation album Prism was released, the band toured.", [], None),
     ("This era is the band's darkest album.", [], None),

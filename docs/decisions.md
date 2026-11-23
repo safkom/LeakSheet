@@ -796,14 +796,20 @@ now asks `_derived_era_name` first. It takes the era's own text, in this order:
 
 1. The description's subject, when the description opens "<Name> is/was the|an|a …"
    and names a record (album, EP, mixtape, working title …) within 40 characters.
-   No comma in the subject, and pronoun or "the album" subjects do not count.
-2. The last "<Name> is released" / "<Name> releases" event in the era's timeline.
-   The last one, because an era's timeline often opens with the previous release.
+2. The last "<Name> is (officially) released" / "<Name> (officially) releases" event in
+   the era's timeline. The last one, because a timeline often opens with the previous
+   release.
 
-Both patterns are strict on purpose. A looser subject rule named Justin Bieber eras
-"A week after the compilation album My Worlds" and "While working on Believe"; a
-wrong name misleads more than "Untitled Era N". Over the 2,766 cached tabs the rule
-named 24 distinct eras and changed nothing else.
+Neither may be a pronoun ("It is released") or an article or possessive before a
+lowercase word ("The album", "The debut album"); "The Neon Years" passes. Both patterns
+are strict on purpose. A looser subject rule named Justin Bieber eras "A week after the
+compilation album My Worlds" and "While working on Believe"; a wrong name misleads more
+than "Untitled Era N".
+
+A derived name never takes a name a named era already has, and when two nameless eras
+derive the same name only the last keeps it: a scrapped era's range usually ends with
+the next album's release ("(2021) (Neon Nights is released)"), and renaming the real
+"Neon Nights" to "Neon Nights (2)" would move its cover-art key and its favourites.
 
 ## parser.py::backfill-era-priority — image-only header backfill ordering
 
@@ -842,11 +848,13 @@ released)`. As a two-cell multi-line row it matched no rule, so the throwaways l
 in the previous section (one "UNAVAILABLE" section held 54 songs from two sub-eras).
 
 `_sub_era_heading` takes a row of exactly two text cells, one of which is all timeline
-lines, the other a label of one or two short lines outside the data columns. The first
-line of a two-line label becomes an empty section, which `_consolidate_group_labels`
-turns into the group of the sections below it; the last line becomes a section whose
-`notes` keep the range. Not a heading:
+lines, the other a label of exactly two short lines outside the data columns. The first
+line becomes an empty section, which `_consolidate_group_labels` turns into the group
+of the sections below it; the second becomes a section whose `notes` keep the range.
+Not a heading:
 
+- a one-line label: no tracker uses that form, and its section would inherit the
+  group of an earlier two-line heading;
 - a label whose second line is parenthesised: `Name\n(alias)` names a record;
 - any such row in a tab without stats era headers (`flat_era_mode`): there it heads an
   era that the following rows name in their Era column (Childish Gambino's release
