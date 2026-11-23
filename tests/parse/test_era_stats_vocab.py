@@ -146,6 +146,17 @@ class TestVocabularyBoundaries:
     def test_visual_media_and_plural_loss_counts(self, cell):
         assert era_stats_match(cell)
 
+    @pytest.mark.parametrize("cell", [
+        # Copy and outtake counts head eras alone ("1 Album Copy"), so they are
+        # leak-status words: unmatched, the stats cell became the era's name.
+        "1 Album Copy",
+        "2 Copies 1 Outtake",
+        "12 Full\n1 Copie",
+        "3 Outtakes",
+    ])
+    def test_copy_and_outtake_counts(self, cell):
+        assert era_stats_match(cell)
+
     def test_one_music_video_pair_is_not_a_stats_cell(self):
         # Release-type vocabulary still needs two pairs, so an era NAMED after
         # a video ("1 Music Video Special") is untouched.

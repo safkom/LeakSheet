@@ -686,6 +686,7 @@ ERA_STATS_PATTERN = re.compile(
     r"|tracks?|songs?"
     r"|Released|Deleted|Losts?|Privated"
     r"|Confirmed|Rumou?red"
+    r"|Album Cop(?:y|ies)|Cop(?:y|ies|ie)|Outtakes?"                   # Korn, Deftones ("1 Copie")
     r")\b",
     re.IGNORECASE,
 )
@@ -1047,10 +1048,38 @@ def _is_dynamic_section_label(row: list[_Cell], col_map: dict[str, int]) -> str 
     if any(c.links for _, c in non_empty):
         return None
     # Must not be in data columns (quality, track_length, etc.)
-    data_cols = {col_map.get(k) for k in ("quality", "track_length", "available_length", "links")} - {None}
-    if text_cell[0] in data_cols:
+    if text_cell[0] in _data_columns(col_map):
         return None
     return label
+
+
+def _data_columns(col_map: dict[str, int]) -> set[int]:
+    return {col_map.get(k) for k in ("quality", "track_length", "available_length", "links")} - {None}
+
+
+def _is_range_cell(text: str) -> bool:
+    """Every line is a '(date) (event)' timeline entry."""
+    lines = [ln for ln in text.split("\n") if ln.strip()]
+    return bool(lines) and len(parse_timeline(text)) == len(lines)
+
+
+def _sub_era_heading(row: list[_Cell], col_map: dict[str, int]) -> tuple[list[str], str] | None:
+    """(label lines, range) for a heading that pairs a short label with the sub-era's
+    '(date) (event)' range — see docs/decisions.md::parser.py::sub-era-heading-range."""
+    non_empty = [(i, c) for i, c in enumerate(row) if c.text.strip()]
+    if len(non_empty) != 2 or any(c.links for _, c in non_empty):
+        return None
+    ranges = [ic for ic in non_empty if _is_range_cell(ic[1].text)]
+    if len(ranges) != 1:
+        return None
+    label_idx, label_cell = next(ic for ic in non_empty if ic is not ranges[0])
+    lines = [ln.strip() for ln in label_cell.text.split("\n") if ln.strip()]
+    if not 1 <= len(lines) <= 2 or any(len(ln) > 60 for ln in lines) or label_idx in _data_columns(col_map):
+        return None
+    # "Name\n(alias)" names a record, not a group over a section.
+    if len(lines) == 2 and _is_parenthesised(lines[1]):
+        return None
+    return lines, ranges[0][1].text.strip()
 
 
 def _is_empty_row(row: list[_Cell]) -> bool:
@@ -2234,6 +2263,14 @@ class _SheetWalk:
             if spill_events:
                 era.timeline = list(era.timeline or []) + spill_events
                 return True
+        # Without stats headers such a row heads an era its rows name, not a sub-era.
+        heading = None if self.flat_era_mode else _sub_era_heading(row, self.col_map)
+        if heading:
+            # A two-line label's first line becomes the group of the sections below it.
+            lines, sub_era_range = heading
+            era.sections.extend(Section(name=line) for line in lines[:-1])
+            era.sections.append(Section(name=lines[-1], notes=sub_era_range))
+            return True
         dyn_label = _is_dynamic_section_label(row, self.col_map)
         if dyn_label:
             era.sections.append(Section(name=dyn_label))
@@ -2423,6 +2460,40 @@ def _rejoin_split_aliases(alts: list[str], titles: set[str]) -> list[str]:
     return out
 
 
+# "<Name> is the fifth album …", "<Name> was the working title …": a clause-free subject
+# introduced as a record. Bounded quantifiers keep both patterns linear on hostile cells.
+_ERA_DESC_SUBJECT_RE = re.compile(
+    r"^['\"‘“]?([^,\n]{1,48}?)['\"’”]?\s{1,4}(?:is|was)\s{1,4}(?:the|an|a)\s"
+    r"[^.\n]{0,40}?\b(?:album|EP|LP|mixtape|record|working title|compilation|project)\b",
+    re.IGNORECASE,
+)
+# "<Name> is released" / "<Name> releases" as a whole timeline event.
+_ERA_RELEASE_EVENT_RE = re.compile(
+    r"^['\"‘“]?(.{1,60}?)['\"’”]?\s{1,4}(?:is\s{1,4}released|releases)[.!]?$",
+    re.IGNORECASE,
+)
+_NOT_A_NAME_LEADS = frozenset({"this", "that", "these", "those", "it", "he", "she", "they", "his", "her", "their"})
+_GENERIC_RECORD_SUBJECTS = frozenset({"the album", "the era", "the project", "the mixtape", "the record", "the ep"})
+_NAME_QUOTES = " '\"‘’“”"
+
+
+def _derived_era_name(era: Era) -> str | None:
+    """A nameless era's name from its own description or timeline — see
+    docs/decisions.md::parser.py::derived-era-name."""
+    m = _ERA_DESC_SUBJECT_RE.match((era.description or "").strip())
+    if m:
+        name = m.group(1).strip(_NAME_QUOTES)
+        words = name.lower().split()
+        if words and words[0] not in _NOT_A_NAME_LEADS and name.lower() not in _GENERIC_RECORD_SUBJECTS:
+            return name
+    for event in reversed(era.timeline or []):
+        m = _ERA_RELEASE_EVENT_RE.match(event.event.strip())
+        name = m.group(1).strip(_NAME_QUOTES) if m else ""
+        if name:
+            return name
+    return None
+
+
 def _disambiguate_era_names(eras: list[Era]) -> list[Era]:
     """Guarantee every era in a tracker has a distinct, non-empty name.
 
@@ -2433,7 +2504,7 @@ def _disambiguate_era_names(eras: list[Era]) -> list[Era]:
     taken: set[str] = set()
     out: list[Era] = []
     for i, era in enumerate(eras, start=1):
-        base = (era.name or "").strip() or f"Untitled Era {i}"
+        base = (era.name or "").strip() or _derived_era_name(era) or f"Untitled Era {i}"
         name, n = base, 1
         while name in taken:  # also skips a real "Foo (2)" seen earlier
             n += 1
