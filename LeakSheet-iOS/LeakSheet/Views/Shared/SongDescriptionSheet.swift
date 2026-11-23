@@ -172,7 +172,7 @@ struct SongDescriptionSheet: View {
         } else {
             NavigationStack {
                 content
-                    .navigationTitle("Description")
+                    .navigationTitle("Details")
                     #if os(iOS)
                     .toolbarTitleDisplayMode(.inline)
                     #endif
