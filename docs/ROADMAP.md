@@ -66,3 +66,9 @@ Pick these up when a user reports one, or as the next fix batch.
   The replacement, `submitTaskRequest`, calls back on the scheduler's queue, so its
   closure needs `@Sendable`: a main-actor closure there traps, as in 1.0.1. Verify on a
   device.
+- **Covers can stall for a whole revalidation**: five `/image-proxy` art-slot requests took
+  38 s and finished the instant a background revalidation finished on the same worker.
+  The proxy path awaits no parse; the suspects are the shared `to_thread` executor and
+  `_resize_slot()`, both busy with the art warm (`_warm_era_art`, `_cap_original`).
+  Confirm with `py-spy dump` during a revalidation before choosing a fix (a separate
+  executor or slot budget for the proxy, or a timeout that serves the stored original).
