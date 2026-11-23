@@ -76,12 +76,12 @@ struct SettingsView: View {
                     Picker("Playback Quality", selection: $useOriginalQuality) {
                         qualityLabel(
                             title: "Streaming",
-                            subtitle: "Uses provider's streaming API — can use compression on some formats"
+                            subtitle: "Uses the provider's streaming API — can use compression on some formats"
                         )
                         .tag(false)
                         qualityLabel(
                             title: "Original",
-                            subtitle: "Uses the provider's original file - may use more data for Lossless files"
+                            subtitle: "Uses the provider's original file — may use more data for Lossless files"
                         )
                         .tag(true)
                     }
