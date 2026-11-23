@@ -40,6 +40,15 @@ def norm(s: str | None) -> str:
     return re.sub(r"\s+", " ", s or "").strip().lower()
 
 
+BRACKET = re.compile(r"\[[^\]\n]*\]")
+
+
+def title_key(title: str) -> str:
+    """Bracket tags in one order: ours reads "Song [Clean] [V5]", theirs "Song [V5] [Clean]"."""
+    tags = sorted(norm(t) for t in BRACKET.findall(title))
+    return norm(" ".join([BRACKET.sub(" ", EMOJI.sub("", title)), *tags]))
+
+
 def ours(api: str | None) -> dict:
     if api:
         r = httpx.post(f"{api.rstrip('/')}/sheet", json={"url": YE_URL}, timeout=180)
@@ -76,10 +85,10 @@ def diff_main(us: dict, them: dict) -> None:
             for song in sec["songs"]:
                 for v in song["versions"]:
                     title = v["name"] + (f" [{v['version_tag']}]" if v.get("version_tag") else "")
-                    index.setdefault((norm(EMOJI.sub("", title)), norm(v["notes"])[:60]), []).append(v)
+                    index.setdefault((title_key(title), norm(v["notes"])[:60]), []).append(v)
         section_names = {norm(s["name"]) for s in oe["sections"]}
         for t in te["tracks"]:
-            key = (norm(EMOJI.sub("", t["name"]["title"])), norm(t["notes"])[:60])
+            key = (title_key(t["name"]["title"]), norm(t["notes"])[:60])
             if index.get(key):
                 v = index[key].pop(0)
                 matched += 1

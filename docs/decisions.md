@@ -720,6 +720,11 @@ Matches "0 OG File(s)1 Full0 Tagged2 Partial..." and "1 Total Full0 OG File0 Par
 trackers: "3 of Leaks\n0 of Snippets" (Billie Eilish), "0 Streaming | 1
 Off-Streaming" (Joji), "27 tracks" (Gucci Mane, Chief Keef), "0 Released | 1 Deleted
 | 5 Lost" (XXXTENTACION), "5 Leaks\n2 Snippets" (common template variant).
+Copy and outtake counts ("1 Album Copy", "2 Copies 1 Outtake") are deliberately not
+in it. Era names and notes use the same words ("2019 Outtakes", "21 Outtakes", "only 2
+copies exist"), and one pair anywhere in cell 0 would turn those rows into empty era
+headers. The cost: Korn's first two era headers, whose stats cell holds only these
+words, stay eras named after the stats cell.
 
 ## parser.py::_DISCOGRAPHY_STATS_PATTERN — discography stats need two pairs
 
@@ -782,6 +787,30 @@ If the name cell has usable text alongside an image, the image is album art. If 
 cell has NO text (an image-based era name, like Carti's Narcissist logo), the image
 IS the era name, not art.
 
+## parser.py::derived-era-name — naming an era whose name is only an image
+
+Some trackers put the era name only in title art, in the header and in every song
+row's Era column (Deftones, Korn, Harry Styles, Conan Gray), so there is no text to
+backfill from and the era used to become "Untitled Era N". `_disambiguate_era_names`
+now asks `_derived_era_name` first. It takes the era's own text, in this order:
+
+1. The description's subject, when the description opens "<Name> is/was the|an|a …"
+   and names a record (album, EP, mixtape, working title …) within 40 characters.
+2. The last "<Name> is (officially) released" / "<Name> (officially) releases" event in
+   the era's timeline. The last one, because a timeline often opens with the previous
+   release.
+
+Neither may be a pronoun ("It is released") or an article or possessive before a
+lowercase word ("The album", "The debut album"); "The Neon Years" passes. Both patterns
+are strict on purpose. A looser subject rule named Justin Bieber eras "A week after the
+compilation album My Worlds" and "While working on Believe"; a wrong name misleads more
+than "Untitled Era N".
+
+A derived name never takes a name a named era already has, and when two nameless eras
+derive the same name only the last keeps it: a scrapped era's range usually ends with
+the next album's release ("(2021) (Neon Nights is released)"), and renaming the real
+"Neon Nights" to "Neon Nights (2)" would move its cover-art key and its favourites.
+
 ## parser.py::backfill-era-priority — image-only header backfill ordering
 
 When the current era needs a name backfill (image-only header), a song row is
@@ -809,6 +838,27 @@ only ever have a single-line label with no embedded newline — that's the
 disambiguator.
 The one single-line exception is a version-tagged heading its rows name:
 `tagged-name-row-era`.
+
+## parser.py::sub-era-heading-range — a label beside a '(date) (event)' range
+
+Ken Carson splits an era into sub-eras with rows that leave Era and Name empty: the
+Notes cell holds `XTENDED Sessions\nTHROWAWAYS` and the next cell (Track Length) holds
+the sub-era's range, `(Jul 8, 2022) (X is released)\n(Oct 31, 2022) (XTENDED is
+released)`. As a two-cell multi-line row it matched no rule, so the throwaways landed
+in the previous section (one "UNAVAILABLE" section held 54 songs from two sub-eras).
+
+`_sub_era_heading` takes a row of exactly two text cells, one of which is all timeline
+lines, the other a label of exactly two short lines outside the data columns. The first
+line becomes an empty section, which `_consolidate_group_labels` turns into the group
+of the sections below it; the second becomes a section whose `notes` keep the range.
+Not a heading:
+
+- a one-line label: no tracker uses that form, and its section would inherit the
+  group of an earlier two-line heading;
+- a label whose second line is parenthesised: `Name\n(alias)` names a record;
+- any such row in a tab without stats era headers (`flat_era_mode`): there it heads an
+  era that the following rows name in their Era column (Childish Gambino's release
+  tab), and as a section it would split the previous era.
 
 ## parser.py::tagged-name-row-era — a tagged heading that its own rows name
 
