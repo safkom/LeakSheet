@@ -676,7 +676,7 @@ seen across trackers:
 
 - `V1, V2, v3` — numbered versions
 - `V1-V3, V2-V25` — version ranges with known endpoints
-- `V1-V?, V2-V?` — version ranges with unknown upper bound
+- `V1-V?, V2-V??, V5-??` — version ranges with unknown upper bound
 - `V?` — unknown version number
 - `Alt, Alt.` — alternate versions
 - `Radio Mix, Unfinished` — descriptor versions

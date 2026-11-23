@@ -72,6 +72,14 @@ class TestExtractVersionTag:
     def test_version_range_unknown_upper(self):
         assert extract_version_tag("DRONES. [V1-V?](prod. Sounwave)") == ("V1-V?", "DRONES. (prod. Sounwave)")
 
+    @pytest.mark.parametrize("raw,expected", [
+        # Left in the title, the tag kept the row out of its song's version group.
+        ("Glass City [V2-V??]", ("V2-V??", "Glass City")),
+        ("Glass City [V5-??]", ("V5-??", "Glass City")),
+    ])
+    def test_version_range_unknown_upper_repeated_marks(self, raw, expected):
+        assert extract_version_tag(raw) == expected
+
     # The families below were absent until 2026-08 and account for ~2,400 rows
     # across the cached trackers. Leaving them out did two things: the tag
     # stayed in the displayed title, AND _add_version_to_era groups on the
