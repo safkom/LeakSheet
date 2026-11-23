@@ -65,7 +65,7 @@ BADGE_EMOJI_PATTERN = re.compile(
 # docs/decisions.md::models.py::VERSION_TAG_PATTERN
 VERSION_TAG_PATTERN = re.compile(
     r"\[("
-    r"[Vv]\d+(?:-[Vv]?\d+|-[Vv]?\?)?"  # V1, V1-V3, V2-V25, V1-V?, V2-V?
+    r"[Vv]\d+(?:-[Vv]?\d+|-[Vv]?\?+)?"  # V1, V1-V3, V2-V25, V1-V?, V2-V??, V5-??
     r"|[Vv]\?"                           # V?
     r"|Alt\.?"                           # Alt, Alt.
     r"|Radio Mix"
