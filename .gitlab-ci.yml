@@ -30,7 +30,7 @@ default:
   timeout: 20m
 
 variables:
-  UV_IMAGE: ghcr.io/astral-sh/uv:0.11.6-python3.14-trixie-slim
+  UV_IMAGE: ghcr.io/astral-sh/uv:0.13.9-python3.14-trixie-slim
   UV_CACHE_DIR: $CI_PROJECT_DIR/.uv-cache
   UV_LINK_MODE: copy
   CS_IMAGE: $CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA
