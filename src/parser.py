@@ -686,7 +686,6 @@ ERA_STATS_PATTERN = re.compile(
     r"|tracks?|songs?"
     r"|Released|Deleted|Losts?|Privated"
     r"|Confirmed|Rumou?red"
-    r"|Album Cop(?:y|ies)|Cop(?:y|ies|ie)|Outtakes?"                   # Korn, Deftones ("1 Copie")
     r")\b",
     re.IGNORECASE,
 )

@@ -132,14 +132,6 @@ class TestImageOnlyEraNames:
         artist = parse_sheet(self.HTML, "SynthWave")
         assert [e.name for e in artist.eras] == ["Glass Garden", "Prism", "Untitled Era 3"]
 
-    def test_copy_count_stats_cell_heads_an_era(self):
-        html = _table(
-            _row("1 Album Copy", '<img src="https://example.com/a.png">', "(1993) (SynthWave forms)",
-                 "", "Glass Garden is the debut album by SynthWave."),
-            _row('<img src="https://example.com/a.png">', "Glass City", "A demo.", "2:10", "Demo", "Full", "CD Quality"),
-        )
-        assert [e.name for e in parse_sheet(html, "SynthWave").eras] == ["Glass Garden"]
-
 
 @pytest.mark.parametrize("description,timeline,expected", [
     ("Untold Static is the fifth album by SynthWave.", [], "Untold Static"),

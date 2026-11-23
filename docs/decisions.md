@@ -720,9 +720,11 @@ Matches "0 OG File(s)1 Full0 Tagged2 Partial..." and "1 Total Full0 OG File0 Par
 trackers: "3 of Leaks\n0 of Snippets" (Billie Eilish), "0 Streaming | 1
 Off-Streaming" (Joji), "27 tracks" (Gucci Mane, Chief Keef), "0 Released | 1 Deleted
 | 5 Lost" (XXXTENTACION), "5 Leaks\n2 Snippets" (common template variant).
-Copy and outtake counts ("1 Album Copy", "2 Copies 1 Outtake", "1 Copie") are
-leak-status words: one such pair heads a Korn era on its own, and unmatched it made
-the stats cell the era's name.
+Copy and outtake counts ("1 Album Copy", "2 Copies 1 Outtake") are deliberately not
+in it. Era names and notes use the same words ("2019 Outtakes", "21 Outtakes", "only 2
+copies exist"), and one pair anywhere in cell 0 would turn those rows into empty era
+headers. The cost: Korn's first two era headers, whose stats cell holds only these
+words, stay eras named after the stats cell.
 
 ## parser.py::_DISCOGRAPHY_STATS_PATTERN — discography stats need two pairs
 
