@@ -16,7 +16,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from src.fetcher import async_fetch_and_parse
+from leaksheet.fetcher import async_fetch_and_parse
 from tests.conftest import make_workbook_handler, read_synthetic
 
 URL = "https://docs.google.com/spreadsheets/d/SYNTH123/htmlview"
@@ -285,7 +285,7 @@ class TestHubWorkbookAccounting:
         assert md.song_rows == artist.total_versions
 
     def test_hub_tab_is_not_re_fetched_as_a_candidate(self):
-        from src import fetcher
+        from leaksheet import fetcher
 
         names = {"100": "Main", "500": "Rare & Lost", "600": "Leaks"}
         cands = fetcher._hub_workbook_candidates(names, {"600", "100", None})
@@ -333,8 +333,8 @@ class TestHubSectionIdentity:
         """Two siblings merging into one era must not create two sections
         with the same name — the iOS row id is era+group+name, so a duplicate
         silently drops rows from the list."""
-        from src.fetcher import _merge_aggregated_eras
-        from src.models import Artist, Era, Section, Song, SongVersion
+        from leaksheet.fetcher import _merge_aggregated_eras
+        from leaksheet.models import Artist, Era, Section, Song, SongVersion
 
         def artist_with(era_name, *songs):
             return Artist(name="T", slug="t", eras=[Era(name=era_name, sections=[
@@ -365,8 +365,8 @@ class TestPrivateSheetPropagates:
     async def test_access_denied_is_not_swallowed_by_the_gid_branch(
         self, workbook_client, patch_sheets_client, monkeypatch
     ):
-        from src import fetcher
-        from src.fetcher import AccessDeniedError
+        from leaksheet import fetcher
+        from leaksheet.fetcher import AccessDeniedError
 
         async def denied(url, **kwargs):
             raise AccessDeniedError(f"Access denied (403): {url}")
@@ -399,7 +399,7 @@ class TestStableCoverKeys:
     async def test_reparses_with_new_tokens_serialize_identically(
         self, workbook_client, patch_sheets_client
     ):
-        from src.fetcher import serialize_artist
+        from leaksheet.fetcher import serialize_artist
 
         bodies = []
         for token in ("token-one", "token-two"):
@@ -419,7 +419,7 @@ class TestWallClockStages:
 
     @pytest.mark.parametrize("gid", [None, "100"])
     async def test_stages_are_timed(self, workbook_client, patch_sheets_client, gid):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES))
@@ -433,7 +433,7 @@ class TestProgressEvents:
     async def test_a_discovery_parse_reports_each_stage(
         self, workbook_client, patch_sheets_client
     ):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         events: list[dict] = []
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES))
@@ -467,7 +467,7 @@ class TestBaseHtmlCacheIsNotTheBasePage:
     async def test_reparse_with_fresh_html_entry_keeps_secondary_tabs(
         self, workbook_client, patch_sheets_client
     ):
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES))
         first = await async_fetch_and_parse(URL, use_cache=True, write_cache=True)
@@ -506,7 +506,7 @@ class TestCoverKeysNeverFailAParse:
     async def test_a_pointer_write_error_keeps_the_token_url(
         self, workbook_client, patch_sheets_client, monkeypatch
     ):
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         def disk_full(*args, **kwargs):
             raise OSError("No space left on device")
@@ -528,11 +528,11 @@ class TestPartialLoadsAreVisible:
     async def test_a_failed_secondary_tab_is_counted_and_warned_once(
         self, workbook_client, patch_sheets_client, caplog
     ):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES, fail_gids={"300"}))
-        with caplog.at_level("WARNING", logger="src.fetcher"):
+        with caplog.at_level("WARNING", logger="leaksheet.fetcher"):
             await async_fetch_and_parse(URL, use_cache=False, write_cache=False, timer=timer)
 
         # Main tab, Misc and the failing Art tab.
@@ -545,13 +545,13 @@ class TestPartialLoadsAreVisible:
     async def test_a_failed_hub_sibling_tab_is_counted(
         self, workbook_client, patch_sheets_client, caplog
     ):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         workbook = dict(TestHubWorkbook.HUB_WORKBOOK, **{"600": read_synthetic("main_tab")})
         names = dict(TestHubWorkbook.HUB_NAMES, **{"600": "Leaks"})
         timer = PhaseTimer()
         patch_sheets_client(workbook_client(workbook, tab_names=names, fail_gids={"500"}))
-        with caplog.at_level("WARNING", logger="src.fetcher"):
+        with caplog.at_level("WARNING", logger="leaksheet.fetcher"):
             await async_fetch_and_parse(URL, use_cache=False, write_cache=False, timer=timer)
 
         # The sibling is fetched in discovery and again by the hub merge: one tab, one failure.
@@ -559,8 +559,8 @@ class TestPartialLoadsAreVisible:
         assert len(self._partial(caplog)) == 1
 
     async def test_the_hub_merge_counts_its_own_fetches(self, workbook_client):
-        from src.fetcher import PhaseTimer, _aggregate_hub_workbook
-        from src.models import Artist
+        from leaksheet.fetcher import PhaseTimer, _aggregate_hub_workbook
+        from leaksheet.models import Artist
 
         timer = PhaseTimer()
         client = workbook_client({"500": read_synthetic("catalogue_tab")}, fail_gids={"600"})
@@ -573,11 +573,11 @@ class TestPartialLoadsAreVisible:
     async def test_a_clean_parse_reports_zero_and_does_not_warn(
         self, workbook_client, patch_sheets_client, caplog
     ):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES))
-        with caplog.at_level("WARNING", logger="src.fetcher"):
+        with caplog.at_level("WARNING", logger="leaksheet.fetcher"):
             await async_fetch_and_parse(URL, use_cache=False, write_cache=False, timer=timer)
 
         assert "failed_tabs=0/3" in timer.log_line()
@@ -587,7 +587,7 @@ class TestPartialLoadsAreVisible:
         self, workbook_client, patch_sheets_client, tmp_path
     ):
         # A tab that is permanently missing would otherwise keep its tracker out of the cache.
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES, fail_gids={"300"}))
         await async_fetch_and_parse(URL, use_cache=False, write_cache=True)
@@ -603,7 +603,7 @@ class TestPartialLoadsKeepAnOlderEntry:
         import json
         import time
 
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
         from tests.unit.test_cache_meta import TestCollapseGuard
 
         fetcher._set_cached_parsed(URL, TestCollapseGuard._artist_with(100))
@@ -616,7 +616,7 @@ class TestPartialLoadsKeepAnOlderEntry:
     def _cached_versions() -> int:
         import json
 
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         path = fetcher.CACHE_DIR / f"{fetcher._cache_key(URL)}.parsed.json"
         return json.loads(path.read_text())["total_versions"]
@@ -645,7 +645,7 @@ class TestFallbackParse:
     async def test_it_parses_with_the_normalized_url(
         self, workbook_client, patch_sheets_client, monkeypatch
     ):
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         seen: list[str] = []
         real = fetcher.parse_sheet
@@ -665,7 +665,7 @@ class TestFallbackParse:
     async def test_an_empty_result_is_returned_but_not_cached(
         self, workbook_client, patch_sheets_client
     ):
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         self._song_less_workbook(workbook_client, patch_sheets_client)
         artist = await async_fetch_and_parse(self.VARIANT, use_cache=False, write_cache=True)
@@ -702,7 +702,7 @@ class TestRevalidationRefetchesHubSiblings:
     ):
         import httpx
 
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
         from tests.conftest import make_workbook_handler
 
         workbook = dict(TestHubWorkbook.HUB_WORKBOOK, **{"600": read_synthetic("main_tab")})
@@ -722,7 +722,7 @@ class TestRevalidationRefetchesHubSiblings:
             transport=httpx.MockTransport(second_fetch_fails), follow_redirects=True
         ))
         timer = PhaseTimer()
-        with caplog.at_level("WARNING", logger="src.fetcher"):
+        with caplog.at_level("WARNING", logger="leaksheet.fetcher"):
             artist = await async_fetch_and_parse(
                 URL, cache_ttl=0, use_cache=True, write_cache=False, timer=timer
             )
@@ -744,7 +744,7 @@ class TestFallbackReportsFailedTabs:
         names = {"100": "Main", "500": "Rare & Lost"}
         patch_sheets_client(workbook_client(workbook, tab_names=names, fail_gids={"500"}))
 
-        with caplog.at_level("WARNING", logger="src.fetcher"):
+        with caplog.at_level("WARNING", logger="leaksheet.fetcher"):
             artist = await async_fetch_and_parse(URL, use_cache=False, write_cache=False)
 
         assert artist.total_songs == 0, "the fixture must reach the fallback"
@@ -755,13 +755,13 @@ class TestFallbackReportsFailedTabs:
     async def test_it_warns_even_when_the_fallback_itself_fails(
         self, workbook_client, patch_sheets_client, caplog
     ):
-        from src.fetcher import FetchError
+        from leaksheet.fetcher import FetchError
 
         workbook = {"100": read_synthetic("main_tab")}
         patch_sheets_client(
             workbook_client(workbook, tab_names={"100": "Unreleased"}, fail_gids={"100"})
         )
-        with caplog.at_level("WARNING", logger="src.fetcher"), pytest.raises(FetchError):
+        with caplog.at_level("WARNING", logger="leaksheet.fetcher"), pytest.raises(FetchError):
             await async_fetch_and_parse(URL, use_cache=False, write_cache=False)
 
         assert any("failed_tabs=1/1" in r.getMessage() for r in caplog.records)

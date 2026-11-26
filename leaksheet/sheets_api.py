@@ -17,8 +17,8 @@ import time
 
 import httpx
 
-from src.config import USER_AGENT
-from src.parser import _Cell, extract_grid
+from leaksheet.config import USER_AGENT
+from leaksheet.parser import _Cell, extract_grid
 
 logger = logging.getLogger(__name__)
 

@@ -20,7 +20,7 @@ import asyncio
 import httpx
 import pytest
 
-import src.streaming as streaming
+import leaksheet.streaming as streaming
 
 
 @pytest.fixture(autouse=True)

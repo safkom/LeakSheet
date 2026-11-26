@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.fetcher import _is_newer_qualifier, _tab_qualifier_rank
+from leaksheet.fetcher import _is_newer_qualifier, _tab_qualifier_rank
 
 
 @pytest.mark.parametrize("qualifier", ["(new)", "[NEW!]", "( latest )", "(v2)", "(v10)", "(2.0)", "[10.0]"])

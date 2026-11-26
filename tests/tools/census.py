@@ -40,16 +40,16 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.config import discover_trackers
-from src.fetcher import (
+from leaksheet.config import discover_trackers
+from leaksheet.fetcher import (
     FetchError,
     _get_cached,
     _normalize_url,
     fetch_and_parse,
 )
-from src.models import Artist
-from src.parser import _PLACEHOLDER_BASE_NAMES, parse_file
-from src.streaming import resolve_stream_url
+from leaksheet.models import Artist
+from leaksheet.parser import _PLACEHOLDER_BASE_NAMES, parse_file
+from leaksheet.streaming import resolve_stream_url
 
 # The locked live set for the 2026-07-06 deep review (user-verified fresh).
 def _live_trackers() -> list[tuple[str, str]]:
@@ -85,7 +85,7 @@ _YEAR_RANGE = re.compile(r"\(\s*(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)?\d{2})
 
 
 def _slugify(text: str) -> str:
-    """Fixture-name slug — NOT ``src.models.slugify``; see make_label._slug.
+    """Fixture-name slug — NOT ``leaksheet.models.slugify``; see make_label._slug.
 
     ``slugify`` maps ``A$AP Rocky`` to aap-rocky where this maps it to
     a-ap-rocky, so swapping them renames the committed ``fixture-*`` baselines
@@ -354,7 +354,7 @@ def _snapshot_live_html(
     Only snapshots cache entries written after ``not_before`` (the census run
     start) — a stale entry must never be pinned as a fresh fixture.
     """
-    from src.fetcher import CACHE_DIR, _cache_key  # local import: private helpers
+    from leaksheet.fetcher import CACHE_DIR, _cache_key  # local import: private helpers
 
     url_norm = _normalize_url(url)
     cached = _get_cached(url_norm, cache_ttl=10**9)
@@ -401,8 +401,8 @@ def main() -> int:
     if args.snapshots:
         import gzip
 
-        from src.fetcher import TITLE_PATTERN, _infer_artist_name
-        from src.parser import parse_sheet
+        from leaksheet.fetcher import TITLE_PATTERN, _infer_artist_name
+        from leaksheet.parser import parse_sheet
 
         for path in sorted(args.snapshot_dir.glob("*.html.gz")):
             slug = path.name.removesuffix(".html.gz")
@@ -456,7 +456,7 @@ def main() -> int:
     if do_live:
         run_started = time.time()
         if args.fresh:
-            from src.fetcher import CACHE_DIR
+            from leaksheet.fetcher import CACHE_DIR
             removed = 0
             if CACHE_DIR.exists():
                 for f in CACHE_DIR.iterdir():

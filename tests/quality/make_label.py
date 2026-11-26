@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.parser import parse_sheet
+from leaksheet.parser import parse_sheet
 
 LABELS_DIR = Path(__file__).parent / "labels"
 CORPUS_DIR = os.environ.get("LEAKSHEET_CORPUS", ".cache")
@@ -42,7 +42,7 @@ SPOT_FIELDS = ("quality", "available_length", "track_length", "leak_date",
 
 
 def _slug(text: str) -> str:
-    """Filename slug for a label file — NOT ``src.models.slugify``.
+    """Filename slug for a label file — NOT ``leaksheet.models.slugify``.
 
     They look interchangeable and are not: ``slugify`` deletes non-word
     characters and keeps non-ASCII letters, so it renames the baseline of any

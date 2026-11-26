@@ -5,7 +5,7 @@ import gzip
 import httpx
 import pytest
 
-from src import fetcher
+from leaksheet import fetcher
 
 
 async def test_a_body_over_the_cap_is_refused(monkeypatch):
@@ -97,7 +97,7 @@ async def test_a_private_google_sheet_is_access_denied(monkeypatch, fetch):
 
 @pytest.mark.parametrize("fetch", ["async_fetch_and_parse", "async_fetch_sheet_html"])
 async def test_a_sign_in_redirect_from_a_mirror_is_not_access_denied(monkeypatch, fetch):
-    from src.config import register_tracker_hosts
+    from leaksheet.config import register_tracker_hosts
 
     register_tracker_hosts(["https://mirror.example/"])
     client = _signed_out_client()

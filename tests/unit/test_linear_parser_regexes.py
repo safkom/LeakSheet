@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from src import parser
+from leaksheet import parser
 
 _OLD_STAR = re.compile(r"\s*([⭐★][\s⭐★☆]*)\s*$")
 _OLD_STAR_GLYPH = re.compile(r"[⭐★]")

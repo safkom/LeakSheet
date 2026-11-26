@@ -1,5 +1,5 @@
-from src.models import Badge
-from src.parser import _Cell, _parse_song_row
+from leaksheet.models import Badge
+from leaksheet.parser import _Cell, _parse_song_row
 
 
 def test_credit_only_name_cell_keeps_a_title():
@@ -15,7 +15,7 @@ def test_alt_title_promoted_when_title_empty():
 
 
 def test_global_stats_needs_two_stat_cells():
-    from src.parser import _find_global_stats
+    from leaksheet.parser import _find_global_stats
 
     note = [[_Cell(text="Note: Total Full count excludes snippets")]]
     assert _find_global_stats(note) is None
@@ -26,14 +26,14 @@ def test_global_stats_needs_two_stat_cells():
 
 
 def test_confirmed_only_stats_cell_is_an_era_header():
-    from src.parser import _is_era_header
+    from leaksheet.parser import _is_era_header
 
     row = [_Cell(text="1 Confirmed"), _Cell(images=["https://x.test/a.png"]), _Cell(text="(2009) (Era)")]
     assert _is_era_header(row)
 
 
 def test_artistgrid_csv_quoted_newline_and_u2028_and_full_url():
-    from src.parser import parse_artistgrid_csv
+    from leaksheet.parser import parse_artistgrid_csv
 
     text = (
         'name,url,credit,links_work,updated,best\n'
@@ -47,7 +47,7 @@ def test_artistgrid_csv_quoted_newline_and_u2028_and_full_url():
 
 def test_ai_flagged_version_groups_with_its_song_and_keeps_its_badge():
     import tests.parse.test_wire_contract as wire
-    from src.parser import parse_sheet
+    from leaksheet.parser import parse_sheet
 
     def row(name):
         # Song row shape the wire fixture uses: era, name, notes, length, date, availability.

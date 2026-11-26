@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import pytest
 
-from src.api import (
+from leaksheet.api import (
     _is_allowed_domain,
     _media_kind_from_mime,
     _parse_pixeldrain_metadata,
 )
-from src.host_health import provider_for
-from src.streaming import (
+from leaksheet.host_health import provider_for
+from leaksheet.streaming import (
     ALLOWED_STREAM_HOSTS,
     GdriveInterstitialError,
     _is_audio_content_type,
@@ -335,7 +335,7 @@ def test_drive_query_forms_need_a_clean_http_url(link):
 
 def test_whole_string_validators_reject_a_trailing_newline():
     # `$` also matches before a final "\n"; each of these checks a whole string.
-    from src import api, streaming
+    from leaksheet import api, streaming
 
     assert streaming._GDRIVE_ID_RE.fullmatch("1AbC-x_9")
     assert not streaming._GDRIVE_ID_RE.fullmatch("1AbC-x_9\n")
@@ -551,7 +551,7 @@ class TestUnmatchedLinkLogging:
         logs. 2026-07-20 review: downgraded to debug."""
         import logging
 
-        with caplog.at_level(logging.WARNING, logger="src.streaming"):
+        with caplog.at_level(logging.WARNING, logger="leaksheet.streaming"):
             assert resolve_stream_url("https://www.youtube.com/watch?v=x") is None
         assert caplog.records == []
 
@@ -561,12 +561,12 @@ class TestGdriveRedirectHosts:
     accept Google's storage CDN, reject everything else."""
 
     def test_googleusercontent_storage_hosts_allowed(self):
-        from src.streaming import _is_gdrive_host_allowed
+        from leaksheet.streaming import _is_gdrive_host_allowed
         assert _is_gdrive_host_allowed("https://doc-0k-8s-docs.googleusercontent.com/x")
         assert _is_gdrive_host_allowed("https://lh3.googleusercontent.com/d/abc")
 
     def test_non_google_hosts_rejected(self):
-        from src.streaming import _is_gdrive_host_allowed
+        from leaksheet.streaming import _is_gdrive_host_allowed
         assert not _is_gdrive_host_allowed("https://evil.com/googleusercontent.com")
         assert not _is_gdrive_host_allowed("https://googleusercontent.com.evil.com/x")
         assert not _is_gdrive_host_allowed("https://xgoogleusercontent.com/x")

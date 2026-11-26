@@ -5,7 +5,7 @@ handlers through NSWorkspace, so each link-producing path drops them.
 """
 import pytest
 
-from src.parser import _clean_link, _split_links, parse_misc_tab, parse_sheet
+from leaksheet.parser import _clean_link, _split_links, parse_misc_tab, parse_sheet
 
 GOOD = "https://pillows.su/f/0123456789abcdef0123456789abcdef"
 BAD = [

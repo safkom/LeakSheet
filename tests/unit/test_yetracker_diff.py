@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from src import fetcher
+from leaksheet import fetcher
 from tests.tools import yetracker_diff
 
 

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.models import Era, TimelineEvent
-from src.parser import _derived_era_name, parse_sheet
+from leaksheet.models import Era, TimelineEvent
+from leaksheet.parser import _derived_era_name, parse_sheet
 
 HEADER = (
     "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Track Length</td><td>Type</td>"

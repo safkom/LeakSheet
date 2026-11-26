@@ -54,7 +54,7 @@ def ours(api: str | None) -> dict:
         r = httpx.post(f"{api.rstrip('/')}/sheet", json={"url": YE_URL}, timeout=180)
         r.raise_for_status()
         return r.json()
-    from src import fetcher
+    from leaksheet import fetcher
 
     # Every parse writes cover pointers; keep them out of the corpus cache.
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fetcher, "CACHE_DIR", Path(tmp)):

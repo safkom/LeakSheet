@@ -10,7 +10,7 @@ import logging
 import httpx
 import pytest
 
-import src.api as api
+import leaksheet.api as api
 
 PILLOWS_BLOB = (
     "FILE FORMAT INFO:CONTAINER: FLACCODEC: FLACDURATION: 210.5s"

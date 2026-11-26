@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 
-import src.api as api
+import leaksheet.api as api
 
 
 class TestRateLimit:

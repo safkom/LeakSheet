@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-from src.models import BADGE_EMOJI_PATTERN, Artist
+from leaksheet.models import BADGE_EMOJI_PATTERN, Artist
 
 # M:SS or H:MM:SS. Trackers also write "?:??" and "N/A" for unknown, which are
 # legitimate content rather than parse failures, so they are allowed through.

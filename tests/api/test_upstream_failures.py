@@ -9,8 +9,8 @@ import logging
 import httpx
 import pytest
 
-import src.api as api
-import src.streaming as streaming
+import leaksheet.api as api
+import leaksheet.streaming as streaming
 
 # (endpoint, query params, upstream URL prefix the request must hit)
 _ENDPOINTS = {

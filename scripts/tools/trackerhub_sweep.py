@@ -41,10 +41,10 @@ sys.path.insert(0, str(ROOT))
 
 import httpx
 
-from src.config import ARTISTGRID_URL
-from src.parser import parse_artistgrid_csv
-from src.streaming import resolve_stream_url
-from src.fetcher import (
+from leaksheet.config import ARTISTGRID_URL
+from leaksheet.parser import parse_artistgrid_csv
+from leaksheet.streaming import resolve_stream_url
+from leaksheet.fetcher import (
     FetchError,
     USER_AGENT,
     _clean_tab_name,
@@ -195,7 +195,7 @@ async def sweep_one(
 
 def harvest_links(artist) -> dict:
     """Listen links versus evidence: a misread link column shows as playable ~0."""
-    from src.parser import _has_no_audio
+    from leaksheet.parser import _has_no_audio
 
     versions = [v for era in artist.eras for song in era.songs for v in song.versions]
     playable = sum(1 for v in versions if any(resolve_stream_url(u) for u in v.links))
@@ -254,7 +254,7 @@ async def harvest_art(artist, tracker_url: str) -> dict:
 
     from PIL import Image
 
-    import src.api as api
+    import leaksheet.api as api
 
     async with _ART_LOCK:
         saved = api.CACHE_DIR
@@ -409,7 +409,7 @@ def main() -> int:
     import tempfile
     from unittest import mock
 
-    from src import fetcher
+    from leaksheet import fetcher
     # Live fetches overwrite cached tabs, and .cache is also the accuracy corpus whose
     # labels pin tab hashes: sweep into a scratch cache instead (as yetracker_diff does).
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fetcher, "CACHE_DIR", Path(tmp)):

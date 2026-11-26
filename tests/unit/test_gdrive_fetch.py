@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from src import streaming
+from leaksheet import streaming
 
 URL = "https://drive.google.com/uc?export=download&id=abc123XYZ"
 FORM = (

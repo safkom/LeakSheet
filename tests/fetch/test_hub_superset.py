@@ -2,9 +2,9 @@
 
 import pytest
 
-import src.fetcher as fetcher
-from src.models import Artist, Era, Section, Song, SongVersion
-from src.fetcher import PhaseTimer, _aggregate_hub_workbook
+import leaksheet.fetcher as fetcher
+from leaksheet.models import Artist, Era, Section, Song, SongVersion
+from leaksheet.fetcher import PhaseTimer, _aggregate_hub_workbook
 
 
 def _artist(names: list[str]) -> Artist:

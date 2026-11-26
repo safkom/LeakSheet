@@ -32,8 +32,8 @@ dev = [
 ]
 
 [tool.uv]
-# The app runs from source (`from src.x`, via pythonpath below) and is never
-# installed; a build backend would publish a top-level package named `src`.
+# The app runs from source (`from leaksheet.x`, via pythonpath below) and is never
+# installed: the image copies leaksheet/ and runs it in place.
 package = false
 
 [tool.ruff]
@@ -49,14 +49,14 @@ select = ["E4", "E7", "E9", "F", "B", "RUF100"]
 ignore = ["E741"]
 
 [tool.ruff.lint.per-file-ignores]
-# Dev scripts put the repo root on sys.path before importing src.
+# Dev scripts put the repo root on sys.path before importing leaksheet.
 "scripts/**" = ["E402"]
 "tests/tools/**" = ["E402"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
 testpaths = ["tests"]
-# Import `src` as a top-level package without installing the project.
+# Import `leaksheet` as a top-level package without installing the project.
 pythonpath = ["."]
 # Coroutine tests need no per-test @pytest.mark.asyncio decorator.
 asyncio_mode = "auto"
@@ -70,7 +70,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["src"]
+source = ["leaksheet"]
 branch = true
 omit = ["tests/*", "scripts/*"]
 

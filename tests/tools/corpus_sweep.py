@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from src.parser import (
+from leaksheet.parser import (
     _FOOTER_KEYWORDS_RE,
     era_stats_match,
     extract_table,

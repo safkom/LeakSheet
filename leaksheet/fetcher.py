@@ -39,7 +39,7 @@ from urllib.parse import urljoin, urlparse, urlencode
 import httpx
 
 
-from src.config import (
+from leaksheet.config import (
     ARTISTGRID_URL,
     USER_AGENT,
     _image_host_allowed,
@@ -47,10 +47,10 @@ from src.config import (
     sheet_host_allowed,
     tracker_hosts_are_stale,
 )
-from src import sheets_api
-from src.models import Artist, Era, Section, Song, TabSection, TrackerEntry
-from src.streaming import PublicOnlyAsyncTransport
-from src.parser import (
+from leaksheet import sheets_api
+from leaksheet.models import Artist, Era, Section, Song, TabSection, TrackerEntry
+from leaksheet.streaming import PublicOnlyAsyncTransport
+from leaksheet.parser import (
     apply_badge_tabs,
     art_tab_candidates,
     parse_art_tab,

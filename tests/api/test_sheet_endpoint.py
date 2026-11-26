@@ -13,8 +13,8 @@ import time
 
 import pytest
 
-import src.api as api
-from src.fetcher import (
+import leaksheet.api as api
+from leaksheet.fetcher import (
     AccessDeniedError,
     InvalidURLError,
     NetworkError,
@@ -27,7 +27,7 @@ from src.fetcher import (
     _set_cache,
     _set_cached_parsed,
 )
-from src.parser import parse_sheet
+from leaksheet.parser import parse_sheet
 from tests.conftest import read_synthetic
 
 URL = "https://docs.google.com/spreadsheets/d/SHEETABC/htmlview"
@@ -53,7 +53,7 @@ def _populate_cache(url: str, artist, *, age_seconds: float = 0.0) -> str:
         meta["timestamp"] = aged
         meta["parsed_timestamp"] = aged
         meta_path.write_text(json.dumps(meta))
-    from src.fetcher import get_cached_etag
+    from leaksheet.fetcher import get_cached_etag
     return get_cached_etag(url)
 
 
@@ -188,7 +188,7 @@ class TestServeStaleWindow:
         assert calls == [URL]
 
     def test_the_serve_window_is_a_week_and_outlives_the_collapse_guard(self):
-        from src import fetcher
+        from leaksheet import fetcher
 
         assert fetcher.SERVE_STALE_TTL == 7 * self.DAY
         assert fetcher.COLLAPSE_GUARD_TTL == self.DAY
@@ -216,7 +216,7 @@ class TestRevalidationDropsGoneSources:
     def test_a_gone_source_stops_being_served(
         self, api_client, artist, monkeypatch, exc, status, with_etag
     ):
-        from src.fetcher import get_cached_etag
+        from leaksheet.fetcher import get_cached_etag
 
         self._failing_fetch(monkeypatch, exc)
         etag = _populate_cache(URL, artist, age_seconds=2 * self.DAY)
@@ -236,8 +236,8 @@ class TestRevalidationDropsGoneSources:
         the whole fetch pipeline runs, only the network is faked."""
         import httpx
 
-        from src import fetcher
-        from src.fetcher import get_cached_etag
+        from leaksheet import fetcher
+        from leaksheet.fetcher import get_cached_etag
 
         def handler(request: httpx.Request) -> httpx.Response:
             if request.url.host == "accounts.google.com":
@@ -255,7 +255,7 @@ class TestRevalidationDropsGoneSources:
 
     def test_a_plain_403_keeps_the_stale_copy(self, api_client, artist, monkeypatch):
         """A Cloudflare challenge or a brief Google 403 is not a takedown."""
-        from src.fetcher import get_cached_etag
+        from leaksheet.fetcher import get_cached_etag
 
         self._failing_fetch(monkeypatch, AccessDeniedError("Access denied (403)"))
         _populate_cache(URL, artist, age_seconds=2 * self.DAY)
@@ -287,7 +287,7 @@ class TestRevalidationDropsGoneSources:
     def test_a_transient_failure_keeps_serving_the_stale_copy(
         self, api_client, artist, monkeypatch, exc
     ):
-        from src.fetcher import get_cached_etag
+        from leaksheet.fetcher import get_cached_etag
 
         self._failing_fetch(monkeypatch, exc)
         etag = _populate_cache(URL, artist, age_seconds=2 * self.DAY)
@@ -309,7 +309,7 @@ class TestEmptyTracker:
 
     @staticmethod
     def _empty():
-        from src.models import Artist, Era
+        from leaksheet.models import Artist, Era
         return Artist(name="SynthWave", slug="synthwave", eras=[Era(name="Index", sections=[])])
 
     def test_an_empty_parse_is_a_404_on_both_responses(self, api_client, monkeypatch):
@@ -326,7 +326,7 @@ class TestEmptyTracker:
 
     def test_a_tracker_with_only_tab_entries_is_served(self, api_client, monkeypatch):
         """Misc/video-only trackers have no songs but a real content tab."""
-        from src.models import MiscEntry, TabSection
+        from leaksheet.models import MiscEntry, TabSection
 
         async def fake_fetch(url, **kwargs):
             artist = self._empty()
@@ -339,7 +339,7 @@ class TestEmptyTracker:
         assert r.json()["tabs"][0]["entries"]
 
     def test_a_loaded_misc_tab_does_not_hide_failed_song_tabs(self, api_client, monkeypatch):
-        from src.models import MiscEntry, TabSection
+        from leaksheet.models import MiscEntry, TabSection
 
         async def fake_fetch(url, *, timer, **kwargs):
             timer.tab_loaded("100", False)
@@ -368,7 +368,7 @@ class TestEmptyTracker:
         self, api_client, artist, monkeypatch, with_etag, age_seconds
     ):
         """An entry written before empty parses were refused must not be served or 304'd."""
-        from src.fetcher import get_cached_etag, serialize_artist
+        from leaksheet.fetcher import get_cached_etag, serialize_artist
 
         _populate_cache(URL, artist, age_seconds=age_seconds)
         key = _cache_key(_normalize_url(URL))
@@ -437,8 +437,8 @@ class TestSSRFGuard:
     def _no_feed_refresh(self, monkeypatch):
         # An unknown host normally buys one TrackerHub refresh; stub it so the
         # offline gate stays offline and the assertion is about the guard.
-        from src import config, fetcher
-        from src.config import register_tracker_hosts
+        from leaksheet import config, fetcher
+        from leaksheet.config import register_tracker_hosts
 
         async def _noop():
             register_tracker_hosts([])
@@ -459,7 +459,7 @@ class TestSSRFGuard:
         assert "host not allowed" in r.json()["detail"]
 
     def test_rejection_happens_before_any_request(self, api_client, monkeypatch):
-        from src import fetcher
+        from leaksheet import fetcher
 
         def _boom():
             raise AssertionError("no HTTP client may be built for a blocked host")
@@ -492,7 +492,7 @@ class TestSerializeOnce:
 
         cached = (api.CACHE_DIR / f"{_cache_key(_normalize_url(URL))}.parsed.json").read_bytes()
         assert r.content == cached
-        from src.fetcher import get_cached_etag
+        from leaksheet.fetcher import get_cached_etag
         assert r.headers["ETag"] == f'"{get_cached_etag(URL)}"'
 
     def test_a_later_hit_carries_the_same_etag(self, api_client, artist, monkeypatch):
@@ -559,7 +559,7 @@ class TestProgressStream:
         # The payload is exactly what the JSON response and the cache carry.
         cached = (api.CACHE_DIR / f"{_cache_key(_normalize_url(URL))}.parsed.json").read_bytes()
         assert payload == cached
-        from src.fetcher import get_cached_etag
+        from leaksheet.fetcher import get_cached_etag
         assert header["etag"] == get_cached_etag(URL)
 
     def test_failure_ends_the_stream_with_the_json_status_and_message(self, api_client, monkeypatch):
@@ -760,7 +760,7 @@ class TestInvalidURL:
 
 
 def test_the_rename_splice_matches_a_full_rewrite(artist):
-    from src.fetcher import serialize_artist
+    from leaksheet.fetcher import serialize_artist
 
     raw, etag = serialize_artist(artist)
     for name in ("Renamed", 'Kanye "Ye" West', "Beyoncé", artist.name):
@@ -790,7 +790,7 @@ class TestPartialLoadReachesTheTimingLine:
         names = {"100": "Unreleased", "200": "Misc", "300": "Art"}
         patch_sheets_client(workbook_client(workbook, tab_names=names, fail_gids={"300"}))
 
-        with caplog.at_level("INFO", logger="src.api"):
+        with caplog.at_level("INFO", logger="leaksheet.api"):
             r = api_client.post("/sheet", json={"url": URL}, headers=headers)
         assert r.status_code == 200
 
@@ -806,8 +806,8 @@ class TestSheetsApiCountReachesTheTimingLine:
     def test_parse_once_carries_the_api_tab_counters(self, monkeypatch):
         import asyncio
 
-        from src import api
-        from src.fetcher import PhaseTimer
+        from leaksheet import api
+        from leaksheet.fetcher import PhaseTimer
 
         async def fake_fetch(url, *, timer, **_kw):
             timer.api_tabs_asked, timer.api_tabs_served = 3, 2

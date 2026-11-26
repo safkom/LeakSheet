@@ -13,8 +13,8 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from src import fetcher
-from src.fetcher import fetch_and_parse
+from leaksheet import fetcher
+from leaksheet.fetcher import fetch_and_parse
 
 
 def verify_tracker(url, name):

@@ -4,9 +4,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
-import src.api as api
-import src.streaming as streaming
-from src import host_health
+import leaksheet.api as api
+import leaksheet.streaming as streaming
+from leaksheet import host_health
 
 VIEW = "https://krakenfiles.com/view/AbCdEf0123/file.html"
 CDN = "https://hs0.krakenfiles.com/uploads/01-01-2030/AbCdEf0123/music.m4a"

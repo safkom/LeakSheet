@@ -10,7 +10,7 @@ import io
 
 from PIL import Image, ImageDraw
 
-import src.fetcher as fetcher
+import leaksheet.fetcher as fetcher
 
 
 def _art(seed: int, size: int, fmt: str = "PNG") -> bytes:

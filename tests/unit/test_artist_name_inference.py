@@ -8,7 +8,7 @@ by the apps.
 
 import pytest
 
-from src.fetcher import _infer_artist_name
+from leaksheet.fetcher import _infer_artist_name
 
 
 @pytest.mark.parametrize(

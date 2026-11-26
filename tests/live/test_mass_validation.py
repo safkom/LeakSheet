@@ -21,9 +21,9 @@ import asyncio
 import httpx
 import pytest
 
-from src.parser import parse_artistgrid_csv
-from src.config import ARTISTGRID_URL
-from src.fetcher import FetchError, async_fetch_and_parse
+from leaksheet.parser import parse_artistgrid_csv
+from leaksheet.config import ARTISTGRID_URL
+from leaksheet.fetcher import FetchError, async_fetch_and_parse
 from tests._health import live_violations
 
 pytestmark = [pytest.mark.live, pytest.mark.slow]

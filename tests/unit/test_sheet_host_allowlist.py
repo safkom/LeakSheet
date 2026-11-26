@@ -10,14 +10,14 @@ scanner. The stream and image paths were hardened in the 2026-07-21 pass;
 
 import pytest
 
-from src import fetcher
-from src.config import (
+from leaksheet import fetcher
+from leaksheet.config import (
     _image_host_allowed,
     register_tracker_hosts,
     sheet_host_allowed,
     tracker_hosts_are_stale,
 )
-from src.fetcher import InvalidURLError, _assert_sheet_host_allowed
+from leaksheet.fetcher import InvalidURLError, _assert_sheet_host_allowed
 
 
 @pytest.fixture(autouse=True)
@@ -128,7 +128,7 @@ class TestFetcherGuard:
 
 class TestSheetsClientTransport:
     def test_sheets_client_uses_the_public_only_transport(self, monkeypatch):
-        from src.streaming import PublicOnlyAsyncTransport
+        from leaksheet.streaming import PublicOnlyAsyncTransport
 
         monkeypatch.setattr(fetcher, "_sheets_client", None)
         client = fetcher._get_sheets_client()
@@ -156,7 +156,7 @@ class TestHostHarvesting:
     )
 
     def test_only_real_tracker_rows_contribute_hosts(self):
-        from src.parser import parse_artistgrid_csv
+        from leaksheet.parser import parse_artistgrid_csv
 
         register_tracker_hosts([e.url for e in parse_artistgrid_csv(self.FEED)])
         assert sheet_host_allowed("newone.net")

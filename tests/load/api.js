@@ -1,7 +1,7 @@
 // k6 load test for the API's hot paths: a cached /sheet, its 304 revalidation, /health.
 // CI runs it against the production image with a cache from tests/load/seed_cache.py, so
 // no request leaves the runner. Locally (seed .cache first, then start the API):
-//   uv run python -m tests.load.seed_cache .cache && uv run uvicorn src.api:app --port 8080
+//   uv run python -m tests.load.seed_cache .cache && uv run uvicorn leaksheet.api:app --port 8080
 //   k6 run tests/load/api.js
 // Against production, stay under the rate limiter (60 /sheet requests a minute; each
 // iteration makes two): BASE_URL=https://sheets.safko.eu/api SHEET_URL=<tracker> RATE=0.25 k6 run tests/load/api.js

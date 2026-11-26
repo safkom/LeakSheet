@@ -1,6 +1,6 @@
 """Parser gaps found by diffing against yetracker.cc (2026-09-23)."""
-from src.models import parse_song_credits
-from src.parser import parse_misc_tab, parse_sheet
+from leaksheet.models import parse_song_credits
+from leaksheet.parser import parse_misc_tab, parse_sheet
 
 
 def _table(rows: list[list[str]]) -> str:

@@ -14,7 +14,7 @@ LeakSheet is split into three pieces:
 
 | Piece | Path | Stack |
 |---|---|---|
-| **Backend / parser** | `src/` | Python 3.14+, FastAPI, httpx, lxml |
+| **Backend / parser** | `leaksheet/` | Python 3.14+, FastAPI, httpx, lxml |
 | **nginx front** | `web/` | Proxies `/api/*` to the backend; serves nothing else |
 | **Apple apps** | `LeakSheet-iOS/` | SwiftUI (iOS 27 / macOS 27 / tvOS 27), Swift 6 — see [LeakSheet-iOS/README.md](LeakSheet-iOS/README.md) |
 
@@ -44,7 +44,7 @@ You'll need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 itself, fr
 `.python-version`, so there is nothing else to set up.
 
 ```bash
-uv run uvicorn src.api:app --reload   # → http://localhost:8000
+uv run uvicorn leaksheet.api:app --reload   # → http://localhost:8000
 ```
 
 For the apps, open `LeakSheet-iOS/LeakSheet.xcodeproj` in Xcode 27+ and run (iOS 27+ device or
@@ -53,7 +53,7 @@ simulator), then point Settings → Backend URL at the local server.
 ### One-liner: parse a tracker from the CLI
 
 ```bash
-uv run python -c "from src.fetcher import fetch_and_parse; a = fetch_and_parse('https://yetracker.net/'); print(f'{a.name}: {a.total_songs} songs')"
+uv run python -c "from leaksheet.fetcher import fetch_and_parse; a = fetch_and_parse('https://yetracker.net/'); print(f'{a.name}: {a.total_songs} songs')"
 ```
 
 ### Tests
@@ -175,7 +175,7 @@ Artist
 ## Backend Layout
 
 ```
-src/
+leaksheet/
   models.py     — Pydantic data models
   parser.py     — HTML table → structured data
   fetcher.py    — URL fetching + disk cache

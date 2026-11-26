@@ -16,8 +16,8 @@ from urllib.parse import unquote
 import httpx
 import pytest
 
-from src.fetcher import async_fetch_and_parse
-from src.parser import _clean_link, extract_table
+from leaksheet.fetcher import async_fetch_and_parse
+from leaksheet.parser import _clean_link, extract_table
 from tests.conftest import make_workbook_handler, read_synthetic
 
 URL = "https://docs.google.com/spreadsheets/d/SYNTH123/htmlview"
@@ -222,7 +222,7 @@ class TestFailedTabs:
     """The failed_tabs count (docs/decisions.md::fetcher.py::cache-collapse-guard) covers API tabs."""
 
     async def test_tabs_read_through_the_api_are_counted_as_loaded(self, with_key, patch_sheets_client):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         await _parse(Recorder(), patch_sheets_client, timer=timer)
@@ -230,7 +230,7 @@ class TestFailedTabs:
         assert timer.tab_counts() == (0, 4)
 
     async def test_the_timing_line_says_how_many_tabs_the_api_served(self, with_key, patch_sheets_client):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         await _parse(Recorder(), patch_sheets_client, timer=timer)
@@ -241,7 +241,7 @@ class TestFailedTabs:
         assert "api_tabs=0/2" in broken.log_line()
 
     async def test_a_tab_the_api_lacks_and_htmlview_fails_is_a_failed_tab(self, with_key, patch_sheets_client):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         rec = Recorder(api=lambda r: httpx.Response(200, json={"sheets": [_api_sheet("200")]}), fail_gids={"500"})
@@ -250,8 +250,8 @@ class TestFailedTabs:
 
     async def test_a_tab_that_loads_but_fails_to_parse_is_a_failed_tab(self, with_key, patch_sheets_client, monkeypatch):
         """Counted as loaded, its missing content was cached as a complete parse."""
-        from src import fetcher
-        from src.fetcher import PhaseTimer
+        from leaksheet import fetcher
+        from leaksheet.fetcher import PhaseTimer
 
         def broken(*args, **kwargs):
             raise RuntimeError("parser bug")
@@ -262,7 +262,7 @@ class TestFailedTabs:
         assert timer.tab_counts()[0] >= 1
 
     async def test_a_failed_api_call_leaves_the_htmlview_accounting_alone(self, with_key, patch_sheets_client):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         rec = Recorder(api=lambda r: httpx.Response(429), fail_gids={"500"})
@@ -276,7 +276,7 @@ class TestFailedTabs:
         """A tab lost on the API route holds a served entry just as an htmlview one does."""
         import time
 
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
         from tests.unit.test_cache_meta import TestCollapseGuard
 
         fetcher._set_cached_parsed(URL, TestCollapseGuard._artist_with(100))
@@ -303,7 +303,7 @@ class TestBoundsAndPauses:
         assert "200" not in rec.htmlview_gids()
 
     def test_the_field_mask_asks_for_checkbox_validation(self):
-        import src.sheets_api as sheets_api
+        import leaksheet.sheets_api as sheets_api
 
         assert "dataValidation" in sheets_api._FIELDS
 
@@ -311,7 +311,7 @@ class TestBoundsAndPauses:
         import asyncio
         import time
 
-        import src.sheets_api as sheets_api
+        import leaksheet.sheets_api as sheets_api
 
         async def hang(request):
             await asyncio.sleep(10)
@@ -346,7 +346,7 @@ class TestApiSheetId:
     """Only a plain spreadsheet id reaches the API; a published (/d/e/) id falls back."""
 
     async def test_published_sheet_stays_on_htmlview(self, with_key):
-        from src.fetcher import _start_api_tabs
+        from leaksheet.fetcher import _start_api_tabs
         tabs = [("200", "misc", "Misc")]
         async with httpx.AsyncClient() as client:
             published = "https://docs.google.com/spreadsheets/d/e/2PACX-synth/pubhtml"
@@ -368,7 +368,7 @@ class TestTitleEraCover:
 
     @pytest.fixture
     def title_workbook(self, monkeypatch):
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         header = "<td>(2018) (SynthWave forms the group)</td><td></td>"
         misc_header = "<td>Debut Era</td><td></td><td></td><td></td>"
@@ -406,7 +406,7 @@ class TestTitleEraCover:
 
     @staticmethod
     def _title(monkeypatch, *slot_names: str) -> None:
-        import src.fetcher as fetcher
+        import leaksheet.fetcher as fetcher
 
         slots = {fetcher._era_art_base(URL, name) for name in slot_names}
         monkeypatch.setattr(fetcher, "_is_title_art", lambda base: base in slots)
@@ -414,7 +414,7 @@ class TestTitleEraCover:
     async def test_a_failed_reread_does_not_count_the_api_tab_as_failed(
         self, title_workbook, with_key, patch_sheets_client
     ):
-        from src.fetcher import PhaseTimer
+        from leaksheet.fetcher import PhaseTimer
 
         patch_sheets_client(Recorder(fail_gids={"200"}).client())
         t = PhaseTimer()

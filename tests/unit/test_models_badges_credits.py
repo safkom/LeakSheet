@@ -1,4 +1,4 @@
-from src.models import Badge, extract_badge, parse_song_credits
+from leaksheet.models import Badge, extract_badge, parse_song_credits
 
 
 def test_stacked_badge_emojis_all_stripped_best_priority_wins():

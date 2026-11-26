@@ -74,7 +74,7 @@ LeakSheet/
 ├── ContentView.swift               # NavigationStack root; prepares the artist VM before pushing
 ├── Models/
 │   ├── Models.swift                # Artist, Era, Section, Song, SongVersion, Badge, MiscEntry, TabSection…
-│   └── StreamResolver.swift        # Streamable-link classification (host parity w/ src/streaming.py)
+│   └── StreamResolver.swift        # Streamable-link classification (host parity w/ leaksheet/streaming.py)
 ├── Services/
 │   ├── APIClient.swift             # HTTP client actor (sheet, image-proxy, metadata, trackers)
 │   ├── AudioEngine.swift           # @MainActor: AVPlayer + MPNowPlayingInfoCenter + video + queue
@@ -405,7 +405,7 @@ best: Bool?                     // recommended tracker
 ### Stream Resolution (client-side)
 All audio/video streams go through `/api/stream?url=<encoded_original_link>`.
 Supported host patterns (per-host matchers in `Models/StreamResolver.swift` — kept in sync
-with the backend resolvers in `src/streaming.py`; there is no single combined regex anymore):
+with the backend resolvers in `leaksheet/streaming.py`; there is no single combined regex anymore):
 - `pillows.su/f/{id}`, `pillowcase.su/f/{id}`, `plwcse.top/f/{id}`
 - `imgur.gg/f/{id}`, `temp.imgur.gg/f/{id}`
 - `music.froste.lol/song/{hash}`

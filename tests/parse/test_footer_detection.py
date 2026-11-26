@@ -6,7 +6,7 @@ footer, and every later song in the era was dropped with it.
 """
 import pytest
 
-from src.parser import parse_sheet
+from leaksheet.parser import parse_sheet
 
 HEADER = (
     "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Track Length</td>"

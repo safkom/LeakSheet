@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import json
 
-from src.config import ROOT_DIR
-from src.fetcher import serialize_artist
-from src.models import Artist, Era, MiscEntry, Section, Song, TabSection
-from src.parser import parse_misc_tab, parse_sheet
+from leaksheet.config import ROOT_DIR
+from leaksheet.fetcher import serialize_artist
+from leaksheet.models import Artist, Era, MiscEntry, Section, Song, TabSection
+from leaksheet.parser import parse_misc_tab, parse_sheet
 from tests.quality.invariants import ios_contract_violations
 
 FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "contract.json"

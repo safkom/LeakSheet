@@ -1,4 +1,4 @@
-"""Unit tests for the imgur cdnUrl SSRF guard in src.streaming.
+"""Unit tests for the imgur cdnUrl SSRF guard in leaksheet.streaming.
 
 The imgur.gg file-metadata API returns a ``cdnUrl`` that the backend fetches
 server-side; a compromised/poisoned API could point it at an internal host
@@ -11,8 +11,8 @@ import socket
 import httpx
 import pytest
 
-from src import streaming
-from src.streaming import (
+from leaksheet import streaming
+from leaksheet.streaming import (
     PublicOnlyAsyncTransport,
     _assert_public_https_url,
     assert_public_redirect_target,

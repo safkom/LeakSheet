@@ -21,10 +21,10 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-import src.api as api
-import src.fetcher as fetcher
-from src.api import app
-from src.models import Artist, Era, Section, Song, SongVersion
+import leaksheet.api as api
+import leaksheet.fetcher as fetcher
+from leaksheet.api import app
+from leaksheet.models import Artist, Era, Section, Song, SongVersion
 
 TRACKER = "https://yetracker.net/"
 
@@ -599,7 +599,7 @@ class TestFullSizeCovers:
         assert api._read_image_cache(key)[0] == _drawn(1, 800)
 
     def test_a_sharper_copy_bumps_the_slot_version(self, google):
-        from src.fetcher import read_art_pointer
+        from leaksheet.fetcher import read_art_pointer
         thumb = _cover("tok")
         full = api._full_size_cover_url(thumb)
         google.alive = {thumb}

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.parser import _clean_link, extract_grid, extract_table, parse_misc_tab
+from leaksheet.parser import _clean_link, extract_grid, extract_table, parse_misc_tab
 
 
 def _sheet(rows, *, cols=3, frozen=0, frozen_cols=0, merges=(), hidden_rows=(), hidden_cols=(), row_count=None):
@@ -158,7 +158,7 @@ class TestLinearCost:
     def test_a_cell_with_thousands_of_runs_is_linear(self):
         import time
 
-        from src.parser import _grid_cell
+        from leaksheet.parser import _grid_cell
 
         text = "é" * 40_000
         runs = [{"startIndex": i * 8, "format": {}} for i in range(5_000)]

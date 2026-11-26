@@ -2,7 +2,7 @@
 
 import re
 
-from src.config import VERSION
+from leaksheet.config import VERSION
 
 
 def test_health_is_uncached_and_names_the_version(api_client):

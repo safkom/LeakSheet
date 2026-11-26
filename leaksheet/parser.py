@@ -20,9 +20,9 @@ from pathlib import Path
 from urllib.parse import quote, unquote_plus, urljoin, urlparse
 
 
-from src.config import COLUMN_ALIASES
-from src.streaming import resolve_stream_url
-from src.models import (
+from leaksheet.config import COLUMN_ALIASES
+from leaksheet.streaming import resolve_stream_url
+from leaksheet.models import (
     Artist,
     Badge,
     EMOJI_RUN_RE,

@@ -5,9 +5,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-import src.api as api
-from src.api import app
-from src.parser import _clean_link, parse_artistgrid_csv
+import leaksheet.api as api
+from leaksheet.api import app
+from leaksheet.parser import _clean_link, parse_artistgrid_csv
 
 REDIRECT = (
     "https://www.google.com/url?q=https://docs.google.com/spreadsheets/d/"
@@ -110,7 +110,7 @@ class FakeClient:
 @pytest.fixture
 def trackers_env(monkeypatch):
     fake = FakeClient()
-    import src.fetcher as fetcher
+    import leaksheet.fetcher as fetcher
     monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: fake.client)
     monkeypatch.setattr(api, "_trackers_cache", api.TTLCache(ttl=3600.0, max_entries=1))
     monkeypatch.setattr(api, "_trackers_stale", None)

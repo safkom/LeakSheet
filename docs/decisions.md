@@ -1,6 +1,6 @@
 # Parser & fetcher decisions
 
-Why the non-obvious branches in `src/` look the way they do. Each entry is the
+Why the non-obvious branches in `leaksheet/` look the way they do. Each entry is the
 *history* behind a rule — the evidence that produced it and what breaks without it.
 The source keeps a one-line pointer plus whatever warning a future reader needs; the
 archaeology lives here so the hot files stay readable.
@@ -1427,7 +1427,7 @@ the tunnel arrives on). If Docker's 172 pool runs out and the network lands in 1
 every tunnel request gets a one-entry chain and the API buckets them under the nginx peer:
 pin the network's subnet in ops/casaos/leaksheet.yml before that happens.
 
-## Sonar suppressions — `# NOSONAR(rule)` in src/
+## Sonar suppressions — `# NOSONAR(rule)` in leaksheet/
 
 - **S7483** on `timeout` parameters: they are httpx request timeouts passed through to
   the client, not asyncio waits a `timeout()` context manager could replace.
@@ -1436,6 +1436,15 @@ pin the network's subnet in ops/casaos/leaksheet.yml before that happens.
 - **S6019** on `models.py` sample-count pattern: the reluctant group grows whenever the
   lookahead fails, so it does match more than zero repetitions.
 - **S8786** on lookbehind-guarded or anchored regexes: they are linear in practice, and
-  `tests/unit/test_regex_linear.py` times every compiled regex in `src/` on adversarial input.
+  `tests/unit/test_regex_linear.py` times every compiled regex in `leaksheet/` on adversarial input.
 - **S5332** on `"http://"` literals: they match link text and normalise URLs; no request
   is made over plain HTTP.
+
+## leaksheet/ — the package name
+
+The package was a top-level directory named `src`, imported as `src.parser`. mutmut 3
+assumes `src/` is a source root holding packages: it strips a `src.` prefix from module
+names and asserts at runtime that none starts with `src.` (upstream issue #585, closed as
+intended). Mutation testing needs a real package name, so the code lives in `leaksheet/`.
+Logger names follow the module (`leaksheet.api`), so log filters and GlitchTip issue
+groups keyed on `src.*` start over once.

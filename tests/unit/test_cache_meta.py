@@ -13,9 +13,9 @@ import time
 
 import pytest
 
-import src.fetcher as fetcher
-from src.fetcher import _cache_key, _set_cache, _set_cached_parsed
-from src.models import Artist, Era, Section, Song, SongVersion
+import leaksheet.fetcher as fetcher
+from leaksheet.fetcher import _cache_key, _set_cache, _set_cached_parsed
+from leaksheet.models import Artist, Era, Section, Song, SongVersion
 
 
 @pytest.fixture(autouse=True)
@@ -122,7 +122,7 @@ class TestCollapseGuard:
 
     @staticmethod
     def _artist_with(versions: int, eras: int = 4) -> Artist:
-        from src.models import Era, Section, Song, SongVersion
+        from leaksheet.models import Era, Section, Song, SongVersion
         per_era = max(1, versions // max(1, eras))
         built, remaining = [], versions
         for i in range(eras):
@@ -293,7 +293,7 @@ class TestTabOnlyTrackerIsServable:
     """A tracker with content tabs but no songs is a real tracker; an empty one is not."""
 
     def test_tab_entries_make_a_songless_entry_servable(self):
-        from src.models import MiscEntry, TabSection
+        from leaksheet.models import MiscEntry, TabSection
 
         artist = _artist()
         artist.eras = []
@@ -314,7 +314,7 @@ class TestLostContentTabsDoNotReplaceAGoodEntry:
 
     @staticmethod
     def _artist_with_tab_entries(count: int) -> Artist:
-        from src.models import MiscEntry, TabSection
+        from leaksheet.models import MiscEntry, TabSection
 
         artist = _artist()
         entries = [MiscEntry(name=f"m{i}", source_tab="misc") for i in range(count)]

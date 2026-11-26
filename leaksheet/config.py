@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
-# pyproject.toml is the one version source; the image copies it next to src/.
+# pyproject.toml is the one version source; the image copies it next to leaksheet/.
 VERSION = tomllib.loads((ROOT_DIR / "pyproject.toml").read_text())["project"]["version"]
 
 # Shared User-Agent for backend HTTP traffic. The image proxy uses its own
@@ -19,7 +19,7 @@ USER_AGENT = f"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) LeakSheet/{VERSIO
 TRACKERS_DIR = ROOT_DIR / "Trackers"
 
 # ArtistGrid: community-maintained tracker registry (CSV) behind GET /trackers.
-# src/tracker_seed.py is the fallback when it is unreachable.
+# leaksheet/tracker_seed.py is the fallback when it is unreachable.
 ARTISTGRID_URL = "https://artists.artistgrid.cx/artists.csv"
 
 # SSRF guard for POST /sheet: see docs/decisions.md::config.py — the /sheet host allowlist
@@ -27,7 +27,7 @@ _SHEET_HOST_SEED = frozenset({
     "docs.google.com",
     "yetracker.net",          # README's CLI example
     "deftonestracker.net",    # non-Google tracker host
-    "franktracker.net",       # non-Google host in the built-in seed (src/tracker_seed.py)
+    "franktracker.net",       # non-Google host in the built-in seed (leaksheet/tracker_seed.py)
     "tylertracker.net",       # self-hosted covers; the image proxy trusts only this seed
     "asaprockytracker.net",   # self-hosted covers; the image proxy ignores feed-listed hosts
 })

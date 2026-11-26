@@ -13,7 +13,7 @@ using the exact tab-listing shape (and the exact "Misc" tab name) that
 yetracker.net's real page embeds.
 """
 
-from src.fetcher import _discover_named_tabs, _get_content_tabs
+from leaksheet.fetcher import _discover_named_tabs, _get_content_tabs
 
 # Real items.push() JS shape from yetracker.net's /htmlview page (trimmed to
 # the fields these functions read).

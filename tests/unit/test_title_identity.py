@@ -8,8 +8,8 @@ showed "with Child, Stay On Em" as a collaboration.
 
 from __future__ import annotations
 
-from src.models import Era, Section, Song, SongVersion
-from src.parser import _add_version_to_era, _reconcile_title_misreads
+from leaksheet.models import Era, Section, Song, SongVersion
+from leaksheet.parser import _add_version_to_era, _reconcile_title_misreads
 
 
 def _era(*songs: Song) -> Era:
@@ -91,7 +91,7 @@ class TestCreditGroupRegexIsLinear:
     def test_unclosed_wrapped_list_returns_quickly(self):
         import time
 
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
 
         raw = "Title\n(prod. A" + ",  \n  B" * 3000
         start = time.perf_counter()
@@ -99,7 +99,7 @@ class TestCreditGroupRegexIsLinear:
         assert time.perf_counter() - start < 1.0
 
     def test_wrapped_credit_lists_still_parse(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
 
         # Wrapped after a separator: one group, as before the possessive rewrite.
         assert parse_song_credits("Song\n(prod. \nLondon On Da Track)").producers == "London On Da Track"
@@ -108,7 +108,7 @@ class TestCreditGroupRegexIsLinear:
 
 
 def test_match_keys_fold_typographic_quotes_and_dashes():
-    from src.parser import _era_match_key, _song_match_key
+    from leaksheet.parser import _era_match_key, _song_match_key
 
     assert _song_match_key("Don’t Stop") == _song_match_key("Don't Stop")
     assert _song_match_key("A – B") == _song_match_key("A - B") == _song_match_key("A — B")
@@ -116,7 +116,7 @@ def test_match_keys_fold_typographic_quotes_and_dashes():
 
 
 def test_normalize_unicode_strips_latin_marks_only():
-    from src.parser import _normalize_unicode
+    from leaksheet.parser import _normalize_unicode
 
     assert _normalize_unicode("geëky ROSALÍA") == "geeky ROSALIA"
     assert _normalize_unicode("が") != _normalize_unicode("か")

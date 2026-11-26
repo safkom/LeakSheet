@@ -22,7 +22,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from src.parser import parse_sheet
+from leaksheet.parser import parse_sheet
 from tests.conftest import SYNTHETIC_DIR, read_synthetic
 from tests.quality.invariants import violations
 
@@ -168,7 +168,7 @@ class TestCorpusInvariants:
 
 class TestNameHygieneInvariant:
     def test_flags_each_defect(self):
-        from src.models import Artist, Era, Section, Song, SongVersion
+        from leaksheet.models import Artist, Era, Section, Song, SongVersion
         from tests.quality.invariants import check_name_hygiene, ios_contract_violations
 
         songs = [

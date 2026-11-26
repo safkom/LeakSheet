@@ -10,8 +10,8 @@ import fcntl
 import httpx
 import pytest
 
-from src import fetcher, host_health, streaming
-from src.streaming import UpstreamStatusError
+from leaksheet import fetcher, host_health, streaming
+from leaksheet.streaming import UpstreamStatusError
 
 PILLOWS = "https://pillows.su/f/abc"
 PILLOWS_2 = "https://pillows.su/f/def"
@@ -182,7 +182,7 @@ class TestProber:
 
 @pytest.mark.asyncio
 async def test_our_own_pool_saturation_says_nothing_about_the_host(clock):
-    from src import api
+    from leaksheet import api
 
     for link in ("https://pillows.su/f/a", "https://pillows.su/f/b", "https://pillows.su/f/c"):
         await api._record_stream_outcome("pillows", link, httpx.PoolTimeout("pool"))
@@ -206,7 +206,7 @@ async def test_the_prober_uses_its_own_connection_pool(clock, monkeypatch):
 
 
 async def test_a_resolver_failure_is_a_soft_host_failure_not_a_success(clock):
-    from src import api
+    from leaksheet import api
 
     host_health.record_success("imgur")
     for link in ("https://imgur.gg/f/a", "https://imgur.gg/f/b", "https://imgur.gg/f/c"):
@@ -252,7 +252,7 @@ def test_a_health_file_that_is_not_an_object_reads_as_empty(clock, content):
 
 @pytest.mark.parametrize("exc", [None, httpx.ConnectError("refused"), UpstreamStatusError(404)])
 async def test_an_unwritable_health_file_never_fails_the_stream(clock, monkeypatch, exc):
-    from src import api
+    from leaksheet import api
 
     def broken(*args, **kwargs):
         raise PermissionError("read-only cache")

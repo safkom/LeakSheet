@@ -2,10 +2,10 @@
 and era names that must stay unique."""
 import pytest
 
-from src.api import _is_raster_image
-from src.models import Era
-from src.parser import _MAX_COLSPAN, _disambiguate_era_names, _extract_table_lxml, _TableExtractor
-from src.streaming import _ip_is_public
+from leaksheet.api import _is_raster_image
+from leaksheet.models import Era
+from leaksheet.parser import _MAX_COLSPAN, _disambiguate_era_names, _extract_table_lxml, _TableExtractor
+from leaksheet.streaming import _ip_is_public
 
 
 @pytest.mark.parametrize("ip,public", [

@@ -13,8 +13,8 @@ from urllib.parse import quote
 
 import pytest
 
-from src.models import Badge, extract_badge, extract_version_tag
-from src.parser import _era_match_key, detect_columns, extract_table, parse_file
+from leaksheet.models import Badge, extract_badge, extract_version_tag
+from leaksheet.parser import _era_match_key, detect_columns, extract_table, parse_file
 
 
 class TestExtractBadge:
@@ -155,19 +155,19 @@ class TestFetcherHelpers:
     """Fetcher helper functions (no network required)."""
 
     def test_infer_artist_name(self):
-        from src.fetcher import _infer_artist_name
+        from leaksheet.fetcher import _infer_artist_name
         assert _infer_artist_name("Ye Tracker - Google Drive") == "Ye"
         assert _infer_artist_name("Baby Keem Music Tracker - Google Drive") == "Baby Keem"
         assert _infer_artist_name("Playboi Carti Tracker [Currently in Use] - Google Drive") == "Playboi Carti"
         assert _infer_artist_name("Kendrick Lamar Music Tracker - Google Drive") == "Kendrick Lamar"
 
     def test_sheet_page_path(self):
-        from src.fetcher import _sheet_page_path
+        from leaksheet.fetcher import _sheet_page_path
         url = "https://docs.google.com/spreadsheets/d/1-FxUYaxBqav0G6txAAixy7bhTGs86sItN_0_F8ekeKQ/edit"
         assert _sheet_page_path(url) == "/spreadsheets/d/1-FxUYaxBqav0G6txAAixy7bhTGs86sItN_0_F8ekeKQ/htmlview"
 
     def test_normalize_url(self):
-        from src.fetcher import _normalize_url
+        from leaksheet.fetcher import _normalize_url
         assert _normalize_url("yetracker.net/").startswith("https://")
         assert _normalize_url("https://yetracker.net/") == "https://yetracker.net/"
 
@@ -176,7 +176,7 @@ class TestEraStatsParsing:
     """Structured parsing of era stats metadata (pure — no fixtures)."""
 
     def test_parse_era_stats_basic(self):
-        from src.models import parse_era_stats
+        from leaksheet.models import parse_era_stats
         raw = "1 OG File(s)\n45 Full\n1 Tagged\n3 Partial\n4 Snippet(s)\n0 Stem Bounce(s)\n70 Unavailable"
         stats = parse_era_stats(raw)
         assert (stats.og_files, stats.full, stats.tagged, stats.partial) == (1, 45, 1, 3)
@@ -184,7 +184,7 @@ class TestEraStatsParsing:
         assert stats.total == 124
 
     def test_parse_era_stats_concatenated(self):
-        from src.models import parse_era_stats
+        from leaksheet.models import parse_era_stats
         raw = "1 OG File(s)45 Full1 Tagged3 Partial4 Snippet(s)0 Stem Bounce(s)70 Unavailable"
         stats = parse_era_stats(raw)
         assert stats.og_files == 1
@@ -192,7 +192,7 @@ class TestEraStatsParsing:
         assert stats.total == 124
 
     def test_parse_era_stats_carti_format(self):
-        from src.models import parse_era_stats
+        from leaksheet.models import parse_era_stats
         raw = "1 Total Full\n0 OG File\n0 Partial / Cut\n0 Snippet\n3 Unavailable"
         stats = parse_era_stats(raw)
         # "Total Full" lands in its own field, not aliased onto `full` — the
@@ -210,7 +210,7 @@ class TestEraStatsParsing:
         "Total Full" eras in the fixtures: summed |stats.total - actual| falls
         from 568 to 28 when og_files is excluded.
         """
-        from src.models import parse_era_stats
+        from leaksheet.models import parse_era_stats
         carti = parse_era_stats(
             "141 Total Full\n131 OG File\n6 Partial / Cut\n22 Snippet\n38 Unavailable"
         )
@@ -227,7 +227,7 @@ class TestTrackerStatsParsing:
     """Global tracker-stats parsing (pure — no fixtures)."""
 
     def test_parse_tracker_stats_basic(self):
-        from src.models import parse_tracker_stats
+        from leaksheet.models import parse_tracker_stats
         links = "6243 Total Links\n28 Missing Links\n49 Sources Needed\n1023 Not Avaliable"
         quality = "1150 Lossless\n2714 CD Quality\n868 High Quality\n116 Low Quality\n649 Recordings\n2626 Not Available"
         avail = "4146 Total Full\n2973 OG Files\n232 Stem Bounces\n880 Full\n61 Tagged\n332 Partial\n889 Snippets\n2756 Unavailable"
@@ -242,7 +242,7 @@ class TestTrackerStatsParsing:
         assert (stats.best_of, stats.special, stats.grails, stats.wanted, stats.worst_of) == (139, 291, 29, 45, 69)
 
     def test_parse_tracker_stats_emoji_prefix(self):
-        from src.models import parse_tracker_stats
+        from leaksheet.models import parse_tracker_stats
         links = "\U0001f517 616 Total Links\n❌ 0 Missing Links\n\U0001f4da 0 Sources Needed\n\U0001f6ab 217 Not Available"
         quality = "\U0001f4bf 53 Lossless\n\U0001f4c0 195 CD Quality\n\U0001f3b5 163 High Quality\n\U0001f4c9 21 Low Quality\n\U0001f399️ 64 Recordings\n\U0001f6ab 365 Not Available"
         avail = "\U0001f4c1 282 Total Full\n\U0001f9fe 154 OG Files\n\U0001f3bc 119 Full\n\U0001f3f7️ 9 Tagged\n\U0001f539 39 Partial\n✂️ 124 Snippets"
@@ -258,31 +258,31 @@ class TestTrackerStatsParsing:
 
 class TestStatPairExtraction:
     def test_label_with_trailing_comment(self):
-        from src.models import _extract_stat_pairs
+        from leaksheet.models import _extract_stat_pairs
         assert _extract_stat_pairs("5 Snippet(s) - new finds") == {"snippet": 5}
 
     def test_label_with_trailing_punctuation(self):
-        from src.models import _extract_stat_pairs
+        from leaksheet.models import _extract_stat_pairs
         assert _extract_stat_pairs("45 Full!") == {"full": 45}
 
     def test_concatenated_format_unchanged(self):
-        from src.models import _extract_stat_pairs
+        from leaksheet.models import _extract_stat_pairs
         assert _extract_stat_pairs("1 OG File(s)45 Full1 Tagged") == {"og file": 1, "full": 45, "tagged": 1}
 
     def test_newline_format_unchanged(self):
-        from src.models import _extract_stat_pairs
+        from leaksheet.models import _extract_stat_pairs
         assert _extract_stat_pairs("1 Total Full\n0 OG File\n3 Unavailable") == {
             "total full": 1, "og file": 0, "unavailable": 3,
         }
 
     def test_unbalanced_paren_normalizes(self):
-        from src.models import _extract_stat_pairs
+        from leaksheet.models import _extract_stat_pairs
         assert _extract_stat_pairs("1 OG File(s")["og file"] == 1
 
 
 class TestSongCreditParsing:
     def test_full_credits(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         raw = "10 in a Benz \n(with Go Getters) (feat. Rhymefest) (prod. Kanye West & Andy C.)\n(On 10 in a Benz)"
         c = parse_song_credits(raw)
         assert c.title == "10 in a Benz"
@@ -293,7 +293,7 @@ class TestSongCreditParsing:
         assert c.alt_titles == ["On 10 in a Benz"]
 
     def test_feat_and_prod_only(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("3 Minutes of Watts\n(feat. J-Rock) (prod. Don-P)")
         assert c.title == "3 Minutes of Watts"
         assert c.featuring == "J-Rock"
@@ -302,20 +302,20 @@ class TestSongCreditParsing:
         assert c.alt_titles == []
 
     def test_prod_on_separate_line(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         title, feat, prod, *_ = parse_song_credits("Living Reckless [V1]\n(prod. Ski Beatz)")
         assert title == "Living Reckless [V1]"
         assert prod == "Ski Beatz"
         assert feat is None
 
     def test_prod_glued_to_version_tag(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         title, feat, prod, *_ = parse_song_credits("After You [V2](prod. Dom $olo)")
         assert title == "After You [V2]"
         assert prod == "Dom $olo"
 
     def test_version_tag_is_not_mistaken_for_a_credit(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         title, feat, prod, *_ = parse_song_credits("Living Reckless [V1]")
         assert title == "Living Reckless [V1]"
         assert prod is None
@@ -327,14 +327,14 @@ class TestSongCreditParsing:
         "feat. Dee Singer",
     ])
     def test_credit_tail_after_closed_group_is_not_an_alt_title(self, tail):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits(f"Sample Song [V9]\n(???. Eli Example) {tail}")
         assert c.alt_titles == ["???. Eli Example"]
         assert c.producers or c.featuring
         assert ")" not in (c.producers or c.featuring)
 
     def test_credit_tail_splits_into_fields(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Sample Song\n(Alias) ft. Dee Singer, prod. Ann Producer)")
         assert c.alt_titles == ["Alias"]
         assert c.featuring == "Dee Singer"
@@ -345,27 +345,27 @@ class TestSongCreditParsing:
 
     @pytest.mark.parametrize("line", ["(???)", "(????)", "(??? Freestyle)"])
     def test_unknown_placeholder_groups_stay_alt_titles(self, line):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits(f"Sample Song\n{line}")
         assert c.alt_titles == [line[1:-1]]
         assert c.refs is None
 
     def test_two_unknown_ref_groups_stay_alt_titles(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Sample Song\n(???. Eli Example) (???. Fay Sample)")
         assert c.refs is None
         assert c.alt_titles == ["???. Eli Example) (???. Fay Sample"]
 
     @pytest.mark.parametrize("tail", ["Production Of Love", "Produced Tonight", "Prodigy Of Love"])
     def test_word_starting_with_a_credit_keyword_is_not_a_credit(self, tail):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits(f"Sample Song\n(Alias) {tail}")
         assert c.producers is None
         assert c.featuring is None
         assert c.alt_titles == [f"(Alias) {tail}"]
 
     def test_real_alias_with_comma_before_credit_tail_is_kept(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Sample Song\n(Alias One, Alias Two) prod. Ann Producer")
         assert c.alt_titles == ["Alias One", "Alias Two"]
         assert c.producers == "Ann Producer"
@@ -376,7 +376,7 @@ class TestSongBadgePrecedence:
     significant badge, not whichever version happens to come first."""
 
     def _song(self, *badges):
-        from src.models import Badge, Song, SongVersion
+        from leaksheet.models import Badge, Song, SongVersion
         return Song(
             base_name="Hurricane",
             versions=[
@@ -386,35 +386,35 @@ class TestSongBadgePrecedence:
         )
 
     def test_positive_badge_outranks_worst(self):
-        from src.models import Badge
+        from leaksheet.models import Badge
         # Ye "Hurricane" (DONDA [V3]): worst comes first, special later.
         assert self._song("worst", None, "special").badge == Badge.SPECIAL
 
     def test_grail_outranks_best(self):
-        from src.models import Badge
+        from leaksheet.models import Badge
         assert self._song("best", "grail").badge == Badge.GRAIL
 
     def test_single_badge_unchanged(self):
-        from src.models import Badge
+        from leaksheet.models import Badge
         assert self._song(None, "best", None).badge == Badge.BEST
 
     def test_no_badges(self):
         assert self._song(None, None).badge is None
 
     def test_ref_credits(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("RATHER LIE [Clean](ref. Keith Lawson)")
         assert c.title == "RATHER LIE [Clean]"
         assert c.refs == "Keith Lawson"
 
     def test_alt_title_only(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         title, *_, alts = parse_song_credits("On My Own\n(My Own)")
         assert title == "On My Own"
         assert alts == ["My Own"]
 
     def test_multiple_alt_titles(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("I'm Him\n(prod. Hykeem Carter)\n(I'm The Man, Thank God)")
         # 2026-07-17 (PR #10): comma-separated parenthetical aliases split into
         # individual alt titles — see TestCommaAltTitles for the stay-whole guards.
@@ -423,19 +423,19 @@ class TestSongBadgePrecedence:
         assert c.alt_titles == ["I'm The Man", "Thank God"]
 
     def test_no_credits(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Ain't No Money")
         assert c.title == "Ain't No Money"
         assert (c.featuring, c.producers, c.collaboration, c.refs, c.alt_titles) == (None, None, None, None, [])
 
     def test_remix_stays_in_title(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         title, feat, *_ = parse_song_credits("Black Skinhead (Remix) [V3]")
         assert title == "Black Skinhead (Remix) [V3]"
         assert feat is None
 
     def test_complex_featuring(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         raw = "All I Need \n(with Go Getters) (feat. Kanye West, Mikkey Halsted, Taji & Miss Criss) (prod. AllDay & Kanye West) \n(All I Have)"
         c = parse_song_credits(raw)
         assert c.title == "All I Need"
@@ -446,14 +446,14 @@ class TestSongBadgePrecedence:
         assert c.alt_titles == ["All I Have"]
 
     def test_artist_prefix_stays_in_title(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         title, feat, prod, *_ = parse_song_credits("Jay Rock - To The Top\n(feat. K-Dot) (prod. DJ Mano)")
         assert title == "Jay Rock - To The Top"
         assert feat == "K-Dot"
         assert prod == "DJ Mano"
 
     def test_carti_format(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("36 Villainz\n(prod. Cold Hart & DJ Anuedy)\n(36IllVillianz)")
         assert c.title == "36 Villainz"
         assert c.producers == "Cold Hart & DJ Anuedy"
@@ -469,14 +469,14 @@ class TestBracketStyleCredits:
     """
 
     def test_bracket_prod(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("90210 [Demo 8]\n[prod. Allen Ritter]")
         assert c.title == "90210 [Demo 8]"
         assert c.producers == "Allen Ritter"
         assert c.alt_titles == []
 
     def test_bracket_feat_ref_with(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Song\n[feat. Young Thug] [ref. Kacy Hill] [with Go Getters]")
         assert c.featuring == "Young Thug"
         assert c.refs == "Kacy Hill"
@@ -484,38 +484,38 @@ class TestBracketStyleCredits:
         assert c.alt_titles == []
 
     def test_bracket_director(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("silent film [Music Video]\n[dir. Ovrkast.]")
         assert c.director == "Ovrkast."
         assert c.alt_titles == []
 
     def test_paren_director(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("Clip\n(dir. Dave Meyers)").director == "Dave Meyers"
 
     def test_mixed_delimiters_in_one_name(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Maria I'm Drunk [Demo 2]\n(feat. Young Thug)\n[prod. Metro Boomin]")
         assert c.featuring == "Young Thug"
         assert c.producers == "Metro Boomin"
         assert c.alt_titles == []
 
     def test_version_tag_is_not_a_credit(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # Bracket support must not touch [V1] / [Demo 8] / [Clean] tags.
         c = parse_song_credits("Dis Side [Demo]\n[prod. Ging]")
         assert c.title == "Dis Side [Demo]"
         assert c.producers == "Ging"
 
     def test_mismatched_delimiters_still_parse(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # Hand-typed sheets mix the styles by accident — three such rows
         # exist on the live Travis tracker ("[prod. Travis Scott)").
         assert parse_song_credits("Song\n[prod. Nobody)").producers == "Nobody"
         assert parse_song_credits("Song\n(prod. Nobody]").producers == "Nobody"
 
     def test_semicolon_separates_credits_in_one_group(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # The Travis tracker packs several credits into one group. ';' was not
         # a delimiter anywhere, so `ref` swallowed the whole body up to the
         # closer and `feat` — not being bracket-prefixed — matched nothing.
@@ -532,7 +532,7 @@ class TestBracketStyleCredits:
         assert c.alt_titles == []
 
     def test_comma_separates_credits_only_when_a_keyword_follows(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # A comma inside a name list belongs to the value…
         assert parse_song_credits("X\n(feat. Rhymefest, Kanye West)").featuring == (
             "Rhymefest, Kanye West"
@@ -543,7 +543,7 @@ class TestBracketStyleCredits:
         assert c.refs == "C"
 
     def test_keyword_must_open_the_group(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # Otherwise "(Some Title, prod. X)" would lose its title half, and
         # "(Remix)" would need special-casing.
         c = parse_song_credits("Song\n(Some Alias, prod. X)")
@@ -553,21 +553,21 @@ class TestBracketStyleCredits:
         assert c.alt_titles == ["Some Alias", "prod. X"]
 
     def test_prod_spelling_variants(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("X (Prod By Metro)").producers == "Metro"
         assert parse_song_credits("X (produced by Metro)").producers == "Metro"
         assert parse_song_credits("X (prod. Metro)").producers == "Metro"
 
     def test_w_slash_is_a_collaboration(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("X (w/ Kanye)").collaboration == "Kanye"
 
     def test_removing_an_inline_group_does_not_leave_a_double_space(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("Title (feat. A) Remix").title == "Title Remix"
 
     def test_wrapped_credit_list_is_parsed(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # A credit list that wraps across a <br> IS parsed, because the line
         # ends with a list separator. This reverses an earlier decision that
         # refused newlines outright on the grounds that only one Travis row
@@ -579,7 +579,7 @@ class TestBracketStyleCredits:
         assert c.alt_titles == []
 
     def test_bare_unbracketed_credit_lines_are_harvested(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # 1,312 credits across the corpus sat in alt_titles because the sheet
         # never bracketed them. The keyword must OPEN the line, so a real
         # title is untouched.
@@ -589,7 +589,7 @@ class TestBracketStyleCredits:
         assert parse_song_credits("Song\nprod. Jermaine Dupri)").producers == "Jermaine Dupri"
 
     def test_bare_credit_rule_does_not_eat_real_titles(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         for title in ("Prodigy", "Prodigy Returns", "With Or Without You", "A Real Alt Title"):
             c = parse_song_credits(f"Song\n{title}")
             assert c.alt_titles == [title], title
@@ -597,14 +597,14 @@ class TestBracketStyleCredits:
             assert c.refs is None
 
     def test_unclosed_credit_still_does_not_swallow_alt_titles(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # No dangling separator, so the group ends at the newline exactly as
         # before and the alt title below it survives intact.
         c = parse_song_credits("Song\n(prod. X\nReal Alt Title (Remix)")
         assert "Real Alt Title" in " ".join(c.alt_titles)
 
     def test_genuine_alt_title_still_survives(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("???\n[prod. Ging]\n(Flavors)")
         assert c.producers == "Ging"
         assert c.alt_titles == ["Flavors"]
@@ -621,7 +621,7 @@ class TestUnclosedCreditBrackets:
     """
 
     def _c(self, raw):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         return parse_song_credits(raw)
 
     def test_glued_unclosed_producer(self):
@@ -691,7 +691,7 @@ class TestWrappedCreditLists:
     """
 
     def _c(self, raw):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         return parse_song_credits(raw)
 
     def test_wrap_after_the_keyword(self):
@@ -727,7 +727,7 @@ class TestGluedFeatureKeyword:
     """
 
     def _c(self, raw):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         return parse_song_credits(raw)
 
     def test_glued_feat(self):
@@ -769,7 +769,7 @@ class TestAdditionalAndCoProduction:
     """
 
     def _c(self, raw):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         return parse_song_credits(raw)
 
     def test_additional_production_joins_the_producers(self):
@@ -812,41 +812,41 @@ class TestAliasLabelStripping:
     """
 
     def test_aka_label_dropped(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("iLLemerica\n(AKA: iLLamerica)").alt_titles == ["iLLamerica"]
 
     def test_dotted_and_dashed_forms(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("X\n(a.k.a. Foo)").alt_titles == ["Foo"]
         assert parse_song_credits("X\n(AKA - Foo)").alt_titles == ["Foo"]
 
     def test_unparenthesised_line(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("X\nAKA: Bare Line").alt_titles == ["Bare Line"]
 
     def test_label_is_dropped_before_the_comma_split(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         # Otherwise the first alias keeps the label and the rest don't.
         assert parse_song_credits(
             "X\n(AKA: First Name, Second Name)"
         ).alt_titles == ["First Name", "Second Name"]
 
     def test_word_starting_with_aka_is_not_a_label(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("X\n(Akashic Records)").alt_titles == ["Akashic Records"]
 
     def test_bare_label_is_kept_rather_than_emptied(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("X\n(AKA)").alt_titles == ["AKA"]
 
     def test_ordinary_alias_untouched(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         assert parse_song_credits("On My Own\n(My Own)").alt_titles == ["My Own"]
 
 
 class TestTimelineParsing:
     def test_ye_format(self):
-        from src.models import parse_timeline
+        from leaksheet.models import parse_timeline
         events = parse_timeline("(06/08/1977) (Ye is born in Atlanta)\n(08/18/2002) (Kanye announces he signed to Roc-A-Fella)")
         assert len(events) == 2
         assert events[0].date == "06/08/1977"
@@ -858,28 +858,28 @@ class TestTimelineParsing:
         [("(2016) (Drops A) and (B)", "(Drops A) and (B)"), ("(2016) (Drops A (the demo) twice)", "Drops A (the demo) twice")],
     )
     def test_only_one_wrapping_paren_group_is_stripped(self, line, event):
-        from src.models import parse_timeline
+        from leaksheet.models import parse_timeline
         assert parse_timeline(line)[0].event == event
 
     def test_keem_format(self):
-        from src.models import parse_timeline
+        from leaksheet.models import parse_timeline
         events = parse_timeline('(2016) Baby Keem releases "Come Thru" to soundcloud.\n(August 16, 2018) Hearts & Darts on streaming.')
         assert len(events) == 2
         assert events[0].date == "2016"
         assert "Come Thru" in events[0].event
 
     def test_carti_format(self):
-        from src.models import parse_timeline
+        from leaksheet.models import parse_timeline
         events = parse_timeline("(Sept 13th, 1996) Jordan Terrell Carter is born\n(2009) JCee starts making music")
         assert len(events) == 2
         assert events[0].date == "Sept 13th, 1996"
 
     def test_empty_text(self):
-        from src.models import parse_timeline
+        from leaksheet.models import parse_timeline
         assert parse_timeline("") == []
 
     def test_single_event(self):
-        from src.models import parse_timeline
+        from leaksheet.models import parse_timeline
         events = parse_timeline("(2024) Album drops")
         assert len(events) == 1
         assert events[0].date == "2024"
@@ -888,95 +888,95 @@ class TestTimelineParsing:
 
 class TestSampleExtraction:
     def test_pattern2_requires_apostrophe_s(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         result = extract_samples('Samples the songs "The Infamous Prelude" by Mobb Deep and "Melodies of Love" by Joe Sample.')
         assert 'The Infamous Prelude — Mobb Deep' in result
 
     def test_artist_not_truncated_by_vs(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         result = extract_samples('Samples "The World is a Ghetto" by George Benson and the Common vs. Kanye freestyle battle.')
         assert result == ['The World is a Ghetto — George Benson']
 
     def test_multiple_and_separated(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         result = extract_samples('Samples the songs "The Infamous Prelude" by Mobb Deep and "Melodies of Love" by Joe Sample.')
         assert result == ['The Infamous Prelude — Mobb Deep', 'Melodies of Love — Joe Sample']
 
     def test_multiple_comma_separated(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         result = extract_samples('Samples "Got Money" by Lil Wayne, "Ain\'t Nobody" by Chaka Khan.')
         assert result == ['Got Money — Lil Wayne', "Ain't Nobody — Chaka Khan"]
 
     def test_smart_quotes_normalized(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         assert extract_samples('Samples “Got Money” by Lil Wayne.') == ['Got Money — Lil Wayne']
 
     def test_no_stray_quote_characters(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         for s in extract_samples('Samples "Got Money" by Lil Wayne. Also samples “Flashing Lights”.'):
             assert '"' not in s
             assert '“' not in s
             assert '”' not in s
 
     def test_compound_artist_preserved(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         assert extract_samples('Samples "Ain\'t Nobody" by Rufus & Chaka Khan.') == ["Ain't Nobody — Rufus & Chaka Khan"]
 
     def test_pattern2_apostrophe_title(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         assert extract_samples("Samples Rufus & Chaka Khan's 'Ain't Nobody'") == ["Ain't Nobody — Rufus & Chaka Khan"]
 
     def test_artist_prose_not_captured(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         result = extract_samples('Samples "Ain\'t Nobody" by Rufus & Chaka Khan. Leaked in Oct 2016 by garetare from the tape.')
         assert result == ["Ain't Nobody — Rufus & Chaka Khan"]
 
     def test_artist_abbreviation_survives(self):
-        from src.models import extract_samples
+        from leaksheet.models import extract_samples
         assert extract_samples('Samples "Xxplosive" by Dr. Dre') == ["Xxplosive — Dr. Dre"]
 
 
 class TestOgFilenameExtraction:
     def test_multiple(self):
-        from src.models import extract_og_filenames
+        from leaksheet.models import extract_og_filenames
         notes = "OG Filename: Version A\nSome note\nOG Filename (Metadata): Version B"
         assert extract_og_filenames(notes) == ["Version A", "Version B"]
 
     def test_single_filename(self):
-        from src.models import extract_og_filenames
+        from leaksheet.models import extract_og_filenames
         notes = "OG Filename: Broke My Heart 1\nRest of note"
         assert extract_og_filenames(notes) == ["Broke My Heart 1"]
 
     def test_lines_stripped_from_notes(self):
-        from src.models import strip_og_filename_lines
+        from leaksheet.models import strip_og_filename_lines
         notes = "OG Filename: Version A\nTrack 12 off the demo tape.\nOG Filename: Version B"
         cleaned = strip_og_filename_lines(notes)
         assert "OG Filename" not in cleaned
         assert cleaned == "Track 12 off the demo tape."
 
     def test_strip_preserves_notes_without_og(self):
-        from src.models import strip_og_filename_lines
+        from leaksheet.models import strip_og_filename_lines
         notes = "Track 12 off the demo tape.\nWould later be reused."
         assert strip_og_filename_lines(notes) == notes
 
     def test_plural_label_with_continuation(self):
-        from src.models import extract_og_filenames, strip_og_filename_lines
+        from leaksheet.models import extract_og_filenames, strip_og_filename_lines
         notes = "OG Filenames: Ohh Yeah Tellem RUFF &\nOhh Yeah Tellem RUFF 73.3\nInstrumental found in 2020."
         assert extract_og_filenames(notes) == ["Ohh Yeah Tellem RUFF", "Ohh Yeah Tellem RUFF 73.3"]
         assert strip_og_filename_lines(notes) == "Instrumental found in 2020."
 
     def test_ampersand_before_second_label(self):
-        from src.models import extract_og_filenames
+        from leaksheet.models import extract_og_filenames
         notes = "OG Filename: Paid M17 K 120MT &\nOG Filename: PAID M17 K Master USE Flatten 120MT"
         assert extract_og_filenames(notes) == ["Paid M17 K 120MT", "PAID M17 K Master USE Flatten 120MT"]
 
     def test_parenthetical_variants(self):
-        from src.models import extract_og_filenames
+        from leaksheet.models import extract_og_filenames
         assert extract_og_filenames("OG Filename (?): Blazin' (KW Verse)") == ["Blazin' (KW Verse)"]
         assert extract_og_filenames("OG Filename (Metadata): Broke My Heart 1") == ["Broke My Heart 1"]
 
     def test_quoted_midsentence(self):
-        from src.models import extract_og_filenames, strip_og_filename_lines
+        from leaksheet.models import extract_og_filenames, strip_og_filename_lines
         notes = 'The file included it\'s OG Filename: "KING OF HEARTS MD MIX 2.mp3". This suggests earlier mixes.'
         assert extract_og_filenames(notes) == ["KING OF HEARTS MD MIX 2.mp3"]
         assert strip_og_filename_lines(notes) == notes
@@ -984,25 +984,25 @@ class TestOgFilenameExtraction:
 
 class TestLinkCleaning:
     def test_unwraps_google_redirect(self):
-        from src.parser import _clean_link
+        from leaksheet.parser import _clean_link
         assert _clean_link("https://www.google.com/url?q=https%3A%2F%2Fpillows.su%2Ff%2Fabc&sa=D") == "https://pillows.su/f/abc"
 
     def test_wrapper_without_q_returns_original(self):
-        from src.parser import _clean_link
+        from leaksheet.parser import _clean_link
         url = "https://www.google.com/url?x=y&z=1"
         assert _clean_link(url) == url
 
     def test_wrapper_with_empty_q_returns_original(self):
-        from src.parser import _clean_link
+        from leaksheet.parser import _clean_link
         url = "https://www.google.com/url?q=&sa=D"
         assert _clean_link(url) == url
 
     def test_plain_url_untouched(self):
-        from src.parser import _clean_link
+        from leaksheet.parser import _clean_link
         assert _clean_link("https://pillows.su/f/abc") == "https://pillows.su/f/abc"
 
     def test_malformed_url_does_not_raise(self):
-        from src.parser import _clean_link
+        from leaksheet.parser import _clean_link
         assert _clean_link("https://www.google.com/url?q=https://x.test#[invalid")
 
 
@@ -1014,29 +1014,29 @@ class TestLinkSplitting:
 
     @pytest.mark.parametrize("sep", ["\n", " ", "\r\n", "\t", " \n\n ", "%20", "%0A"])
     def test_separated_urls_split(self, sep):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(f"{self.A}{sep}{self.B}") == [self.A, self.B]
 
     def test_glued_urls_split_at_the_second_scheme(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(self.A + self.B) == [self.A, self.B]
         assert _split_links(self.A + "http://example.test/x") == [self.A, "http://example.test/x"]
 
     def test_three_urls_keep_order(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         c = "https://pixeldrain.com/u/ccc333"
         assert _split_links(f"{self.A}\n{self.B}{c}") == [self.A, self.B, c]
 
     def test_separators_around_the_ends_are_dropped(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(f"  {self.A} \n {self.B}\n") == [self.A, self.B]
 
     def test_a_single_url_is_untouched(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(self.A) == [self.A]
 
     def test_space_inside_a_url_without_a_second_url_stays(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         url = "https://genius.com/search?q=Some Artist Some Song"
         assert _split_links(url) == [url]
 
@@ -1050,21 +1050,21 @@ class TestLinkSplitting:
         "https://web.archive.org/web/2025/https://www.google.com/url?q%3Dhttps://site.test/a",
     ])
     def test_a_wrapper_around_one_url_is_one_link(self, url):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(url) == [url]
 
     def test_google_wrapper_is_unwrapped(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         wrapped = "https://www.google.com/url?q=https%3A%2F%2Fpillows.su%2Ff%2Faaa111&sa=D"
         assert _split_links(wrapped) == [self.A]
 
     def test_google_wrapper_holding_two_urls_splits(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         wrapped = "https://www.google.com/url?q=" + quote(f"{self.A} {self.B}") + "&sa=D"
         assert _split_links(wrapped) == [self.A, self.B]
 
     def test_two_google_wrappers_in_one_href_split(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         w = "https://www.google.com/url?q=%s&sa=D"
         both = w % quote(self.A) + "\n" + w % quote(self.B)
         assert _split_links(both) == [self.A, self.B]
@@ -1073,53 +1073,53 @@ class TestLinkSplitting:
 
     @pytest.mark.parametrize("sep", ["%0A", "%20", "", "+"])
     def test_htmlview_wrapper_with_raw_scheme_inside_q_unwraps_every_link(self, sep):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         wrapped = f"https://www.google.com/url?q={self.A}{sep}{self.B}{self.TAIL}"
         assert _split_links(wrapped) == [self.A, self.B]
 
     def test_raw_whitespace_between_htmlview_wrappers_splits(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         w = "https://www.google.com/url?q=%s" + self.TAIL
         assert _split_links(w % self.A + "\n" + w % self.B) == [self.A, self.B]
         assert _split_links(w % self.A + w % self.B) == [self.A, self.B]
 
     def test_htmlview_and_grid_hrefs_give_the_same_links(self):
-        from src.parser import _grid_link, _split_links
+        from leaksheet.parser import _grid_link, _split_links
         uri = f"{self.A}\n{self.B}"
         htmlview = f"https://www.google.com/url?q={self.A}%0A{self.B}{self.TAIL}"
         assert _split_links(_grid_link(uri)) == _split_links(htmlview) == [self.A, self.B]
 
     @pytest.mark.parametrize("sep", [", ", ",", "; ", " | ", " ,"])
     def test_list_punctuation_is_not_left_on_the_earlier_link(self, sep):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(f"{self.A}{sep}{self.B}") == [self.A, self.B]
 
     def test_text_between_urls_stays_with_the_earlier_link(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(f"{self.A} (mirror) {self.B}") == [f"{self.A} (mirror)", self.B]
 
     def test_a_repeated_url_is_listed_once(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links(self.A + self.A) == [self.A]
         assert _split_links(f"{self.A}\n{self.A}") == [self.A]
 
     def test_a_restarted_paste_keeps_the_complete_url(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links("https://pillows.su/f/" + self.B) == [self.B]
         assert _split_links("https://pillows.su/f/" + self.A + self.B) == [self.A, self.B]
 
     def test_a_shorter_url_before_a_longer_one_across_whitespace_stays(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         profile, track = "https://site.test/artist", "https://site.test/artist/track"
         assert _split_links(f"{profile}\n{track}") == [profile, track]
 
     def test_empty_and_blank_input(self):
-        from src.parser import _split_links
+        from leaksheet.parser import _split_links
         assert _split_links("") == []
         assert _split_links(" \n ") == []
 
     def test_main_tab_anchor_holding_two_urls_yields_two_links(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Link(s)</td></tr>"
@@ -1131,7 +1131,7 @@ class TestLinkSplitting:
         assert version.links == [self.A, self.B]
 
     def test_notes_cell_anchor_is_split_too(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Link(s)</td></tr>"
@@ -1143,7 +1143,7 @@ class TestLinkSplitting:
         assert version.links == [self.A, self.B]
 
     def test_misc_tab_anchor_and_text_fallback_split(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Type</td><td>Link(s)</td></tr>"
@@ -1158,8 +1158,8 @@ class TestLinkSplitting:
 class TestSlashEraRegistration:
     @staticmethod
     def _register(era_name, primary, fallback):
-        from src.models import Era, Section
-        from src.parser import _register_era_keys
+        from leaksheet.models import Era, Section
+        from leaksheet.parser import _register_era_keys
         era = Era(name=era_name, sections=[Section()])
         _register_era_keys(era, era_name, primary, fallback)
         return era
@@ -1188,8 +1188,8 @@ class TestSlashEraRegistration:
         assert fallback.get("38 baby") is slash
 
     def test_legacy_call_without_fallback_dict_keeps_old_behaviour(self):
-        from src.models import Era, Section
-        from src.parser import _register_era_keys
+        from leaksheet.models import Era, Section
+        from leaksheet.parser import _register_era_keys
         primary = {}
         era = Era(name="A / B", sections=[Section()])
         _register_era_keys(era, era.name, primary)
@@ -1210,8 +1210,8 @@ class TestCommaAltNameRegistration:
 
     @staticmethod
     def _register(era_name, alt_names, primary, fallback):
-        from src.models import Era, Section
-        from src.parser import _register_era_keys
+        from leaksheet.models import Era, Section
+        from leaksheet.parser import _register_era_keys
         era = Era(name=era_name, alt_names=alt_names, sections=[Section()])
         _register_era_keys(era, era_name, primary, fallback)
         return era
@@ -1258,7 +1258,7 @@ class TestCommaAltNameRegistration:
     def test_single_alias_row_routes_to_declaring_era(self):
         """End-to-end: a row referencing one alias of a comma list lands in
         the era that declared the alias, not the positional current era."""
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1280,32 +1280,32 @@ class TestCommaAltTitles:
     (ported from PR #10)."""
 
     def test_comma_separated_alt_titles_split(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("???\n(Time2Time, Bon Iver Demo)")
         assert c.alt_titles == ["Time2Time", "Bon Iver Demo"]
 
     def test_volume_continuation_kept_whole(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Some Song\n(Meet The Woo, Vol. 2)")
         assert c.alt_titles == ["Meet The Woo, Vol. 2"]
 
     def test_numeric_comma_kept_whole(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Some Song\n(10,000 Days)")
         assert c.alt_titles == ["10,000 Days"]
 
     def test_roman_numeral_continuation_kept_whole(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Song\n(Hell Of A Life, Pt. II)")
         assert c.alt_titles == ["Hell Of A Life, Pt. II"]
 
     def test_worded_ordinal_continuation_kept_whole(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Song\n(The Story, Part Two)")
         assert c.alt_titles == ["The Story, Part Two"]
 
     def test_feat_credit_commas_unaffected(self):
-        from src.models import parse_song_credits
+        from leaksheet.models import parse_song_credits
         c = parse_song_credits("Some Song\n(feat. Rhymefest, Kanye West)")
         assert c.featuring == "Rhymefest, Kanye West"
         assert c.alt_titles == []
@@ -1316,13 +1316,13 @@ class TestSongKey:
     (ported from PR #10)."""
 
     def test_song_match_key_normalizes(self):
-        from src.parser import _song_match_key
+        from leaksheet.parser import _song_match_key
         assert _song_match_key("Café Flow!") == "cafe flow"
         assert _song_match_key("THIS ONE HERE") == _song_match_key("This One Here")
         assert _song_match_key("Meet The Woo, Vol. 2") == "meet the woo vol 2"
 
     def test_songs_share_key_across_eras(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1338,7 +1338,7 @@ class TestSongKey:
         assert keys[0] == keys[1] == "this one here"
 
     def test_placeholder_with_alt_uses_alt_as_key(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1350,7 +1350,7 @@ class TestSongKey:
         assert artist.eras[0].songs[0].song_key == "time2time"
 
     def test_placeholder_without_alt_has_no_key(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1362,7 +1362,7 @@ class TestSongKey:
         assert artist.eras[0].songs[0].song_key == ""
 
     def test_song_key_serialized_in_dict(self):
-        from src.models import Song, SongVersion
+        from leaksheet.models import Song, SongVersion
         song = Song(base_name="Test", song_key="test", versions=[SongVersion(name="Test")])
         assert song.dict()["song_key"] == "test"
 
@@ -1390,7 +1390,7 @@ class TestPositionalFuzzyPrior:
     )
 
     def test_abbreviation_stays_with_current_header(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         artist = parse_sheet(self.HTML, "Test")
         by_name = {e.name: [s.base_name for s in e.songs] for e in artist.eras}
         assert by_name["Get Rich Or Die Tryin'"] == ["In Da Club"]
@@ -1400,14 +1400,14 @@ class TestPositionalFuzzyPrior:
         # Only the FIRST abbreviated row needs fuzzy — the positional match
         # registers the abbreviation in the fallback dict, so subsequent rows
         # resolve exactly.
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         artist = parse_sheet(self.HTML, "Test")
         assert artist.parse_metadata.fuzzy_matched_rows == 1
 
     def test_global_fuzzy_still_works_without_positional_context(self):
         """A row far from its era (different current era, no positional link)
         still resolves via the global fuzzy search."""
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1430,7 +1430,7 @@ class TestSiblingEraKeyCollision:
     def test_version_tagged_siblings_keep_their_rows(self):
         # Glocky class: "Fre3$tyle [V2]" and "[V3]" eras both strip to
         # "fre3$tyle"; rows under [V3] carry the bare name.
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1448,7 +1448,7 @@ class TestSiblingEraKeyCollision:
     def test_slash_named_siblings_keep_their_rows(self):
         # NBA Youngboy class: several headers alias "38 Baby 2" via slash
         # parts; bare rows under each must not all route to the first.
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1466,7 +1466,7 @@ class TestSiblingEraKeyCollision:
     def test_rows_far_from_their_era_still_resolve_globally(self):
         # A bare row NOT under any related header keeps the registration-order
         # behavior (first sibling owns the key).
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1493,7 +1493,7 @@ class TestVersionTaggedRowsFindTheirSibling:
 
     @pytest.mark.parametrize("shape", HEADERS)
     def test_interleaved_tagged_rows(self, shape):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         header = self.HEADERS[shape]
         html = (
             "<table>"
@@ -1517,7 +1517,7 @@ class TestVersionTaggedRowsFindTheirSibling:
     def test_rows_after_a_hop_stay_with_their_header(self):
         # The hop is per row: a bare row and a blank-era row right after it keep the
         # positional prior, so the V2 header is not emptied and merged away.
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Quality</td><td>Link(s)</td></tr>"
@@ -1536,7 +1536,7 @@ class TestVersionTaggedRowsFindTheirSibling:
     def test_nearest_same_tag_era_wins(self):
         # Repeated headers: a tagged row goes to the latest era with its tag, and an
         # extra tag ("[V1] [Alt]") is a different era from the plain "[V1]".
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1562,7 +1562,7 @@ class TestVersionTaggedRowsFindTheirSibling:
     def test_emptied_sibling_header_does_not_rename_its_merge_target(self):
         # Every row under the V10 header is tagged V1, so the empty V10 stub merges
         # into V1; V1 keeps its own name rather than the longer stub name.
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1593,7 +1593,7 @@ class TestTaggedNameRowHeadsAnEra:
         return f"<tr><td></td><td>{name}</td><td></td><td></td></tr>"
 
     def _eras(self, *rows):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         artist = parse_sheet(self.HEAD + "".join(rows) + "</table>", "Test")
         return [(e.name, [s.base_name for s in e.songs]) for e in artist.eras]
 
@@ -1750,7 +1750,7 @@ class TestStatsLessHeaderAliasesStayFallback:
 
     @pytest.mark.parametrize("shape", HEADERS)
     def test_genuine_era_beats_slash_part(self, shape):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1776,7 +1776,7 @@ class TestStatsHeaderBeatsSeparator:
     nowhere correct to go."""
 
     def test_sparse_collab_header_creates_era(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1800,7 +1800,7 @@ class TestNoSilentRowLossOnAutoCreate:
     The no-current-era branch already kept the song; the two must agree."""
 
     def test_notes_only_song_survives_era_autocreate(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
@@ -1817,46 +1817,46 @@ class TestNoSilentRowLossOnAutoCreate:
 
 class TestFuzzyEraMatch:
     def _eras(self, *names):
-        from src.models import Era
-        from src.parser import _era_match_key
+        from leaksheet.models import Era
+        from leaksheet.parser import _era_match_key
         return {_era_match_key(n): Era(name=n) for n in names}
 
     def test_collab_variant_matches(self):
-        from src.parser import _fuzzy_era_match
+        from leaksheet.parser import _fuzzy_era_match
         eras = self._eras("Collaboration with Digital Nas")
         match = _fuzzy_era_match("digital nas collab", eras)
         assert match is not None
         assert match.name == "Collaboration with Digital Nas"
 
     def test_single_shared_word_does_not_match(self):
-        from src.parser import _fuzzy_era_match
+        from leaksheet.parser import _fuzzy_era_match
         assert _fuzzy_era_match("rodeo days tour", self._eras("Rodeo")) is None
 
     def test_no_significant_words_no_match(self):
-        from src.parser import _fuzzy_era_match
+        from leaksheet.parser import _fuzzy_era_match
         assert _fuzzy_era_match("ye", self._eras("Ye")) is None
 
 
 class TestSectionLabelDetection:
     def _row(self, texts):
-        from src.parser import _Cell
+        from leaksheet.parser import _Cell
         return [_Cell(text=t) for t in texts]
 
     def test_sparse_song_with_notes_is_not_section_label(self):
-        from src.models import SongVersion
-        from src.parser import _is_section_label_version
+        from leaksheet.models import SongVersion
+        from leaksheet.parser import _is_section_label_version
         v = SongVersion(name="Throwaway Song", notes="Rumoured to exist from the 2019 sessions.")
         row = self._row(["Some Era", "Throwaway Song", "Rumoured to exist from the 2019 sessions."])
         assert not _is_section_label_version(v, row, era_col=0)
 
     def test_bare_label_is_section_label(self):
-        from src.models import SongVersion
-        from src.parser import _is_section_label_version
+        from leaksheet.models import SongVersion
+        from leaksheet.parser import _is_section_label_version
         v = SongVersion(name="Pre-VMA")
         assert _is_section_label_version(v, self._row(["Some Era", "Pre-VMA", ""]), era_col=0)
 
     def test_dynamic_label_rejects_linked_rows(self):
-        from src.parser import _Cell, _is_dynamic_section_label
+        from leaksheet.parser import _Cell, _is_dynamic_section_label
         row = [_Cell(text=""), _Cell(text="WLR Higher Bitrate Files", links=["https://x.test/f"]), _Cell(text="")]
         assert _is_dynamic_section_label(row, {"name": 1}) is None
 
@@ -1920,7 +1920,7 @@ class TestColumnHeaderNormalization:
     dozens of trackers."""
 
     def _detect(self, *headers):
-        from src.parser import _Cell, detect_columns
+        from leaksheet.parser import _Cell, detect_columns
         return detect_columns([_Cell(text=h) for h in headers])
 
     def test_trailing_colon_stripped(self):
@@ -1957,7 +1957,7 @@ class TestSweepDrivenColumnWiring:
     )
 
     def _version(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         artist = parse_sheet(self.HTML, "Test")
         return artist.eras[0].songs[0].primary
 
@@ -1968,7 +1968,7 @@ class TestSweepDrivenColumnWiring:
         assert self._version().producers == "Mathan Beats"
 
     def test_name_cell_credit_beats_producer_column(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = self.HTML.replace("Glass House", "Glass House\n(prod. Inline Credit)")
         v = parse_sheet(html, "Test").eras[0].songs[0].primary
         assert v.producers == "Inline Credit"
@@ -1984,7 +1984,7 @@ class TestSweepDrivenColumnWiring:
     def test_file_name_column_merges_with_notes_og_no_dupes(self):
         # A sheet may carry BOTH a File Name column and an 'OG Filename:'
         # notes line; both must land in og_filenames without duplicates.
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>File Name</td><td>Links</td></tr>"
@@ -2011,14 +2011,14 @@ class TestSweepDrivenAliases2026_08:
         ("Date Made", "file_date", "2019"),
     ])
     def test_header_now_resolves(self, header, field, value):
-        from src.parser import _Cell, detect_columns
+        from leaksheet.parser import _Cell, detect_columns
         col_map = detect_columns([_Cell(text="Era"), _Cell(text="Name"), _Cell(text=header)])
         assert col_map.get(field) == 2, f"{header!r} should map to {field}"
 
     def test_a_track_number_column_is_still_not_the_title(self):
         """Binding "#" to `name` is how one tracker came to have 281 songs
         called "1", "2", "3" — it must stay unmapped."""
-        from src.parser import _Cell, detect_columns
+        from leaksheet.parser import _Cell, detect_columns
         col_map = detect_columns([_Cell(text="#"), _Cell(text="Project & Track Title"), _Cell(text="Notes")])
         assert col_map["name"] == 1
 
@@ -2050,7 +2050,7 @@ class TestBadgeTabVersionTargeting:
     )
 
     def _apply(self):
-        from src.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
+        from leaksheet.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
         artist = parse_sheet(self.MAIN, "Test")
         entries = parse_misc_tab(self.BADGE_TAB, "best_of", [e.name for e in artist.eras])
         applied = apply_badge_tabs(artist, [("best_of", entries)])
@@ -2067,7 +2067,7 @@ class TestBadgeTabVersionTargeting:
         assert badged[0].version_tag == "V1"
 
     def test_an_untagged_row_still_falls_back_to_the_first_version(self):
-        from src.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
+        from leaksheet.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
         artist = parse_sheet(self.MAIN, "Test")
         tab = self.BADGE_TAB.replace("Gotta Pose [V1]", "Gotta Pose")
         entries = parse_misc_tab(tab, "best_of", [e.name for e in artist.eras])
@@ -2075,7 +2075,7 @@ class TestBadgeTabVersionTargeting:
         assert artist.eras[0].songs[0].versions[0].badge is not None
 
     def test_a_tag_the_song_does_not_have_falls_back(self):
-        from src.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
+        from leaksheet.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
         artist = parse_sheet(self.MAIN, "Test")
         tab = self.BADGE_TAB.replace("Gotta Pose [V1]", "Gotta Pose [V9]")
         entries = parse_misc_tab(tab, "best_of", [e.name for e in artist.eras])
@@ -2104,26 +2104,26 @@ class TestMiscEntryIdentity:
     )
 
     def test_identical_rows_get_distinct_identities(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         entries = parse_misc_tab(self.TAB, "stems", ["Debut Era"])
         assert len(entries) == 3
         keys = {(e.source_tab, e.row_index, e.era_name, e.name) for e in entries}
         assert len(keys) == 3
 
     def test_the_index_is_the_row_position_in_the_tab(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         entries = parse_misc_tab(self.TAB, "stems", ["Debut Era"])
         assert [e.row_index for e in entries] == [0, 1, 2]
 
     def test_links_still_belong_to_their_own_row(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         entries = parse_misc_tab(self.TAB, "stems", ["Debut Era"])
         assert [e.links[0][-1] for e in entries] == ["a", "b", "c"]
 
 
 class TestDroppedColumns:
     def test_unknown_header_surfaced(self):
-        from src.parser import _Cell, detect_dropped_columns
+        from leaksheet.parser import _Cell, detect_dropped_columns
         header = [_Cell(text="Era"), _Cell(text="Name"), _Cell(text="Bit Rate"), _Cell(text="Quality")]
         col_map = detect_columns(header)
         unknown, duplicate = detect_dropped_columns(header, col_map)
@@ -2133,21 +2133,21 @@ class TestDroppedColumns:
         assert duplicate == []
 
     def test_fully_mapped_header_drops_nothing(self):
-        from src.parser import _Cell, detect_dropped_columns
+        from leaksheet.parser import _Cell, detect_dropped_columns
         header = [_Cell(text="Era"), _Cell(text="Name"), _Cell(text="Notes"), _Cell(text="Quality")]
         assert detect_dropped_columns(header, detect_columns(header)) == ([], [])
 
     def test_a_second_column_for_a_claimed_field_is_a_duplicate_not_a_gap(self):
         """A sheet with two Name columns loses the second one's values, but no
         alias work can change that — so it must not sit in the gap list."""
-        from src.parser import _Cell, detect_dropped_columns
+        from leaksheet.parser import _Cell, detect_dropped_columns
         header = [_Cell(text="Era"), _Cell(text="Name"), _Cell(text="Song"), _Cell(text="Bit Rate")]
         unknown, duplicate = detect_dropped_columns(header, detect_columns(header))
         assert unknown == ["Bit Rate"]
         assert duplicate == ["Song"]
 
     def test_both_lists_reach_parse_metadata(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         html = (
             "<table><tr><td>Era</td><td>Name</td><td>Song</td><td>Bit Rate</td></tr>"
             "<tr><td>Era One</td><td>Track</td><td>x</td><td>320</td></tr></table>"
@@ -2159,7 +2159,7 @@ class TestDroppedColumns:
 
 class TestParserRobustness:
     def _parse(self, html):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         return parse_sheet(html, "Test Artist")
 
     def test_empty_document(self):
@@ -2203,12 +2203,12 @@ class TestParseFileEncoding:
 
 class TestPlaceholderGrouping:
     def _era(self):
-        from src.models import Era, Section
+        from leaksheet.models import Era, Section
         return Era(name="Test Era", sections=[Section()]), {}
 
     def _add(self, era, index, **kw):
-        from src.models import SongVersion
-        from src.parser import _add_version_to_era
+        from leaksheet.models import SongVersion
+        from leaksheet.parser import _add_version_to_era
         _add_version_to_era(era, SongVersion(**kw), index)
 
     def _songs(self, era):
@@ -2277,7 +2277,7 @@ class TestContentTabStructuralRows:
 
     @staticmethod
     def _entries():
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         from tests.conftest import read_synthetic
         return parse_misc_tab(read_synthetic("content_tab_structure"), "released")
 
@@ -2320,7 +2320,7 @@ class TestContentTabStructuralRows:
 
 class TestMiscTabUnits:
     def test_empty_html(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         assert parse_misc_tab("<html><body>no table</body></html>", "misc") == []
 
     @pytest.mark.parametrize(
@@ -2329,13 +2329,13 @@ class TestMiscTabUnits:
          ("Link Status", False), ("Linked Era", False), ("LinkedIn", False)],
     )
     def test_only_a_link_header_names_the_links_column(self, header, is_links):
-        from src.parser import _MISC_COLUMN_ALIASES, _misc_header_key
+        from leaksheet.parser import _MISC_COLUMN_ALIASES, _misc_header_key
         assert (_MISC_COLUMN_ALIASES.get(_misc_header_key(header)) == "links") == is_links
 
     def test_colon_suffixed_headers(self):
         # Same colon-suffix grammar the 2026-07-20 sweep found on main tabs
         # exists on secondary tabs; _misc_header_key must strip it too.
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         html = (
             "<table>"
             "<tr><td>Era:</td><td>Name:</td><td>Type:</td><td>Link(s):</td></tr>"
@@ -2350,7 +2350,7 @@ class TestMiscTabUnits:
         assert entries[0].links == ["https://example.com/a"]
 
     def test_synthetic_era_header_grouping(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         html = """
         <table>
           <tr><td>Era</td><td>Name</td><td>Notes</td><td>Type</td><td>Link(s)</td></tr>
@@ -2364,13 +2364,13 @@ class TestMiscTabUnits:
         assert entries[0].links == ["https://example.com/a"]
 
     def test_artist_serializes_misc_entries(self):
-        from src.models import Artist, MiscEntry
+        from leaksheet.models import Artist, MiscEntry
         data = Artist(name="X", slug="x", misc_entries=[MiscEntry(name="A", source_tab="misc")]).dict()
         assert data["misc_entries"][0]["name"] == "A"
         assert data["misc_entries"][0]["source_tab"] == "misc"
 
     def test_artist_default_empty(self):
-        from src.models import Artist
+        from leaksheet.models import Artist
         assert Artist(name="X", slug="x").dict()["misc_entries"] == []
 
 
@@ -2391,7 +2391,7 @@ class TestContentTabEraNamesFromMainTab:
     )
 
     def test_abbreviated_era_header_needs_the_main_tab_names(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         # Without them the header is indistinguishable from a song.
         assert "Birds In The Trap Sing McKnight" in [
             e.name for e in parse_misc_tab(self.HTML, "released")
@@ -2403,7 +2403,7 @@ class TestContentTabEraNamesFromMainTab:
         assert [e.name for e in entries] == ["A Rodeo Song", "the ends"]
 
     def test_song_named_after_another_era_does_not_hijack_the_era(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         # A song titled like a DIFFERENT era, with no track data, must not be
         # read as a header — that would re-file every row beneath it.
         html = (
@@ -2443,23 +2443,23 @@ class TestBrokenStatsFormula:
         )
 
     def test_valid_stats_cell_splits_eras(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         artist = parse_sheet(self._sheet("2 Full", "1 Full"), "Future")
         assert [e.name for e in artist.eras] == ["Dirty Sprite", "Pluto"]
 
     def test_error_stats_cell_splits_eras_identically(self):
         """Only the stats cell differs from the test above."""
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         artist = parse_sheet(self._sheet("#REF!", "#REF!"), "Future")
         assert [e.name for e in artist.eras] == ["Dirty Sprite", "Pluto"]
 
     def test_error_value_is_never_an_era_name(self):
-        from src.parser import _looks_like_era_name
+        from leaksheet.parser import _looks_like_era_name
         for err in ("#REF!", "#N/A", "#VALUE!", "#DIV/0!", "#NAME?"):
             assert _looks_like_era_name(err) is False, err
 
     def test_real_era_names_still_pass(self):
-        from src.parser import _looks_like_era_name
+        from leaksheet.parser import _looks_like_era_name
         for name in ("Dirty Sprite", "DS2", "56 Nights"):
             assert _looks_like_era_name(name) is True, name
 
@@ -2478,7 +2478,7 @@ class TestArtTabCoverSelection:
     )
 
     def test_notes_mentioning_cover_do_not_win(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         html = (
             "<table>" + self.HEADER +
             # First row: a single's art. Notes say "cover", Project Type does not.
@@ -2493,7 +2493,7 @@ class TestArtTabCoverSelection:
         assert parse_art_tab(html)["donda"] == "https://img/right.png"
 
     def test_blank_era_cell_carries_forward(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         # Continuation rows leave Era blank; the image must stay with Donda
         # rather than being filed under the artwork's own name.
         html = (
@@ -2509,7 +2509,7 @@ class TestArtTabCoverSelection:
         assert "alt sleeve" not in art
 
     def test_falls_back_to_first_image_without_a_cover_row(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         html = (
             "<table>" + self.HEADER +
             "<tr><td>Yandhi</td><td>Promo</td><td>Promo Shot</td><td>n</td>"
@@ -2519,7 +2519,7 @@ class TestArtTabCoverSelection:
         assert parse_art_tab(html)["yandhi"] == "https://img/a.png"
 
     def test_headerless_art_tab_still_parses(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         # No header row → row-wide fallback, preserving old behaviour.
         html = (
             "<table>"
@@ -2538,7 +2538,7 @@ class TestVersionSorting:
     """
 
     def test_numeric_tags_sort_numerically_not_lexically(self):
-        from src.models import version_sort_key
+        from leaksheet.models import version_sort_key
         tags = ["V10", "V2", "V1"]
         ordered = [t for t, _ in sorted(
             ((t, i) for i, t in enumerate(tags)),
@@ -2547,7 +2547,7 @@ class TestVersionSorting:
         assert ordered == ["V1", "V2", "V10"]
 
     def test_demos_sort_numerically_and_after_v_takes(self):
-        from src.models import version_sort_key
+        from leaksheet.models import version_sort_key
         tags = ["Demo 10", "V2", "Demo", "V1", "Demo 2"]
         ordered = [t for t, _ in sorted(
             ((t, i) for i, t in enumerate(tags)),
@@ -2556,7 +2556,7 @@ class TestVersionSorting:
         assert ordered == ["V1", "V2", "Demo", "Demo 2", "Demo 10"]
 
     def test_untagged_and_unknown_tags_keep_sheet_order_at_the_end(self):
-        from src.models import version_sort_key
+        from leaksheet.models import version_sort_key
         tags = ["OG File", None, "Alt", "V1"]
         ordered = [t for t, _ in sorted(
             ((t, i) for i, t in enumerate(tags)),
@@ -2567,15 +2567,15 @@ class TestVersionSorting:
         assert ordered == ["V1", "OG File", None, "Alt"]
 
     def test_sort_is_stable_for_equal_keys(self):
-        from src.models import version_sort_key
+        from leaksheet.models import version_sort_key
         keys = [version_sort_key("Demo 3", i) for i in range(3)]
         assert keys == sorted(keys)
         assert [k[2] for k in keys] == [0, 1, 2]
 
     def test_era_versions_are_sorted_after_parsing(self):
         """End-to-end: the sort actually runs on a parsed era."""
-        from src.models import Era, Section, Song, SongVersion
-        from src.parser import _sort_era_versions
+        from leaksheet.models import Era, Section, Song, SongVersion
+        from leaksheet.parser import _sort_era_versions
 
         def v(tag):
             return SongVersion(name=f"Track [{tag}]", version_tag=tag)
@@ -2600,7 +2600,7 @@ class TestVersionSorting:
 def test_clean_link_matches_parse_qs(url):
     from urllib.parse import parse_qs, urlparse
 
-    from src.parser import _clean_link
+    from leaksheet.parser import _clean_link
 
     target = parse_qs(urlparse(url).query).get("q")
     assert _clean_link(url) == (target[0] if target and target[0] else url)
@@ -2618,21 +2618,21 @@ class TestEngineerAndLocationColumns:
     )
 
     def test_columns_parse(self):
-        from src.parser import parse_sheet
+        from leaksheet.parser import parse_sheet
         v = parse_sheet(self.HTML, "Test").eras[0].songs[0].primary
         assert v.engineer == "Mix Person"
         assert v.recording_location == "Studio North"
 
     def test_studio_and_recorded_at_aliases(self):
-        from src.parser import _Cell, detect_columns
+        from leaksheet.parser import _Cell, detect_columns
         assert detect_columns([_Cell(text=h) for h in ("Era", "Name", "Studio")]).get("recording_location") == 2
         assert detect_columns([_Cell(text=h) for h in ("Era", "Name", "Engineers")]).get("engineer") == 2
 
 
 def test_tagged_stub_merge_keys_each_era_once(monkeypatch):
     """One match key per era, not one per (empty era, era) pair: a hostile tab has thousands."""
-    from src import parser
-    from src.models import Era, Section, Song, SongVersion
+    from leaksheet import parser
+    from leaksheet.models import Era, Section, Song, SongVersion
 
     def full(name):
         song = Song(base_name="s", versions=[SongVersion(name="s")])
@@ -2660,7 +2660,7 @@ def _era_table(rows):
 
 def test_a_repeated_numeric_era_value_is_an_era():
     """Albums are named "21" and "25"; only a one-off number is a changelog or count cell."""
-    from src.parser import parse_sheet
+    from leaksheet.parser import parse_sheet
 
     artist = parse_sheet(_era_table([
         ("21", "Song A", "n"), ("21", "Song B", "n"), ("25", "Song C", "n"), ("25", "Song D", "n"),
@@ -2669,7 +2669,7 @@ def test_a_repeated_numeric_era_value_is_an_era():
 
 
 def test_a_one_off_number_is_still_not_an_era():
-    from src.parser import parse_sheet
+    from leaksheet.parser import parse_sheet
 
     artist = parse_sheet(_era_table([("7", "Join the server", ""), ("Real Era", "Song A", "n")]), "X")
     assert [e.name for e in artist.eras] == ["Real Era"]

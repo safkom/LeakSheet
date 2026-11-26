@@ -1,4 +1,4 @@
-"""Every module-level regex in src/ stays linear on hostile 32 KB input.
+"""Every module-level regex in leaksheet/ stays linear on hostile 32 KB input.
 
 Spreadsheet cells, page titles and tab names are attacker-controlled and
 uncapped, so one super-linear pattern is a CPU denial of service. This walks
@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-MODULES = ["src.config", "src.models", "src.parser", "src.fetcher", "src.streaming", "src.api"]
+MODULES = ["leaksheet.config", "leaksheet.models", "leaksheet.parser", "leaksheet.fetcher", "leaksheet.streaming", "leaksheet.api"]
 UNITS = [
     "1", "1 ", " ", "\n", "a\n", "(", "((", "[", "a ", "a,", "&", "-", "/", " /",
     "feat. ", "prod. ", "down ", "fix ", "Samples a's 'x ", '{name:"',
@@ -51,7 +51,7 @@ def test_pattern_is_linear(name, pattern):
 
 
 def _hot_calls():
-    from src import fetcher, models
+    from leaksheet import fetcher, models
 
     return [
         ("extract_samples", models.extract_samples, "Samples a's 'x " * 2200),

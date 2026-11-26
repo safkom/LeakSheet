@@ -4,7 +4,7 @@ Two shapes put playable-looking URLs in the wrong place: a tracker whose only li
 column is headed "Source", and a row whose audio does not exist (rumoured, confirmed,
 not available) but links a screenshot or article on a file host.
 """
-from src.parser import parse_sheet
+from leaksheet.parser import parse_sheet
 
 PILLOWS = "https://pillows.su/f/0123456789abcdef0123456789abcdef"
 IMGUR = "https://imgur.gg/f/AbCdEf1"
