@@ -77,12 +77,14 @@ def _grid(draw):
         rows, cols = range(r0, r1), range(c0, c1)
         if (
             (r1 - r0) * (c1 - c0) < 2 or area & taken
-            or any(r in hidden_rows for r in rows) or any(c in hidden_cols for c in cols)
+            or (r0 not in hidden_rows and any(r in hidden_rows for r in rows)) or any(c in hidden_cols for c in cols)
             or (frozen_rows and r0 < frozen_rows < r1) or (frozen_cols and c0 < frozen_cols < c1)
         ):
             continue
         taken |= area
         merges.append((r0, r1, c0, c1))
+        if r0 in hidden_rows:
+            continue  # htmlview drops the hidden <tr> with its rowspan: later rows keep their cells
         for r, c in area - {(r0, c0)}:
             cells[r][c] = ({}, "")  # only the top-left keeps content
     trim = draw(st.booleans())
@@ -110,8 +112,9 @@ def _render(model):
             "columnMetadata": [{"hiddenByFilter": True} if c in hidden_cols else {} for c in range(n_cols)],
         }],
     }
-    spans = {(a, c): (b - a, d - c) for a, b, c, d in merges}
-    covered = {(r, c) for a, b, c0, d in merges for r in range(a, b) for c in range(c0, d)} - set(spans)
+    drawn = [m for m in merges if m[0] not in hidden_rows]
+    spans = {(a, c): (b - a, d - c) for a, b, c, d in drawn}
+    covered = {(r, c) for a, b, c0, d in drawn for r in range(a, b) for c in range(c0, d)} - set(spans)
     cols = [c for c in range(n_cols) if c not in hidden_cols]
     freeze_td = "<td></td>"
 
@@ -148,6 +151,8 @@ def _shape(rows):
 @given(_grid())
 @example((2, 2, [[({"formattedValue": "a\nb", "hyperlink": "https://a.example/1"}, f'<a href="{_wrap("https://a.example/1")}">a<br>b</a>'), ({}, "")],
                  [({}, ""), ({}, "")]], set(), set(), 0, 0, [], False))
+@example((2, 2, [[({"formattedValue": "a"}, "a"), ({}, "")], [({"formattedValue": "b"}, "b"), ({"formattedValue": "c"}, "c")]],
+          {0}, set(), 0, 0, [(0, 2, 0, 1)], False))
 def test_api_grid_rows_equal_htmlview_rows(model):
     sheet, html = _render(model)
     assert _shape(extract_grid(sheet)) == _shape(extract_table(html))
