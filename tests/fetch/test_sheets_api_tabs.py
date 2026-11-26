@@ -448,3 +448,170 @@ class TestTitleEraCover:
         monkeypatch.setitem(WORKBOOK, "200", WORKBOOK["200"].replace(self.COVER, "http://[x", 1))
         artist = await self._artist(Recorder(), patch_sheets_client)
         assert artist._art_sources["Debut Era\0art"].endswith("debut-hq")
+
+
+class TestApiUnits:
+    """Direct calls into leaksheet.sheets_api: the exact request, quota and pause arithmetic."""
+
+    @staticmethod
+    def _client(handler):
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=5)
+
+    @staticmethod
+    def _resp(status, headers=None):
+        return httpx.Response(status, headers=headers or {})
+
+    def test_a1_quotes_and_doubles_embedded_quotes(self):
+        from leaksheet import sheets_api
+
+        assert sheets_api._a1("it's a 'tab'") == "'it''s a ''tab'''"
+
+    def test_retry_after_is_clamped_and_defaults(self):
+        from leaksheet import sheets_api
+
+        assert sheets_api._retry_after(self._resp(429, {"Retry-After": "1.5"})) == 1.5
+        assert sheets_api._retry_after(self._resp(429, {"Retry-After": "0"})) == 1.0
+        assert sheets_api._retry_after(self._resp(429, {"Retry-After": "99999"})) == sheets_api._MAX_BACKOFF_S
+        assert sheets_api._retry_after(self._resp(429)) == sheets_api._DEFAULT_BACKOFF_S
+        assert sheets_api._retry_after(self._resp(429, {"Retry-After": "soon"})) == sheets_api._DEFAULT_BACKOFF_S
+
+    def test_quota_hit_is_429_or_a_403_that_names_the_rate_limit(self):
+        from leaksheet import sheets_api
+
+        limit = b'{"reason": "rateLimitExceeded"}'
+        assert sheets_api._quota_hit(self._resp(429), b"")
+        assert sheets_api._quota_hit(self._resp(403), limit)
+        assert not sheets_api._quota_hit(self._resp(403), b'{"reason": "forbidden"}')
+        assert not sheets_api._quota_hit(self._resp(404), limit)
+        assert not sheets_api._quota_hit(self._resp(200), limit)
+
+    def test_key_refused_pauses_on_any_non_200_that_names_the_key(self):
+        from leaksheet import sheets_api
+
+        assert sheets_api._key_refused(self._resp(403), b"SERVICE_DISABLED") is True
+        assert sheets_api._backoff_until > sheets_api.time.monotonic() + 50
+        sheets_api._backoff_until = 0.0
+        assert sheets_api._key_refused(self._resp(201), b"API_KEY_INVALID") is True
+        sheets_api._backoff_until = 0.0
+        assert sheets_api._key_refused(self._resp(200), b"API_KEY_INVALID") is False
+        assert sheets_api._key_refused(self._resp(403), b"plain denial") is False
+        assert sheets_api._backoff_until == 0.0
+
+    def test_pause_sets_a_deadline_that_many_seconds_out(self):
+        from leaksheet import sheets_api
+
+        sheets_api._pause(100)
+        assert 90 < sheets_api._backoff_until - sheets_api.time.monotonic() <= 100
+
+    async def test_the_request_carries_method_headers_timeout_and_never_redirects(self, with_key):
+        from leaksheet import sheets_api
+
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            if request.url.path.endswith("S"):
+                return httpx.Response(302, headers={"Location": "https://elsewhere.example/x"})
+            return httpx.Response(200, content=b"{}")
+
+        async with self._client(handler) as client:
+            got = await sheets_api._get(client, "S", KEY, [("a", "b")], timeout=7.0, max_bytes=100)
+        (req,) = seen
+        assert got[0].status_code == 302  # handed back, not followed
+        assert req.method == "GET"
+        assert req.headers["x-goog-api-key"] == KEY
+        assert req.headers["user-agent"].endswith("(gzip)")
+        assert req.headers["accept-encoding"] == "gzip"
+        assert req.extensions["timeout"]["read"] == 7.0
+        assert req.url.params["a"] == "b"
+
+    async def test_the_body_cap_is_inclusive_and_stops_an_endless_stream(self):
+        from leaksheet import sheets_api
+
+        async with self._client(lambda r: httpx.Response(200, content=b"x" * 10)) as client:
+            assert (await sheets_api._get(client, "S", KEY, [], timeout=5, max_bytes=10)) is not None
+            assert (await sheets_api._get(client, "S", KEY, [], timeout=5, max_bytes=9)) is None
+
+        class Endless(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                while True:
+                    yield b"x" * 1024
+                    await asyncio.sleep(0)
+
+        async with self._client(lambda r: httpx.Response(200, stream=Endless())) as client:
+            async with asyncio.timeout(5):
+                assert (await sheets_api._get(client, "S", KEY, [], timeout=5, max_bytes=4096)) is None
+
+    async def test_the_grid_request_asks_for_grid_data_with_the_field_mask(self, with_key):
+        from leaksheet import sheets_api
+
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, json={"sheets": []})
+
+        async with self._client(handler) as client:
+            await sheets_api.fetch_tabs(client, "S", {"200": "Misc"}, timeout=7.0, max_bytes=1 << 20)
+        (req,) = seen
+        assert req.url.params["includeGridData"] == "true"
+        assert req.url.params["fields"] == sheets_api._FIELDS
+        assert req.extensions["timeout"]["read"] == 7.0
+
+    async def test_the_title_lookup_asks_only_for_ids_and_titles(self):
+        from leaksheet import sheets_api
+
+        asked = []
+
+        async def get(params):
+            asked.append(params)
+            return None
+
+        assert await sheets_api._exact_titles(get, "S", {"200": "Misc"}) is None
+        assert asked == [[("fields", "sheets.properties(sheetId,title)")]]
+
+    @pytest.mark.parametrize(("status", "expected"), [(429, 120.0), (400, 60.0)])
+    async def test_a_failed_title_lookup_pauses_for_the_quota_wait_only_on_a_quota_hit(self, status, expected):
+        from leaksheet import sheets_api
+
+        async def get(params):
+            return httpx.Response(status, headers={"Retry-After": "120"}), bytearray(b"{}")
+
+        assert await sheets_api._exact_titles(get, "S", {"200": "Misc"}) is None
+        assert expected - 5 < sheets_api._backoff_until - sheets_api.time.monotonic() <= expected
+
+    async def test_fetch_tabs_needs_a_key_and_tabs(self, monkeypatch):
+        from leaksheet import sheets_api
+
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, json={"sheets": []})
+
+        async with self._client(handler) as client:
+            monkeypatch.delenv("LEAKSHEET_GOOGLE_API_KEY", raising=False)
+            assert await sheets_api.fetch_tabs(client, "S", {"200": "Misc"}, timeout=5, max_bytes=100) is None
+            monkeypatch.setenv("LEAKSHEET_GOOGLE_API_KEY", KEY)
+            assert await sheets_api.fetch_tabs(client, "S", {}, timeout=5, max_bytes=100) is None
+        assert seen == []
+
+    async def test_a_backoff_that_ends_exactly_now_is_over(self, with_key, monkeypatch):
+        from types import SimpleNamespace
+
+        from leaksheet import sheets_api
+
+        monkeypatch.setattr(sheets_api, "time", SimpleNamespace(monotonic=lambda: 100.0))
+        monkeypatch.setattr(sheets_api, "_backoff_until", 100.0)
+        async with self._client(lambda r: httpx.Response(200, json={"sheets": []})) as client:
+            assert await sheets_api.fetch_tabs(client, "S", {"200": "Misc"}, timeout=5, max_bytes=1 << 20) == {}
+
+    async def test_a_403_rate_limit_body_pauses_for_the_retry_after(self, with_key):
+        from leaksheet import sheets_api
+
+        def handler(request):
+            return httpx.Response(403, headers={"Retry-After": "120"}, content=b'{"reason": "rateLimitExceeded"}')
+
+        async with self._client(handler) as client:
+            assert await sheets_api.fetch_tabs(client, "S", {"200": "Misc"}, timeout=5, max_bytes=1 << 20) is None
+        assert 110 < sheets_api._backoff_until - sheets_api.time.monotonic() <= 120
