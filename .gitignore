@@ -36,3 +36,6 @@ coverage.xml
 
 # mutmut working copy and results (uv run mutmut run).
 /mutants/
+
+# Hypothesis example database
+/.hypothesis/

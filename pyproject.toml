@@ -30,6 +30,7 @@ dev = [
     "coverage[toml]>=7.0",
     "ruff>=0.14",
     "mutmut==3.8.1",
+    "hypothesis>=6.170.17",
 ]
 
 [tool.uv]
