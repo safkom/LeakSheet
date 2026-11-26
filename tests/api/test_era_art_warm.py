@@ -442,7 +442,7 @@ class TestSlotKeysInThePayload:
         fetcher._finalize(artist, TRACKER)
         spawned = []
         real = api._spawn_detached
-        monkeypatch.setattr(api, "_spawn_detached", lambda coro: spawned.append(coro.cr_code.co_name) or real(coro))
+        monkeypatch.setattr(api, "_spawn_detached", lambda coro: spawned.append(coro.__name__) or real(coro))
 
         r = TestClient(app).get("/image-proxy", params={"url": artist.eras[0].art_url, "w": 320})
         assert r.status_code == 200
