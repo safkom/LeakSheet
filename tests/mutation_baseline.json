@@ -15,8 +15,8 @@
     "scored": 2568
   },
   "host_health": {
-    "caught": 201,
-    "score": 70.3,
+    "caught": 279,
+    "score": 97.6,
     "scored": 286
   },
   "models": {
@@ -30,13 +30,13 @@
     "scored": 4352
   },
   "sheets_api": {
-    "caught": 177,
-    "score": 76.6,
+    "caught": 217,
+    "score": 93.9,
     "scored": 231
   },
   "streaming": {
-    "caught": 619,
-    "score": 83.4,
+    "caught": 723,
+    "score": 97.4,
     "scored": 742
   }
 }
