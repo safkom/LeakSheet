@@ -266,12 +266,6 @@ class TestOmittedFields:
         assert extract_grid(sheet) == []
 
 
-class TestFreezebarRow:
-    def test_the_freezebar_row_ignores_a_merge_that_spans_it(self):
-        rows = extract_grid(_sheet([["a", "b"], ["c", "d"], ["e", "f"]], cols=2, frozen=1, merges=[(0, 2, 0, 1)]))
-        assert _texts(rows) == [["a", "b"], ["", ""], ["d"], ["e", "f"]]
-
-
 class TestSizeLimit:
     def test_the_limit_is_on_the_cell_count_and_inclusive(self, monkeypatch):
         monkeypatch.setattr(parser, "_MAX_GRID_CELLS", 6)

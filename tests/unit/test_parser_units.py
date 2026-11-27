@@ -1964,7 +1964,8 @@ class TestBothExtractors:
         for rows in self._both(html):
             assert [[c.text for c in r] for r in rows] == [["a"]]
 
-    def test_an_unclosed_anchor_does_not_swallow_the_cell_end(self):
+    def test_the_stdlib_fallback_ends_a_cell_at_td_inside_an_unclosed_anchor(self):
+        # Pins the stdlib fallback's own behaviour on malformed HTML; lxml differs (see the xfail below).
         html = "<table><tr><td><a href='https://s.example/u'>x</td><td>y</td></tr></table>"
         slow = self._both(html)[1]
         assert [[c.text for c in r] for r in slow] == [["x", "y"]]
@@ -1977,7 +1978,10 @@ class TestBothExtractors:
 
 
 class TestStdlibExtractorStrayMarkup:
-    """Markup outside table/row/cell state changes nothing in the stdlib fallback."""
+    """Markup outside table/row/cell state changes nothing in the stdlib fallback.
+
+    These pin the fallback's own behaviour on malformed HTML; lxml differs on some of them.
+    """
 
     @staticmethod
     def _rows(html):
@@ -1986,7 +1990,7 @@ class TestStdlibExtractorStrayMarkup:
         parser.feed(html)
         return [[(c.text, c.links) for c in row] for row in parser.rows]
 
-    def test_a_row_without_a_table_is_ignored(self):
+    def test_the_stdlib_fallback_ignores_a_row_without_a_table(self):
         assert self._rows("<tr><td>a</td></tr>") == []
 
     def test_a_cell_before_any_row_is_ignored(self):
@@ -1996,12 +2000,24 @@ class TestStdlibExtractorStrayMarkup:
         html = "<a href='https://s.example/u'><table><tr><td>cell</a></td></tr></table>"
         assert self._rows(html) == [[("cell", [])]]
 
-    def test_rows_after_the_table_closes_are_ignored(self):
+    def test_the_stdlib_fallback_ignores_rows_after_the_table_closes(self):
         assert self._rows("<table><tr><td>a</td></tr></table><tr><td>b</td></tr>") == [[("a", [])]]
 
     def test_a_row_closed_inside_a_table_does_not_close_the_table(self):
         html = "<table><tr><td>a</td></tr><span></span><tr><td>b</td></tr></table>"
         assert self._rows(html) == [[("a", [])], [("b", [])]]
+
+
+class TestExtractorDivergence:
+    @pytest.mark.xfail(strict=True, reason="known parity bug: lxml keeps rows the stdlib fallback drops, and links the fallback loses")
+    @pytest.mark.parametrize("html", [
+        "<tr><td>a</td></tr>",
+        "<table><tr><td>a</td></tr></table><tr><td>b</td></tr>",
+        "<table><tr><td><a href='https://s.example/u'>x</td><td>y</td></tr></table>",
+    ])
+    def test_both_extractors_agree_on_malformed_markup(self, html):
+        lxml_rows, stdlib_rows = TestBothExtractors._both(html)
+        assert TestBothExtractors._shape(lxml_rows) == TestBothExtractors._shape(stdlib_rows)
 
 
 class TestExtractTableRouting:
