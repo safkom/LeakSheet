@@ -123,7 +123,7 @@ _FULL_MAP = {
 def test_every_column_lands_in_its_song_version_field():
     row = [
         _cell("⭐ Title One [V2]\n(Alias)\n(feat. Fay) (prod. Pat) (with Wes) (ref. Rae) (dir. Dee)"),
-        _cell('Note line\nOG Filename: orig file.mp3\nSamples "Got Money" by Lil Wayne.'),
+        _cell('Note line\nOG Filename: orig file.mp3\nSamples "Sample Tune" by Pat Example.'),
         _cell(links=["https://a.example/1"]),
         _cell(links=["https://a.example/2"]),
         _cell("Src one\nSrc two", links=["https://s.example/1", "https://s.example/2"], link_lines=[0, 1]),
@@ -136,8 +136,8 @@ def test_every_column_lands_in_its_song_version_field():
     assert (v.name, v.version_tag, v.badge, v.alt_titles) == ("Title One", "V2", Badge.BEST, ["Alias"])
     assert (v.featuring, v.producers, v.collaboration, v.refs, v.director) == ("Fay", "Pat", "Wes", "Rae", "Dee")
     assert (v.credited_artists, v.engineer, v.type, v.recording_location) == ("Credited", "Engineer", "Demo", "Studio")
-    assert v.notes == 'Note line\nSamples "Got Money" by Lil Wayne.'
-    assert v.samples == ["Got Money — Lil Wayne"]
+    assert v.notes == 'Note line\nSamples "Sample Tune" by Pat Example.'
+    assert v.samples == ["Sample Tune — Pat Example"]
     assert v.og_filenames == ["my file 1.mp3", "b.mp3", "orig file.mp3"]
     assert v.og_filename == "my file 1.mp3"
     assert [(s.label, s.url) for s in v.sources] == [("Src one", "https://s.example/1"), ("Src two", "https://s.example/2")]

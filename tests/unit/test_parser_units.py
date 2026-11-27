@@ -2758,41 +2758,41 @@ class TestArtTabCoverSelection:
         assert self._art(self._row("", "Front Cover", "https://img/a.png")) == {}
 
     def test_an_era_on_a_row_without_an_image_is_not_carried_forward(self):
-        assert self._art(self._row("Donda", "Front Cover"), self._row("", "Front Cover", "https://img/a.png")) == {}
+        assert self._art(self._row("Moon Tape", "Front Cover"), self._row("", "Front Cover", "https://img/a.png")) == {}
 
     def test_the_first_cover_row_wins(self):
         art = self._art(
-            self._row("Donda", "Promo Shot", "https://img/promo.png"),
-            self._row("Donda", "Front Cover", "https://img/first.png"),
-            self._row("Donda", "Back Cover", "https://img/second.png"),
+            self._row("Moon Tape", "Promo Shot", "https://img/promo.png"),
+            self._row("Moon Tape", "Front Cover", "https://img/first.png"),
+            self._row("Moon Tape", "Back Cover", "https://img/second.png"),
         )
-        assert art == {"donda": "https://img/first.png"}
+        assert art == {"moon tape": "https://img/first.png"}
 
     def test_a_headerless_row_is_a_cover_when_one_of_its_cells_says_cover(self):
         from leaksheet.parser import parse_art_tab
         html = (
             "<table>"
-            "<tr><td>Donda</td><td>Promo</td><td><img src='https://img/promo.png'></td></tr>"
-            "<tr><td>Donda</td><td>cover</td><td><img src='https://img/cover.png'></td></tr>"
+            "<tr><td>Moon Tape</td><td>Promo</td><td><img src='https://img/promo.png'></td></tr>"
+            "<tr><td>Moon Tape</td><td>cover</td><td><img src='https://img/cover.png'></td></tr>"
             "</table>"
         )
-        assert parse_art_tab(html) == {"donda": "https://img/cover.png"}
+        assert parse_art_tab(html) == {"moon tape": "https://img/cover.png"}
 
     def test_relative_covers_resolve_against_the_tab_and_absolute_ones_pass_through(self):
         art = self._art(
-            self._row("Donda", "Front Cover", "/p/a.png"),
-            self._row("Yandhi", "Front Cover", "HTTPS://img.example/b.png"),
+            self._row("Moon Tape", "Front Cover", "/p/a.png"),
+            self._row("Sun Tape", "Front Cover", "HTTPS://img.example/b.png"),
             source_url="https://tab.example/x",
         )
-        assert art == {"donda": "https://tab.example/p/a.png", "yandhi": "HTTPS://img.example/b.png"}
+        assert art == {"moon tape": "https://tab.example/p/a.png", "sun tape": "HTTPS://img.example/b.png"}
 
     def test_an_unversioned_row_keeps_its_own_cover_over_a_versions(self):
         from leaksheet.parser import _ArtCollector, _Cell
         collector = _ArtCollector(0, None)
-        for era, image in (("Donda [V1]", "v1.png"), ("Donda", "plain.png")):
+        for era, image in (("Moon Tape [V1]", "v1.png"), ("Moon Tape", "plain.png")):
             collector.add([_Cell(text=era), _Cell(images=[image])])
         art = collector.result(None)
-        assert dict(art) == {"donda [v1]": "v1.png", "donda": "plain.png"}
+        assert dict(art) == {"moon tape [v1]": "v1.png", "moon tape": "plain.png"}
         assert art.synthetic == set()
 
     def test_art_map_takes_dict_arguments(self):
@@ -3527,25 +3527,25 @@ class TestTitleMisreadRepair:
     def test_a_placeholder_family_undoes_an_alias_misread_as_a_collaboration(self):
         from leaksheet.models import SongVersion
         from leaksheet.parser import _reconcile_title_misreads
-        aliased = SongVersion(name="???", alt_titles=["With Child", "Stay On Em"])
-        misread = SongVersion(name="???", collaboration="Child, Stay On Em")
-        _reconcile_title_misreads([self._era(self._song("???", "with child", aliased, misread))])
+        aliased = SongVersion(name="???", alt_titles=["With Ann", "Second Alias"])
+        misread = SongVersion(name="???", collaboration="Ann, Second Alias")
+        _reconcile_title_misreads([self._era(self._song("???", "with ann", aliased, misread))])
         assert misread.collaboration is None
-        assert misread.alt_titles == ["With Child", "Stay On Em"]
+        assert misread.alt_titles == ["With Ann", "Second Alias"]
 
     def test_a_collaboration_part_with_no_name_of_its_own_is_not_undone(self):
         from leaksheet.models import SongVersion
         from leaksheet.parser import _reconcile_title_misreads
-        aliased = SongVersion(name="???", alt_titles=["With Child"])
-        real = SongVersion(name="???", collaboration="Child, ??")
-        _reconcile_title_misreads([self._era(self._song("???", "with child", aliased, real))])
-        assert real.collaboration == "Child, ??"
+        aliased = SongVersion(name="???", alt_titles=["With Ann"])
+        real = SongVersion(name="???", collaboration="Ann, ??")
+        _reconcile_title_misreads([self._era(self._song("???", "with ann", aliased, real))])
+        assert real.collaboration == "Ann, ??"
 
     def test_split_aliases_rejoin_into_the_longest_known_title(self):
         from leaksheet.parser import _rejoin_split_aliases, _song_match_key
-        titles = {_song_match_key("Bitch, Don't Kill My Vibe")}
-        assert _rejoin_split_aliases(["Bitch", "Don't Kill My Vibe", "Extra"], titles) == [
-            "Bitch, Don't Kill My Vibe", "Extra",
+        titles = {_song_match_key("Alpha, Beta Gamma Delta")}
+        assert _rejoin_split_aliases(["Alpha", "Beta Gamma Delta", "Extra"], titles) == [
+            "Alpha, Beta Gamma Delta", "Extra",
         ]
 
 
