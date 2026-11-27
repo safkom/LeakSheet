@@ -1913,6 +1913,108 @@ class TestExtractTable:
         assert rows[0][1].text == "Name"
 
 
+class TestBothExtractors:
+    """The lxml fast path and the stdlib fallback must give the same rows."""
+
+    @staticmethod
+    def _both(html):
+        from leaksheet.parser import _extract_table_lxml, _TableExtractor
+        slow = _TableExtractor()
+        slow.feed(html)
+        return _extract_table_lxml(html), slow.rows
+
+    @staticmethod
+    def _shape(rows):
+        return [[(c.text, c.links, c.link_lines, c.images) for c in row] for row in rows]
+
+    CELL = (
+        "<table><tr><td colspan=3>w<img src='i.png' alt='AL'><br>"
+        "<a href='https://s.example/u'>x</a></td><td>z</td></tr></table>"
+    )
+
+    def test_a_cell_with_text_image_break_link_and_colspan(self):
+        for rows in self._both(self.CELL):
+            assert self._shape(rows) == [[
+                ("wAL\nx", ["https://s.example/u"], [1], ["i.png"]),
+                ("", [], [], []), ("", [], [], []), ("z", [], [], []),
+            ]]
+
+    def test_literal_newlines_count_toward_the_line_a_link_closes_on(self):
+        html = "<table><tr><td>a\nb<a href='https://s.example/u'>x</a></td></tr></table>"
+        for rows in self._both(html):
+            assert self._shape(rows) == [[("a\nbx", ["https://s.example/u"], [1], [])]]
+
+    def test_inline_tags_do_not_end_the_cell_or_the_row(self):
+        html = "<table><tr><td>a<b>c</b>d</td><td>e</td></tr><tr><td>f</td></tr></table>"
+        for rows in self._both(html):
+            assert [[c.text for c in r] for r in rows] == [["acd", "e"], ["f"]]
+
+    def test_a_td_outside_a_row_is_ignored(self):
+        html = "<table><td>stray</td><tr><td>a</td></tr><td>b</td></table>"
+        for rows in self._both(html):
+            assert [[c.text for c in r] for r in rows] == [["a"]]
+
+    def test_an_unclosed_anchor_does_not_swallow_the_cell_end(self):
+        html = "<table><tr><td><a href='https://s.example/u'>x</td><td>y</td></tr></table>"
+        slow = self._both(html)[1]
+        assert [[c.text for c in r] for r in slow] == [["x", "y"]]
+        assert slow[0][0].links == []
+
+    def test_a_doubled_closing_td_adds_no_cell(self):
+        html = "<table><tr><td>a</td></td></tr></table>"
+        for rows in self._both(html):
+            assert [[c.text for c in r] for r in rows] == [["a"]]
+
+
+class TestStdlibExtractorStrayMarkup:
+    """Markup outside table/row/cell state changes nothing in the stdlib fallback."""
+
+    @staticmethod
+    def _rows(html):
+        from leaksheet.parser import _TableExtractor
+        parser = _TableExtractor()
+        parser.feed(html)
+        return [[(c.text, c.links) for c in row] for row in parser.rows]
+
+    def test_a_row_without_a_table_is_ignored(self):
+        assert self._rows("<tr><td>a</td></tr>") == []
+
+    def test_a_cell_before_any_row_is_ignored(self):
+        assert self._rows("<table><td>a</td></tr></table>") == []
+
+    def test_an_anchor_before_any_cell_is_ignored(self):
+        html = "<a href='https://s.example/u'><table><tr><td>cell</a></td></tr></table>"
+        assert self._rows(html) == [[("cell", [])]]
+
+    def test_rows_after_the_table_closes_are_ignored(self):
+        assert self._rows("<table><tr><td>a</td></tr></table><tr><td>b</td></tr>") == [[("a", [])]]
+
+    def test_a_row_closed_inside_a_table_does_not_close_the_table(self):
+        html = "<table><tr><td>a</td></tr><span></span><tr><td>b</td></tr></table>"
+        assert self._rows(html) == [[("a", [])], [("b", [])]]
+
+
+class TestExtractTableRouting:
+    def test_lxml_does_the_work_and_the_stdlib_parser_only_backs_it_up(self, monkeypatch):
+        from leaksheet import parser
+
+        class Boom:
+            def __init__(self):
+                raise AssertionError("stdlib extractor used")
+
+        monkeypatch.setattr(parser, "_TableExtractor", Boom)
+        assert extract_table("<table><tr><td>a</td></tr></table>")[0][0].text == "a"
+
+    def test_the_stdlib_parser_takes_over_when_lxml_rejects_the_input(self, monkeypatch):
+        from leaksheet import parser
+
+        def reject(_html):
+            raise ValueError("rejected")
+
+        monkeypatch.setattr(parser, "_extract_table_lxml", reject)
+        assert extract_table("<table><tr><td>a</td></tr></table>")[0][0].text == "a"
+
+
 class TestColumnHeaderNormalization:
     """2026-07-20 sweep findings: colon-suffixed headers ('Track Titles:',
     'Producers:', 'Category:') and a few unambiguous alias gaps ('Song',
@@ -2199,6 +2301,35 @@ class TestParseFileEncoding:
         p = tmp_path / "tracker.html"
         p.write_bytes(html.encode("cp1252"))
         assert parse_file(p, "Test Artist").name == "Test Artist"
+
+    @pytest.fixture
+    def capture_html(self, monkeypatch):
+        from leaksheet import parser
+        monkeypatch.setattr(parser, "parse_sheet", lambda html, _name: html)
+
+    @pytest.mark.parametrize("locale_encoding", ["cp1252", "ascii"])
+    def test_a_utf8_file_decodes_as_utf8_whatever_the_locale(self, tmp_path, monkeypatch, capture_html, locale_encoding):
+        from pathlib import Path
+        read_text = Path.read_text
+        monkeypatch.setattr(Path, "read_text", lambda self, encoding=None, errors=None: read_text(
+            self, encoding=encoding or locale_encoding, errors=errors))
+        p = tmp_path / "tracker.html"
+        p.write_text("<td>Caf\u00e9 \u2019</td>", encoding="utf-8")
+        assert parse_file(p, "Test Artist") == "<td>Caf\u00e9 \u2019</td>"
+
+    def test_the_cp1252_fallback_ignores_the_locale(self, tmp_path, monkeypatch, capture_html):
+        from pathlib import Path
+        read_text = Path.read_text
+        monkeypatch.setattr(Path, "read_text", lambda self, encoding=None, errors=None: read_text(
+            self, encoding=encoding or "utf-8", errors=errors))
+        p = tmp_path / "tracker.html"
+        p.write_bytes(b"<td>Don\x92t</td>")
+        assert parse_file(p, "Test Artist") == "<td>Don\u2019t</td>"
+
+    def test_the_cp1252_fallback_does_not_fail_on_undefined_bytes(self, tmp_path, capture_html):
+        p = tmp_path / "tracker.html"
+        p.write_bytes(b"<td>\x81\x8d\x8f\x90\x9d</td>")
+        assert parse_file(p, "Test Artist") == "<td>\ufffd\ufffd\ufffd\ufffd\ufffd</td>"
 
 
 class TestPlaceholderGrouping:
@@ -2673,3 +2804,309 @@ def test_a_one_off_number_is_still_not_an_era():
 
     artist = parse_sheet(_era_table([("7", "Join the server", ""), ("Real Era", "Song A", "n")]), "X")
     assert [e.name for e in artist.eras] == ["Real Era"]
+
+
+class TestCellHelpers:
+    def test_get_cell_is_zero_based_and_total(self):
+        from leaksheet.parser import _Cell, _get_cell
+        row = [_Cell(text="a"), _Cell(text="b")]
+        assert _get_cell(row, 0) is row[0]
+        assert _get_cell(row, 1) is row[1]
+        assert _get_cell(row, 2).text == ""
+        assert _get_cell(row, -1).text == ""
+
+    def test_first_row_image_skips_the_preferred_cell_only_after_trying_it(self):
+        from leaksheet.parser import _Cell, _first_row_image
+        row = [_Cell(), _Cell(images=["b.png"]), _Cell(images=["c.png"])]
+        assert _first_row_image(row, prefer_idx=0) == "b.png"
+        assert _first_row_image(row, prefer_idx=2) == "c.png"
+        assert _first_row_image([_Cell(images=["a.png"]), _Cell(images=["b.png"])], prefer_idx=0) == "a.png"
+
+    def test_line_links_maps_each_line_to_its_cleaned_link(self):
+        from leaksheet.parser import _Cell, _line_links
+        cell = _Cell(links=["https://www.google.com/url?q=https%3A%2F%2Fa.example%2F1&sa=D", "https://a.example/2"],
+                     link_lines=[0, 2])
+        assert _line_links(cell) == {0: "https://a.example/1", 2: "https://a.example/2"}
+        # A line recorded without its link is skipped.
+        assert _line_links(_Cell(links=["https://a.example/1"], link_lines=[0, 1])) == {0: "https://a.example/1"}
+
+    def test_song_links_merge_links_alt_links_listen_links_and_notes_in_that_order(self):
+        from leaksheet.parser import _Cell, _song_links
+        row = [_Cell(links=["https://a.example/1"]), _Cell(links=["https://a.example/2"])]
+        notes = _Cell(links=["https://a.example/4"])
+        col_map = {"links": 0, "alt_links": 1}
+        assert _song_links(row, col_map, notes, ["https://a.example/3"]) == [
+            "https://a.example/1", "https://a.example/2", "https://a.example/3", "https://a.example/4"]
+
+
+class TestHeaderCells:
+    @pytest.mark.parametrize(("text", "column"), [
+        ("Notes (a) (b)", "notes"),  # only the text before the first parenthesis names the column
+        ("file \ndate", "file_date"),  # whitespace collapses before matching
+        ("[notice]\nNotes", "notes"),  # a column name alone on a line among notice text
+        ("[notice]\nNOTES", "notes"),
+        ("[notice]\nLeak   Date", "leak_date"),
+    ])
+    def test_header_cell_column(self, text, column):
+        from leaksheet.parser import _header_cell_column
+        assert _header_cell_column(text) == column
+
+    @pytest.mark.parametrize(("line", "is_label"), [
+        ("Leak    Date", True), ("Notes (see below)", True), ("Notes (a) (b)", True), ("[notice] text", False),
+    ])
+    def test_is_column_label(self, line, is_label):
+        from leaksheet.parser import _is_column_label
+        assert _is_column_label(line) is is_label
+
+    def test_data_columns_are_the_four_track_data_fields(self):
+        from leaksheet.parser import _data_columns
+        cols = {"era": 0, "name": 1, "quality": 3, "track_length": 4, "available_length": 5, "links": 6}
+        assert _data_columns(cols) == {3, 4, 5, 6}
+        assert _data_columns({"era": 0}) == set()
+
+    @pytest.mark.parametrize(("text", "key"), [
+        ("(links)", "(links)"),  # nothing precedes the parenthesis: keep it
+        ("x(links)", "x"),
+        ("Era (a) (b)", "era"),  # the text before the FIRST parenthesis
+        ("Link(s):", "link"),
+        ("  Leak \n  Date: ", "leak date"),
+    ])
+    def test_misc_header_key(self, text, key):
+        from leaksheet.parser import _misc_header_key
+        assert _misc_header_key(text) == key
+
+
+class TestSongTabSignatures:
+    @staticmethod
+    def _is_song_tab(labels, col_map=None):
+        from leaksheet.parser import _Cell, is_song_tab
+        return is_song_tab([_Cell(text=t) for t in labels], col_map or {})
+
+    @pytest.mark.parametrize("labels", [
+        ["Cover Art", "Designer"],
+        ['"Art Type"', '"Designer"'],
+        ["Art Type:", "Designer:"],
+        ["bpm", "Key"],
+        ["Interviewer"],
+        ["Time Signature", "BPM"],
+    ])
+    def test_a_positive_signature_is_not_a_song_tab(self, labels):
+        assert self._is_song_tab(labels) is False
+
+    @pytest.mark.parametrize("labels", [["Designer", "Era"], ["bpm", "Era"], ["Era", "Name"], []])
+    def test_one_weak_sign_is_still_a_song_tab(self, labels):
+        assert self._is_song_tab(labels) is True
+
+    def test_the_glossary_header_is_exactly_its_two_columns(self):
+        assert self._is_song_tab(["Quality", "Available Length"], {"quality": 0, "available_length": 1}) is False
+        assert self._is_song_tab(["Quality"], {"quality": 0}) is False
+        assert self._is_song_tab(["Quality", "Name"], {"quality": 0, "name": 1}) is True
+        assert self._is_song_tab(["x"], {}) is True
+
+
+class TestLinkTextHelpers:
+    @pytest.mark.parametrize(("url", "host"), [
+        ("https://Host.Example/a/b/c", "host.example"),
+        ("https://host", "host"),
+        ("a/b", ""),
+        ("nohost", ""),
+    ])
+    def test_netloc(self, url, host):
+        from leaksheet.parser import _netloc
+        assert _netloc(url) == host
+
+    def test_a_scheme_one_character_in_still_splits(self):
+        from leaksheet.parser import _split_urls
+        assert _split_urls("xhttp://b.example/2") == ["x", "http://b.example/2"]
+
+    def test_a_same_host_restart_is_judged_against_its_own_piece(self):
+        from leaksheet.parser import _split_urls
+        text = "https://x.example/1 https://h.example/a/https://h.example/b"
+        assert _split_urls(text) == ["https://x.example/1", "https://h.example/a/", "https://h.example/b"]
+
+    @pytest.mark.parametrize("sep", [", ", "; ", " | "])
+    def test_only_separator_characters_are_trimmed_from_a_piece(self, sep):
+        from leaksheet.parser import _split_urls
+        assert _split_urls(f"https://s.test/trackX{sep}https://s.test/b") == ["https://s.test/trackX", "https://s.test/b"]
+
+    def test_an_abandoned_paste_is_judged_against_the_piece_after_it(self):
+        from leaksheet.parser import _split_urls
+        text = "https://x.test/a" + "https://pillows.su/f/" + "https://pillows.su/f/bbb222"
+        assert _split_urls(text) == ["https://x.test/a", "https://pillows.su/f/bbb222"]
+
+
+class TestNormalizeUnicode:
+    def test_unnamed_characters_pass_through(self):
+        from leaksheet.parser import _normalize_unicode
+        assert _normalize_unicode("\x01é") == "\x01e"
+
+    def test_a_leading_combining_mark_has_no_base_to_lose_it_to(self):
+        from leaksheet.parser import _normalize_unicode
+        assert _normalize_unicode("́abc") == "́abc"
+
+
+def _misc_rows(*rows):
+    from leaksheet.parser import _Cell
+    return [[c if isinstance(c, _Cell) else _Cell(text=c) for c in row] for row in rows]
+
+
+class TestMiscHelpers:
+    def test_misc_header_needs_a_name_and_one_more_signal_within_the_scan_window(self):
+        from leaksheet.parser import _MAX_HEADER_SCAN_ROWS, _misc_header
+        assert _misc_header(_misc_rows(["x"], ["Name", "Era"])) == (1, {"name": 0, "era": 1})
+        assert _misc_header(_misc_rows(["Name", "Link(s)"]))[1] == {"name": 0, "links": 1}
+        assert _misc_header(_misc_rows(["Name", "Date"]))[1] == {"name": 0, "date": 1}
+        assert _misc_header(_misc_rows(["Name", "Notes"])) == (-1, {})
+        assert _misc_header(_misc_rows(["Era", "Date", "Link(s)"])) == (-1, {})
+        late = [["x"]] * _MAX_HEADER_SCAN_ROWS + [["Name", "Era"]]
+        assert _misc_header(_misc_rows(*late)) == (-1, {})
+
+    def test_misc_header_keeps_the_first_column_of_a_repeated_field(self):
+        from leaksheet.parser import _misc_header
+        assert _misc_header(_misc_rows(["Name", "Rel. Era", "Rec. Era"]))[1] == {"name": 0, "era": 1}
+
+    def test_cell_text_past_the_row_end_is_empty(self):
+        from leaksheet.parser import _misc_cell_text
+        row = _misc_rows([" a "])[0]
+        assert _misc_cell_text(row, {"notes": 0}, "notes") == "a"
+        assert _misc_cell_text(row, {"notes": 1}, "notes") == ""
+        assert _misc_cell_text(row, {}, "notes") == ""
+
+    def test_known_eras_come_from_the_era_column_of_the_rows_after_the_header(self):
+        from leaksheet.parser import _era_match_key, _misc_known_eras
+        rows = _misc_rows(["Era", "Name"], ["First Era\nsub", "a"], ["Second Era"], ["", "b"])
+        known = _misc_known_eras(rows, 0, {"era": 0, "name": 1}, ["Main Era"])
+        assert known == {_era_match_key(n) for n in ("First Era", "Second Era", "Main Era")}
+        # The header row itself and a tab without an era column add nothing.
+        assert _misc_known_eras(rows, 0, {"name": 1}, []) == set()
+        # A row too short to reach the era column adds nothing.
+        assert _misc_known_eras(_misc_rows(["x", "Era"], ["short"], ["y", "Era One"]), 0, {"era": 1}, []) == {
+            _era_match_key("Era One")}
+        assert _misc_known_eras(_misc_rows(["Era", "x"], ["Era One"]), 0, {"era": 0}, []) == {_era_match_key("Era One")}
+
+    def test_links_come_from_the_links_column_only(self):
+        from leaksheet.parser import _Cell, _misc_links
+        row = [_Cell(links=["https://a.example/0"]), _Cell(links=["https://a.example/1"])]
+        assert _misc_links(row, {"links": 0}) == ["https://a.example/0"]
+        assert _misc_links(row, {"links": 1}) == ["https://a.example/1"]
+        assert _misc_links(row, {}) == []
+        assert _misc_links(row, {"links": 2}) == []
+
+    @pytest.mark.parametrize(("text", "links"), [
+        ("http://a.example/x", ["http://a.example/x"]),
+        ("https://a.example/x", ["https://a.example/x"]),
+    ])
+    def test_a_links_cell_without_anchors_falls_back_to_url_text(self, text, links):
+        from leaksheet.parser import _Cell, _misc_links
+        assert _misc_links([_Cell(text=text)], {"links": 0}) == links
+
+    @pytest.mark.parametrize(("field", "value", "kept"), [
+        ("date", "Jan 1, 2020", True),
+        ("date", "long description without digits", False),
+        ("length", "10:23 (edited, long)", True),  # a digit makes it a length however long
+        ("length", "?:???", True),  # a five-character placeholder
+        ("length", "??:???", False),  # a longer description without a digit
+        ("length", "", False),
+        ("notes", "anything at all", True),
+    ])
+    def test_misc_optional(self, field, value, kept):
+        from leaksheet.parser import _misc_optional
+        assert _misc_optional(field, value) == (value if kept else None)
+
+
+class TestMiscWalk:
+    HEADER = ["Era", "Name", "Notes", "Type", "Date", "Length", "Available", "Quality", "Streaming", "Link(s)"]
+
+    def _parse(self, *rows, kind="misc", artist_eras=(), era_art=None):
+        from leaksheet.parser import parse_misc_tab
+        return parse_misc_tab(_misc_rows(self.HEADER, *rows), kind, artist_eras, era_art)
+
+    def test_an_entry_carries_every_column(self):
+        from leaksheet.parser import _Cell
+        link = _Cell(text="", links=["https://a.example/1"])
+        entries = self._parse(
+            ["Era One", "Entry A\nsecond line", "n", "Video", "Jan 1, 2020", "3:14", "Full", "CD", "Yes", link],
+            ["", "Entry B", "n", "", "", "", "", "", " no ", ""],
+            ["", "Entry C", "n", "", "", "", "", "", "maybe", ""],
+            ["", "Entry D", "n", "", "", "", "", "", "", ""],
+        )
+        a, b, c, d = entries
+        assert (a.era_name, a.section, a.name, a.notes, a.entry_type) == ("Era One", "", "Entry A", "n", "Video")
+        assert (a.date, a.length, a.available, a.quality, a.streaming) == ("Jan 1, 2020", "3:14", "Full", "CD", True)
+        assert (a.links, a.source_tab, a.row_index, b.row_index) == (["https://a.example/1"], "misc", 0, 1)
+        assert (b.streaming, c.streaming, d.streaming) == (False, None, None)
+        assert (b.quality, b.available) == (None, None)
+
+    def test_rows_before_any_era_belong_to_no_era_and_no_section(self):
+        entry = self._parse(["", "Entry", "n"] + [""] * 7)[0]
+        assert (entry.era_name, entry.section) == ("", "")
+
+    def test_a_multi_line_era_cell_names_its_first_line(self):
+        assert self._parse(["Alpha\nmore", "Entry", "n"] + [""] * 7)[0].era_name == "Alpha"
+
+    def test_a_title_repeating_its_own_era_cell_is_a_section_label_not_a_new_era(self):
+        blank = [""] * 7
+        entries = self._parse(["3 Alpha Beta", "3 Alpha Beta", ""] + blank, ["", "Entry", "n"] + blank)
+        assert [(e.era_name, e.section) for e in entries] == [("3 Alpha Beta", "3 Alpha Beta")]
+
+    def test_the_era_cell_is_compared_by_its_first_line(self):
+        blank = [""] * 7
+        entries = self._parse(["3 Alpha\nmore", "3 Alpha", ""] + blank, ["", "Entry", "n"] + blank)
+        assert [(e.era_name, e.section) for e in entries] == [("3 Alpha", "3 Alpha")]
+
+    def test_a_divider_keyword_with_a_note_is_still_a_label(self):
+        blank = [""] * 7
+        entries = self._parse(["Era One", "Surfaced", "aside"] + blank, ["", "Entry", "n"] + blank)
+        assert [(e.name, e.section) for e in entries] == [("Entry", "Surfaced")]
+
+    def test_a_bare_label_on_a_highlight_tab_opens_no_section(self):
+        blank = [""] * 7
+        entries = self._parse(["Era One", "Instrumentals", ""] + blank, ["", "Entry", "n"] + blank, kind="grails")
+        assert [(e.name, e.section) for e in entries] == [("Entry", "")]
+
+    def test_a_block_label_on_a_highlight_tab_that_names_an_era_is_still_a_label(self):
+        blank = [""] * 7
+        entries = self._parse(["", "Grails", ""] + blank, ["", "Entry", "n"] + blank, kind="grails", artist_eras=["Grails"])
+        assert [(e.era_name, e.section) for e in entries] == [("", "Grails")]
+
+    def test_an_era_header_records_its_first_image_and_a_later_image_does_not_replace_it(self):
+        from leaksheet.parser import _Cell
+        art: dict[str, str] = {}
+        self._parse(
+            ["2 Released", "Alpha", "", "", "", "", "", "", "", ""],
+            ["2 Released", _Cell(text="Alpha", images=["https://i.example/a.png"]), "", "", "", "", "", "", "", ""],
+            ["2 Released", "Beta", "", "", "", "", "", "", "", ""],
+            era_art=art,
+        )
+        # An empty record is filled by a later header with an image; Beta never gets one.
+        assert art == {"Alpha": "https://i.example/a.png", "Beta": ""}
+        self._parse(
+            ["2 Released", _Cell(text="Alpha", images=["https://i.example/a.png"]), "", "", "", "", "", "", "", ""],
+            ["2 Released", _Cell(text="Alpha", images=["https://i.example/b.png"]), "", "", "", "", "", "", "", ""],
+            era_art=art,
+        )
+        assert art["Alpha"] == "https://i.example/a.png"
+
+
+class TestArtTabColumns:
+    @staticmethod
+    def _columns(*rows):
+        from leaksheet.parser import _art_tab_columns
+        return _art_tab_columns(_misc_rows(*rows))
+
+    def test_a_header_with_both_columns(self):
+        assert self._columns(["Era", "Name", "Project Type"]) == (0, 2, 1)
+
+    def test_a_header_with_only_one_of_the_columns_is_still_a_header(self):
+        assert self._columns(["Name", "Era"]) == (1, None, 1)
+        assert self._columns(["Name", "Project Type"]) == (None, 1, 1)
+
+    def test_the_header_may_sit_below_a_title_row_within_five_rows(self):
+        assert self._columns(["t"], ["t"], ["t"], ["t"], ["Era", "Type"]) == (0, 1, 5)
+        assert self._columns(["t"], ["t"], ["t"], ["t"], ["t"], ["Era", "Type"]) == (None, None, 1)
+
+    def test_without_a_header_the_data_starts_after_a_text_only_first_row(self):
+        from leaksheet.parser import _Cell
+        assert self._columns(["Title"], ["x"]) == (None, None, 1)
+        assert self._columns([_Cell(text="x", images=["i.png"])]) == (None, None, 0)
+        assert self._columns() == (None, None, 0)

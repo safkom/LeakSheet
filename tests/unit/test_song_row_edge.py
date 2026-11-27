@@ -62,3 +62,47 @@ def test_ai_flagged_version_groups_with_its_song_and_keeps_its_badge():
     assert by_tag["V2"].badge == Badge.AI
     assert by_tag["V1"].badge is None
     assert songs[0].badge == Badge.AI
+
+
+def _csv_entries(text):
+    from leaksheet.parser import parse_artistgrid_csv
+
+    return parse_artistgrid_csv(text)
+
+
+def test_artistgrid_csv_keeps_crlf_inside_a_quoted_name_and_splits_cr_only_rows():
+    entries = _csv_entries('name,url\r\n"A\r\nB",abc\r\n')
+    assert [e.name for e in entries] == ["A\r\nB"]
+    assert [e.name for e in _csv_entries("name,url\rC,def\rD,ghi\r")] == ["C", "D"]
+
+
+def test_artistgrid_csv_skips_rows_without_a_name_or_url_and_reads_on():
+    text = "name,url,credit\nNoUrl\n,abc\nHasName,\nKept,abc123,\n"
+    entries = _csv_entries(text)
+    assert [e.name for e in entries] == ["Kept"]
+    assert entries[0].credit is None
+
+
+def test_artistgrid_csv_url_forms():
+    text = "name,url\nA,HTTPS://t.example/x\nB,t.example\nC,sheetid1\nD,http://t.example/\n"
+    urls = {e.name: e.url for e in _csv_entries(text)}
+    assert urls == {
+        "A": "HTTPS://t.example/x",
+        "B": "https://t.example/",
+        "C": "https://docs.google.com/spreadsheets/d/sheetid1/edit",
+        "D": "http://t.example/",
+    }
+
+
+def test_artistgrid_csv_best_and_flags_and_order():
+    text = (
+        "name,url,credit,links_work,updated,best\n"
+        "zed,a,,,,\nab,b,,,,\na_b,c,,,,\nbest,d,Someone,1,0, TRUE \nnotbest,e,,2,,false\n"
+    )
+    entries = _csv_entries(text)
+    # Best first, then by name compared in lower case.
+    assert [e.name for e in entries] == ["best", "a_b", "ab", "notbest", "zed"]
+    best = entries[0]
+    assert (best.best, best.credit, best.working_links, best.up_to_date) == (True, "Someone", True, False)
+    assert entries[3].best is False
+    assert entries[3].working_links is None
