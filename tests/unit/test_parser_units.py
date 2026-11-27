@@ -1684,6 +1684,16 @@ class TestTaggedNameRowHeadsAnEra:
         )
         assert eras == [("Star Tape", []), ("Moon Tape [V1]", ["Song A", "Song B"]), ("Sun Tape", [])]
 
+    def test_a_heading_repeating_the_first_declared_era_stays_a_section(self):
+        # The first heading check must already know the very first era's keys.
+        eras = self._eras(
+            "<tr><td>1 Full</td><td>Moon Tape [V1]</td><td></td><td></td></tr>",
+            "<tr><td>1 Full</td><td>Sun Tape</td><td></td><td></td></tr>",
+            self._label("Moon Tape [V1]"),
+            self._song("Moon Tape [V1]", "Song A"),
+        )
+        assert eras == [("Moon Tape [V1]", ["Song A"]), ("Sun Tape", [])]
+
     def test_heading_does_not_claim_the_bare_name_of_a_later_era(self):
         # The heading's stripped key is a fallback alias only, so a later stats era
         # "Moon Tape" still owns its bare rows from another era.
@@ -2185,6 +2195,44 @@ class TestBadgeTabVersionTargeting:
         assert artist.eras[0].songs[0].versions[0].badge is not None
 
 
+    def test_a_tagged_row_picks_the_take_it_names_not_the_first(self):
+        from leaksheet.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
+        artist = parse_sheet(self.MAIN, "Test")
+        tab = self.BADGE_TAB.replace("Gotta Pose [V1]", "Gotta Pose [Demo 1]")
+        entries = parse_misc_tab(tab, "best_of", [e.name for e in artist.eras])
+        assert apply_badge_tabs(artist, [("best_of", entries)]) == 1
+        badged = [v.version_tag for v in artist.eras[0].songs[0].versions if v.badge is not None]
+        assert badged == ["Demo 1"]
+
+    def test_a_tag_matches_whatever_its_case_or_padding(self):
+        from leaksheet.models import Song, SongVersion
+        from leaksheet.parser import _badge_target
+        song = Song(base_name="s", versions=[
+            SongVersion(name="s", version_tag="V1"), SongVersion(name="s", version_tag="V2"), SongVersion(name="s"),
+        ])
+        assert _badge_target(song, " v2 ") is song.versions[1]
+        assert _badge_target(song, "V2") is song.versions[1]
+        assert _badge_target(song, None) is song.versions[0]
+
+    def test_only_tabs_with_a_badge_kind_stamp_songs(self):
+        from leaksheet.models import MiscEntry
+        from leaksheet.parser import apply_badge_tabs, parse_sheet
+        extra = "<tr><td>Debut Era</td><td>Other Song</td><td></td><td>Lossless</td><td></td></tr></table>"
+        artist = parse_sheet(self.MAIN.replace("</table>", extra), "Test")
+        stems = MiscEntry(name="Gotta Pose", era_name="Debut Era", source_tab="stems")
+        best = MiscEntry(name="Other Song", era_name="Debut Era", source_tab="best_of")
+        assert apply_badge_tabs(artist, [("stems", [stems]), ("best_of", [best])]) == 1
+        assert [s.base_name for s in artist.eras[0].songs if s.versions[0].badge is not None] == ["Other Song"]
+
+    def test_a_song_after_a_placeholder_track_is_still_a_target(self):
+        from leaksheet.parser import apply_badge_tabs, parse_misc_tab, parse_sheet
+        placeholder = "<tr><td>Debut Era</td><td>???</td><td></td><td>Low Quality</td><td></td></tr>"
+        artist = parse_sheet(self.MAIN.replace("<tr><td>Debut Era</td><td>Gotta Pose [Demo 1]", placeholder + "<tr><td>Debut Era</td><td>Gotta Pose [Demo 1]", 1), "Test")
+        entries = parse_misc_tab(self.BADGE_TAB, "best_of", [e.name for e in artist.eras])
+        assert apply_badge_tabs(artist, [("best_of", entries)]) == 1
+
+
+
 class TestMiscEntryIdentity:
     """A tab's entries must be distinguishable from each other.
 
@@ -2395,6 +2443,26 @@ class TestPlaceholderGrouping:
         songs = self._songs(era)
         assert len(songs) == 1
         assert len(songs[0].versions) == 3
+
+
+    def test_grouped_placeholder_versions_are_all_kept_in_order(self):
+        era, index = self._era()
+        self._add(era, index, name="???", alt_titles=["Time2Time"], notes="v1")
+        self._add(era, index, name="???", alt_titles=["time2time"], notes="v2")
+        assert [v.notes for v in self._songs(era)[0].versions] == ["v1", "v2"]
+
+    def test_the_same_alt_title_in_two_eras_is_two_songs(self):
+        from leaksheet.models import Era, Section
+        index = {}
+        first, second = Era(name="One", sections=[Section()]), Era(name="Two", sections=[Section()])
+        self._add(first, index, name="???", alt_titles=["Time2Time"])
+        self._add(second, index, name="???", alt_titles=["Time2Time"])
+        assert [len(self._songs(e)) for e in (first, second)] == [1, 1]
+
+    def test_the_song_key_is_the_lowercased_first_alt_title(self):
+        era, index = self._era()
+        self._add(era, index, name="???", alt_titles=["Straße"])
+        assert self._songs(era)[0].song_key == "straße"
 
 
 class TestContentTabStructuralRows:
@@ -2659,6 +2727,61 @@ class TestArtTabCoverSelection:
             "</table>"
         )
         assert parse_art_tab(html)["graduation"] == "https://img/g.png"
+
+
+    def _art(self, *rows, source_url=None):
+        from leaksheet.parser import parse_art_tab
+        return parse_art_tab("<table>" + self.HEADER + "".join(rows) + "</table>", source_url)
+
+    @staticmethod
+    def _row(era, kind, image=None):
+        img = f"<img src='{image}'>" if image else ""
+        return f"<tr><td>{era}</td><td>Name</td><td>{kind}</td><td>n</td><td>{img}</td></tr>"
+
+    def test_a_blank_era_before_any_era_has_no_era_to_carry(self):
+        assert self._art(self._row("", "Front Cover", "https://img/a.png")) == {}
+
+    def test_an_era_on_a_row_without_an_image_is_not_carried_forward(self):
+        assert self._art(self._row("Donda", "Front Cover"), self._row("", "Front Cover", "https://img/a.png")) == {}
+
+    def test_the_first_cover_row_wins(self):
+        art = self._art(
+            self._row("Donda", "Promo Shot", "https://img/promo.png"),
+            self._row("Donda", "Front Cover", "https://img/first.png"),
+            self._row("Donda", "Back Cover", "https://img/second.png"),
+        )
+        assert art == {"donda": "https://img/first.png"}
+
+    def test_a_headerless_row_is_a_cover_when_one_of_its_cells_says_cover(self):
+        from leaksheet.parser import parse_art_tab
+        html = (
+            "<table>"
+            "<tr><td>Donda</td><td>Promo</td><td><img src='https://img/promo.png'></td></tr>"
+            "<tr><td>Donda</td><td>cover</td><td><img src='https://img/cover.png'></td></tr>"
+            "</table>"
+        )
+        assert parse_art_tab(html) == {"donda": "https://img/cover.png"}
+
+    def test_relative_covers_resolve_against_the_tab_and_absolute_ones_pass_through(self):
+        art = self._art(
+            self._row("Donda", "Front Cover", "/p/a.png"),
+            self._row("Yandhi", "Front Cover", "HTTPS://img.example/b.png"),
+            source_url="https://tab.example/x",
+        )
+        assert art == {"donda": "https://tab.example/p/a.png", "yandhi": "HTTPS://img.example/b.png"}
+
+    def test_an_unversioned_row_keeps_its_own_cover_over_a_versions(self):
+        from leaksheet.parser import _ArtCollector, _Cell
+        collector = _ArtCollector(0, None)
+        for era, image in (("Donda [V1]", "v1.png"), ("Donda", "plain.png")):
+            collector.add([_Cell(text=era), _Cell(images=[image])])
+        art = collector.result(None)
+        assert dict(art) == {"donda [v1]": "v1.png", "donda": "plain.png"}
+        assert art.synthetic == set()
+
+    def test_art_map_takes_dict_arguments(self):
+        from leaksheet.parser import ArtMap
+        assert ArtMap({"k": "v"}, a="b") == {"k": "v", "a": "b"}
 
 
 class TestVersionSorting:
@@ -3110,3 +3233,340 @@ class TestArtTabColumns:
         assert self._columns(["Title"], ["x"]) == (None, None, 1)
         assert self._columns([_Cell(text="x", images=["i.png"])]) == (None, None, 0)
         assert self._columns() == (None, None, 0)
+
+
+class TestTdWalk:
+    @staticmethod
+    def _cell(td: str):
+        return extract_table(f"<table><tr><td>{td}</td></tr></table>")[0][0]
+
+    def test_each_line_break_counts_toward_the_line_a_link_closes_on(self):
+        cell = self._cell("a<br>b<br>c <a href='https://x.example/1'>l</a>")
+        assert cell.text == "a\nb\nc l"
+        assert cell.link_lines == [2]
+
+    def test_an_image_contributes_its_source_and_its_alt_text(self):
+        cell = self._cell("a<img src='https://i.example/p.png' alt='Alt Text'>b")
+        assert cell.images == ["https://i.example/p.png"]
+        assert cell.text == "aAlt Textb"
+
+    def test_only_anchors_contribute_links(self):
+        assert self._cell("<span href='https://x.example/'>t</span>").links == []
+
+
+class TestColumnAliasMatching:
+    def test_glued_text_after_a_long_alias_still_names_the_column(self):
+        from leaksheet.parser import _match_column_alias
+        assert _match_column_alias("notesx") == "notes"
+        assert _match_column_alias("erax") == "era"
+        # A space after the alias starts a different column, and the scan goes on to later aliases.
+        assert _match_column_alias("notes x") is None
+        assert _match_column_alias("info / notesx") == "notes"
+
+    def test_a_two_character_alias_never_matches_glued_text(self, monkeypatch):
+        from leaksheet import parser
+        monkeypatch.setattr(parser, "COLUMN_ALIASES", {"ab": "notes", "abc": "name"})
+        assert parser._match_column_alias("abx") is None
+        assert parser._match_column_alias("abcx") == "name"
+
+
+class TestNameColumnInference:
+    @staticmethod
+    def _detect(*headers):
+        from leaksheet.parser import _Cell
+        return detect_columns([_Cell(text=h) for h in headers])
+
+    def test_an_alias_name_column_is_not_displaced_by_a_title_header(self):
+        assert self._detect("Era", "Name", "Notes", "Working Title") == {"era": 0, "name": 1, "notes": 2}
+
+    def test_a_title_header_is_the_name_column_when_no_alias_matches(self):
+        # Claimed columns before it are skipped, and the other columns are kept.
+        assert self._detect("Era", "Notes", "Working Title") == {"era": 0, "notes": 1, "name": 2}
+
+
+def test_song_key_drops_the_version_tag():
+    from leaksheet.parser import _song_match_key
+    assert _song_match_key("Song [V2]") == "song"
+
+
+class TestBestWordOverlap:
+    @staticmethod
+    def _best(key_words, **eras):
+        from leaksheet.models import Era
+        from leaksheet.parser import _best_word_overlap
+        by_key = {key.replace("_", " "): Era(name=key) for key in eras}
+        found = _best_word_overlap(set(key_words), by_key)
+        return found.name if found else None
+
+    def test_an_era_without_significant_words_is_skipped(self):
+        assert self._best({"alpha", "bravo"}, ab=1, alpha_bravo=1) == "alpha_bravo"
+
+    def test_the_best_ratio_wins_not_the_largest_overlap(self):
+        found = self._best({"aaa", "bbb", "ccc", "ddd"}, aaa_bbb_eee_fff_ggg=1, aaa_bbb=1)
+        assert found == "aaa_bbb"
+
+    def test_the_first_of_equal_scores_wins(self):
+        assert self._best({"aaa", "bbb"}, aaa_bbb=1, bbb_aaa=1) == "aaa_bbb"
+
+    def test_half_of_the_smaller_word_set_is_enough_but_less_is_not(self):
+        assert self._best({"aaa", "bbb", "ccc", "ddd"}, aaa_bbb_eee_fff=1) == "aaa_bbb_eee_fff"
+        assert self._best({"aaa", "bbb", "ccc", "ddd", "eee"}, aaa_bbb_fff_ggg_hhh=1) is None
+
+
+class TestUrlSplitting:
+    def test_an_encoded_space_at_the_very_start_is_not_a_piece(self):
+        from leaksheet.parser import _split_urls
+        assert _split_urls("%20https://a.example/x") == ["https://a.example/x"]
+
+    def test_the_same_host_check_reads_300_characters_of_the_second_url(self):
+        from leaksheet.parser import _split_urls
+        host = "a" * 292
+        text = f"https://{host}/https://{host}{'b' * 50}/p"
+        assert _split_urls(text) == [f"https://{host}/", f"https://{host}{'b' * 50}/p"]
+
+
+@pytest.mark.parametrize("field", ["links", "quality", "track_length", "available_length", "leak_date", "file_date"])
+def test_each_data_field_alone_makes_a_version_song_data(field):
+    from leaksheet.models import SongVersion
+    from leaksheet.parser import _has_song_data
+    value = ["https://a.example/x"] if field == "links" else "x"
+    assert _has_song_data(SongVersion(name="s", **{field: value}))
+    assert not _has_song_data(SongVersion(name="s", notes="only notes"))
+
+
+def test_parenthesised_needs_both_brackets():
+    from leaksheet.parser import _is_parenthesised
+    assert _is_parenthesised("(a)")
+    assert not _is_parenthesised("(a")
+    assert not _is_parenthesised("a)")
+
+
+class TestTagIndexAndOwnKeyCache:
+    def test_an_era_named_later_is_found_by_its_new_keys(self):
+        from leaksheet.models import Era
+        from leaksheet.parser import _era_own_keys, _era_tag_key, _TagIndex
+        index = _TagIndex()
+        era = Era(name="")
+        eras = [era]
+        assert index.find("moon tape [v1]", eras, _era_own_keys) is None
+        era.name = "Moon Tape [V1]"
+        assert index.find(_era_tag_key(era.name), eras, _era_own_keys) is era
+
+    def test_own_keys_are_computed_once_per_era(self, monkeypatch):
+        from leaksheet import parser
+        from leaksheet.models import Era
+        calls = []
+        monkeypatch.setattr(parser, "_era_own_keys", lambda era: calls.append(era) or {"k"})
+        cache: dict[int, set[str]] = {}
+        own_keys = parser._cached_own_keys(cache)
+        era = Era(name="Moon Tape")
+        assert own_keys(era) == own_keys(era) == {"k"}
+        assert calls == [era]
+        assert cache == {id(era): {"k"}}
+
+
+class TestSampleUnmatched:
+    @staticmethod
+    def _sample(existing, row_idx, *texts):
+        from leaksheet.parser import _sample_unmatched
+        sample = list(existing)
+        _sample_unmatched(sample, row_idx, _misc_rows(texts)[0])
+        return sample
+
+    def test_a_row_is_its_filled_cells_joined_and_cut_at_200_characters(self):
+        assert self._sample([], 5, " a ", "", "b") == ["Row 5: a | b"]
+        assert self._sample([], 5, "x" * 300) == ["Row 5: " + "x" * 200]
+
+    def test_a_blank_row_adds_nothing(self):
+        assert self._sample([], 5, "", " ") == []
+
+    def test_the_sample_stops_at_the_cap(self):
+        from leaksheet.parser import _MAX_UNMATCHED_ROWS
+        full = ["r"] * _MAX_UNMATCHED_ROWS
+        assert self._sample(full, 5, "a") == full
+        assert len(self._sample(full[:-1], 5, "a")) == _MAX_UNMATCHED_ROWS
+
+
+def _walk(*rows, col_map, header_row_idx=0):
+    from leaksheet.parser import _SheetWalk
+    walk = _SheetWalk(_misc_rows(*rows), header_row_idx, col_map, [])
+    walk.walk()
+    return walk
+
+
+def _walk_eras(walk):
+    return [(e.name, [(s.name, [song.base_name for song in s.songs]) for s in e.sections]) for e in walk.eras]
+
+
+class TestSheetWalkColumns:
+    def test_era_values_are_counted_from_the_first_line_of_the_era_column(self):
+        walk = _walk(["h"], ["x", "a", "21\n(2009)"], ["y", "b", "21"], col_map={"name": 1, "era": 2})
+        assert dict(walk.era_value_counts) == {"21": 2}
+
+    def test_the_era_column_defaults_to_the_first_column(self):
+        walk = _walk(["h"], ["21", "a"], ["21", "b"], col_map={"name": 1})
+        assert dict(walk.era_value_counts) == {"21": 2}
+
+    def test_rows_read_era_and_name_where_the_header_put_them(self):
+        walk = _walk(["h"], ["Song A", "n", "Era One"], ["Song B", "n", "Era One"],
+                     col_map={"name": 0, "notes": 1, "era": 2})
+        assert _walk_eras(walk) == [("Era One", [("", ["Song A", "Song B"])])]
+
+    def test_without_an_era_header_the_first_column_is_the_era(self):
+        walk = _walk(["h"], ["Era X", "Song A", "n"], col_map={"name": 1, "notes": 2})
+        assert _walk_eras(walk) == [("Era X", [("", ["Song A"])])]
+
+    def test_a_section_label_is_read_from_the_name_column_wherever_it_is(self):
+        walk = _walk(["h"], ["Era One", "", "Song A"], ["", "junk", "Label"], col_map={"era": 0, "name": 2})
+        assert [s.name for s in walk.eras[0].sections] == ["", "Label"]
+
+    def test_the_name_column_defaults_to_the_second_and_notes_to_the_third(self):
+        walk = _walk(["h"], ["Era One", "Song A", "n"], ["", "Label", "n"], col_map={"era": 0})
+        era = walk.eras[0]
+        assert era.sections[0].songs[0].versions[0].notes == "n"
+        assert [(s.name, s.notes) for s in era.sections] == [("", None), ("Label", None)]
+
+    def test_a_section_label_row_keeps_its_notes_and_claims_up_to_three_filled_cells(self):
+        walk = _walk(["h"], ["Era One", "Song A", ""], ["", "Label", "n", "x"],
+                     col_map={"era": 0, "name": 1, "notes": 2})
+        assert [(s.name, s.notes, len(s.songs)) for s in walk.eras[0].sections] == [("", None, 1), ("Label", "n", 0)]
+
+    def test_an_era_from_the_name_column_starts_with_one_section(self):
+        walk = _walk(["h"], ["", "Era Name"], col_map={"era": 0, "name": 1})
+        assert _walk_eras(walk) == [("Era Name", [("", [])])]
+
+    def test_a_label_row_in_the_era_column_becomes_a_section_of_that_era(self):
+        walk = _walk(["h"], ["Era One", "Song A", ""], ["Era One", "Label Only", ""],
+                     col_map={"era": 0, "name": 1, "notes": 2})
+        assert _walk_eras(walk) == [("Era One", [("", ["Song A"]), ("Label Only", [])])]
+
+    def test_a_long_row_with_no_data_columns_is_still_a_song(self):
+        walk = _walk(["h"], ["Era One", "Song A", ""], ["", "Song B", "n", "x", "y"],
+                     col_map={"era": 0, "name": 1, "notes": 2})
+        assert _walk_eras(walk) == [("Era One", [("", ["Song A", "Song B"])])]
+        assert (walk.song_rows, walk.skipped_rows) == (2, 0)
+
+    def test_a_footer_check_answers_with_a_bool(self):
+        walk = _walk(["h"], col_map={"era": 0, "name": 1})
+        assert walk._footer(_misc_rows(["", "Song"])[0]) is False
+
+    def test_an_era_value_naming_the_era_a_header_left_blank_names_it(self):
+        walk = _walk(["h"], ["2 Full", "", "(2009)"], ["Real Era", "Song A", "n"],
+                     col_map={"era": 0, "name": 1, "notes": 2})
+        assert _walk_eras(walk) == [("Real Era", [("", ["Song A"])])]
+
+
+class TestSheetWalkAccounting:
+    ROWS = (
+        ["title"], ["Era", "Name", "Notes"],
+        ["", "", "stray one"], ["", "", "stray two"], ["Credits", "", ""], ["Era One", "Song A", ""],
+    )
+    COLS = {"era": 0, "name": 1, "notes": 2}
+
+    def test_rows_no_rule_claims_are_skipped_and_sampled_with_their_index(self):
+        walk = _walk(*self.ROWS, col_map=self.COLS, header_row_idx=1)
+        assert walk.skipped_rows == 3
+        assert walk.unmatched_total == 3
+        assert walk.unmatched_rows == ["Row 2: stray one", "Row 3: stray two", "Row 4: Credits"]
+
+    def test_metadata_counts_every_kind_of_row_once(self):
+        meta = _walk(*self.ROWS, col_map=self.COLS, header_row_idx=1).metadata()
+        assert (meta.total_rows, meta.song_rows, meta.skipped_rows, meta.other_rows) == (4, 1, 3, 0)
+        assert meta.unmatched_rows == ["Row 2: stray one", "Row 3: stray two", "Row 4: Credits"]
+        assert meta.unmatched_rows_total == 3
+
+
+def test_a_star_rating_is_capped_at_five():
+    from leaksheet.parser import _trailing_star_rating
+    assert _trailing_star_rating("Full ⭐⭐⭐⭐⭐⭐") == ("Full", 5)
+
+
+def test_looks_like_date_needs_a_digit_and_at_most_forty_characters():
+    from leaksheet.parser import _looks_like_date
+    assert not _looks_like_date(None)
+    assert not _looks_like_date("")
+    assert _looks_like_date("1" + "x" * 39)
+    assert not _looks_like_date("1" + "x" * 40)
+
+
+class TestTitleMisreadRepair:
+    @staticmethod
+    def _era(*songs):
+        from leaksheet.models import Era, Section
+        return Era(name="E", sections=[Section(songs=list(songs))])
+
+    @staticmethod
+    def _song(base, key, *versions):
+        from leaksheet.models import Song
+        return Song(base_name=base, song_key=key, versions=list(versions))
+
+    def test_the_title_index_is_keyed_by_the_song_key_and_leaves_out_the_empty_title(self):
+        from leaksheet.models import SongVersion
+        from leaksheet.parser import _title_index
+        song = self._song("???", "time2time", SongVersion(name="???", alt_titles=["Time2Time", "Other"]))
+        titles, families = _title_index([song])
+        assert titles == set()
+        assert families == {"time2time": {"", "time2time", "other"}}
+
+    def test_a_placeholder_family_undoes_an_alias_misread_as_a_collaboration(self):
+        from leaksheet.models import SongVersion
+        from leaksheet.parser import _reconcile_title_misreads
+        aliased = SongVersion(name="???", alt_titles=["With Child", "Stay On Em"])
+        misread = SongVersion(name="???", collaboration="Child, Stay On Em")
+        _reconcile_title_misreads([self._era(self._song("???", "with child", aliased, misread))])
+        assert misread.collaboration is None
+        assert misread.alt_titles == ["With Child", "Stay On Em"]
+
+    def test_a_collaboration_part_with_no_name_of_its_own_is_not_undone(self):
+        from leaksheet.models import SongVersion
+        from leaksheet.parser import _reconcile_title_misreads
+        aliased = SongVersion(name="???", alt_titles=["With Child"])
+        real = SongVersion(name="???", collaboration="Child, ??")
+        _reconcile_title_misreads([self._era(self._song("???", "with child", aliased, real))])
+        assert real.collaboration == "Child, ??"
+
+    def test_split_aliases_rejoin_into_the_longest_known_title(self):
+        from leaksheet.parser import _rejoin_split_aliases, _song_match_key
+        titles = {_song_match_key("Bitch, Don't Kill My Vibe")}
+        assert _rejoin_split_aliases(["Bitch", "Don't Kill My Vibe", "Extra"], titles) == [
+            "Bitch, Don't Kill My Vibe", "Extra",
+        ]
+
+
+class TestParseSheetEnvelope:
+    @staticmethod
+    def _parse(rows, name="Synth"):
+        import tests.parse.test_wire_contract as wire
+        from leaksheet.parser import parse_sheet
+        return parse_sheet(wire._table(rows), name)
+
+    def test_an_empty_table_parses_to_an_artist_with_empty_metadata(self):
+        from leaksheet.models import ParseMetadata
+        from leaksheet.parser import parse_sheet
+        artist = parse_sheet("<table></table>", "Synth")
+        assert artist.eras == []
+        assert artist.parse_metadata == ParseMetadata()
+
+    def test_a_glossary_tab_is_refused_with_its_rows_counted_as_other(self):
+        artist = self._parse([["What's Available?", "Quality"], ["Era One", "A full song"], ["Era One", "A short clip"]])
+        meta = artist.parse_metadata
+        assert artist.eras == []
+        assert (meta.total_rows, meta.other_rows, meta.song_rows, meta.skipped_rows) == (2, 2, 0, 0)
+
+    def test_rows_above_the_header_are_notices_unless_they_name_the_artist(self):
+        artist = self._parse(
+            [["Synthetic Artist"], ["Read the rules first"], ["Era", "Name"], ["Era One", "Song A"]], "Synthetic Artist",
+        )
+        assert [n.text for n in artist.notices] == ["Read the rules first"]
+        assert artist.parse_metadata.total_rows == 1
+
+    def test_a_header_on_the_second_row_keeps_the_row_above_as_a_notice(self):
+        artist = self._parse([["Read the rules first"], ["Era", "Name"], ["Era One", "Song A"]])
+        assert [n.text for n in artist.notices] == ["Read the rules first"]
+
+    def test_global_stats_are_read_from_the_footer(self):
+        artist = self._parse([
+            ["Era", "Name"], ["Era One", "Song A"],
+            ["10 Total Links\n2 Missing Links", "5 Lossless", "7 Total Full"],
+        ])
+        assert artist.tracker_stats is not None

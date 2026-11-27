@@ -106,3 +106,103 @@ def test_artistgrid_csv_best_and_flags_and_order():
     assert (best.best, best.credit, best.working_links, best.up_to_date) == (True, "Someone", True, False)
     assert entries[3].best is False
     assert entries[3].working_links is None
+
+
+def _cell(text="", **kw):
+    return _Cell(text=text, **kw)
+
+
+_FULL_MAP = {
+    "name": 0, "notes": 1, "links": 2, "alt_links": 3, "sources": 4, "available_length": 5, "quality": 6,
+    "streaming": 7, "track_length": 8, "file_date": 9, "leak_date": 10, "date_of_recording": 11,
+    "preview_date": 12, "recording_location": 13, "type": 14, "producers_col": 15, "credited_artists": 16,
+    "engineer": 17, "og_filename_col": 18,
+}
+
+
+def test_every_column_lands_in_its_song_version_field():
+    row = [
+        _cell("⭐ Title One [V2]\n(Alias)\n(feat. Fay) (prod. Pat) (with Wes) (ref. Rae) (dir. Dee)"),
+        _cell('Note line\nOG Filename: orig file.mp3\nSamples "Got Money" by Lil Wayne.'),
+        _cell(links=["https://a.example/1"]),
+        _cell(links=["https://a.example/2"]),
+        _cell("Src one\nSrc two", links=["https://s.example/1", "https://s.example/2"], link_lines=[0, 1]),
+        _cell("Full"), _cell("HQ"), _cell("Yes"), _cell("3:00"),
+        _cell("Jan 1"), _cell("Feb 2"), _cell("Mar 3"), _cell("Apr 4"),
+        _cell("Studio"), _cell("Demo"), _cell("Producer Column"), _cell("Credited"), _cell("Engineer"),
+        _cell("my file 1.mp3\nb.mp3"),
+    ]
+    v = _parse_song_row(row, _FULL_MAP)
+    assert (v.name, v.version_tag, v.badge, v.alt_titles) == ("Title One", "V2", Badge.BEST, ["Alias"])
+    assert (v.featuring, v.producers, v.collaboration, v.refs, v.director) == ("Fay", "Pat", "Wes", "Rae", "Dee")
+    assert (v.credited_artists, v.engineer, v.type, v.recording_location) == ("Credited", "Engineer", "Demo", "Studio")
+    assert v.notes == 'Note line\nSamples "Got Money" by Lil Wayne.'
+    assert v.samples == ["Got Money — Lil Wayne"]
+    assert v.og_filenames == ["my file 1.mp3", "b.mp3", "orig file.mp3"]
+    assert v.og_filename == "my file 1.mp3"
+    assert [(s.label, s.url) for s in v.sources] == [("Src one", "https://s.example/1"), ("Src two", "https://s.example/2")]
+    assert (v.track_length, v.file_date, v.leak_date) == ("3:00", "Jan 1", "Feb 2")
+    assert (v.date_of_recording, v.preview_date) == ("Mar 3", "Apr 4")
+    assert (v.available_length, v.quality, v.streaming) == ("Full", "HQ", True)
+    assert v.links == ["https://a.example/1", "https://a.example/2"]
+
+
+def test_a_dedicated_column_fills_the_producer_only_when_the_name_cell_has_none():
+    row = [_cell("Song"), _cell("Producer Column")]
+    assert _parse_song_row(row, {"name": 0, "producers_col": 1}).producers == "Producer Column"
+
+
+def test_missing_columns_fall_back_to_the_second_name_and_third_notes_position():
+    v = _parse_song_row([_cell("x"), _cell("Song A"), _cell("a note")], {})
+    assert (v.name, v.notes) == ("Song A", "a note")
+
+
+def test_a_notes_column_elsewhere_is_read_not_the_default_position():
+    v = _parse_song_row([_cell("Song"), _cell(), _cell("not notes"), _cell("real notes")], {"name": 0, "notes": 3})
+    assert v.notes == "real notes"
+
+
+def test_without_a_streaming_column_no_neighbour_is_read_as_streaming():
+    v = _parse_song_row([_cell("Song"), _cell("yes")], {"name": 0, "notes": 1})
+    assert v.streaming is None
+
+
+def test_an_empty_notes_cell_is_no_notes():
+    assert _parse_song_row([_cell("Song"), _cell()], {"name": 0, "notes": 1}).notes is None
+
+
+def test_a_credit_only_name_cell_borrows_its_first_line_as_the_title():
+    assert _parse_song_row([_cell("(prod. Someone Else)")], {"name": 0}).name == "(prod. Someone Else)"
+    assert _parse_song_row([_cell("(feat. A)\n(prod. B)")], {"name": 0}).name == "(feat. A)"
+
+
+def test_a_name_cell_of_only_a_badge_names_no_song():
+    assert _parse_song_row([_cell("⭐")], {"name": 0}) is None
+
+
+def test_an_unfinished_alias_becomes_the_version_tag_unless_one_exists():
+    v = _parse_song_row([_cell("Song\n[unfinished]")], {"name": 0})
+    assert (v.name, v.version_tag, v.alt_titles) == ("Song", "Unfinished", [])
+    v = _parse_song_row([_cell("Song [V2]\n(Unfinished)")], {"name": 0})
+    assert (v.version_tag, v.alt_titles) == ("V2", [])
+    assert _parse_song_row([_cell("Song\n(Alias)")], {"name": 0}).version_tag is None
+
+
+def test_source_labels_come_from_the_line_each_link_closes_on():
+    src = _cell(
+        "Line zero\nLine one\nLine two", links=["https://s.example/a", "https://s.example/b", "https://s.example/c"],
+        link_lines=[1, 3],
+    )
+    v = _parse_song_row([_cell("Song"), src], {"name": 0, "sources": 1, "links": 5})
+    # The second link's line is past the text and the third has no line recorded: no label.
+    assert [(s.label, s.url) for s in v.sources] == [
+        ("Line one", "https://s.example/a"), ("", "https://s.example/b"), ("", "https://s.example/c"),
+    ]
+
+
+def test_the_last_line_of_the_text_labels_the_link_that_closes_on_it():
+    src = _cell("zero\none", links=["https://s.example/a"], link_lines=[1])
+    v = _parse_song_row([_cell("Song"), src], {"name": 0, "sources": 1, "links": 5})
+    assert [s.label for s in v.sources] == ["one"]
+    src = _cell("zero\none", links=["https://s.example/a"], link_lines=[2])
+    assert [s.label for s in _parse_song_row([_cell("Song"), src], {"name": 0, "sources": 1, "links": 5}).sources] == [""]
