@@ -13,8 +13,18 @@ from urllib.parse import quote
 
 import pytest
 
-from leaksheet.models import Badge, extract_badge, extract_version_tag
-from leaksheet.parser import _era_match_key, detect_columns, extract_table, parse_file
+from leaksheet import parser
+from leaksheet.models import (
+    Badge,
+    Era,
+    Section,
+    Song,
+    SongVersion,
+    TimelineEvent,
+    extract_badge,
+    extract_version_tag,
+)
+from leaksheet.parser import _Cell, _era_match_key, detect_columns, extract_table, parse_file
 
 
 class TestExtractBadge:
@@ -2475,6 +2485,12 @@ class TestPlaceholderGrouping:
         self._add(second, index, name="???", alt_titles=["Time2Time"])
         assert [len(self._songs(e)) for e in (first, second)] == [1, 1]
 
+    def test_a_placeholder_word_is_a_placeholder_in_any_case(self):
+        era, index = self._era()
+        self._add(era, index, name="Untitled", notes="one")
+        self._add(era, index, name="UNTITLED", notes="two")
+        assert len(self._songs(era)) == 2
+
     def test_the_song_key_is_the_lowercased_first_alt_title(self):
         era, index = self._era()
         self._add(era, index, name="???", alt_titles=["Straße"])
@@ -3586,3 +3602,794 @@ class TestParseSheetEnvelope:
             ["10 Total Links\n2 Missing Links", "5 Lossless", "7 Total Full"],
         ])
         assert artist.tracker_stats is not None
+
+
+# ---------------------------------------------------------------------------
+# Era detection, section separators and labels
+# ---------------------------------------------------------------------------
+
+def _row_of(*cells):
+    return _misc_rows(list(cells))[0]
+
+
+class TestNonEraLabel:
+    @pytest.mark.parametrize("name", [
+        "one two three four five six seven eight nine ten eleven",
+        "x" * 81,
+        "Orchard Hour:",
+        "Legend",
+        "Skip to Orchard",
+        "Velvet Playlist",
+        "22.10.2025 - Orchard",
+        "999",
+        "Ada Lee @adalee",
+        "1/23 - Orchard",
+        "Hype!!",
+        "3 Leaks",
+    ])
+    def test_each_rule_alone_marks_a_row_that_is_no_era(self, name):
+        assert parser._is_non_era_label(name) is True
+
+    @pytest.mark.parametrize("name", [
+        "one two three four five six seven eight nine ten",
+        "x" * 80,
+        "1000",
+        "Ada Lee Roe @adaroe",
+        "Hype!",
+        "Orchard Hour",
+    ])
+    def test_a_name_just_inside_each_limit_stays_an_era(self, name):
+        assert parser._is_non_era_label(name) is False
+
+
+class TestLooksLikeEraName:
+    def test_three_lines_are_an_announcement_and_two_are_not(self):
+        assert parser._looks_like_era_name("Orchard Hour\nsecond line")
+        assert not parser._looks_like_era_name("Orchard Hour\nsecond line\nthird line")
+
+    def test_only_the_first_line_is_judged(self):
+        assert not parser._looks_like_era_name("Legend\nOrchard Hour")
+
+    def test_a_blank_cell_names_no_era(self):
+        assert not parser._looks_like_era_name("  ")
+
+    @pytest.mark.parametrize("text,expected", [
+        ("Legend (a) (b)", False),  # judged on the text ahead of the first parenthesis
+        ("(Orchard Hour)", True),  # a leading parenthesis is part of the name
+        ("7(x)", False),  # a parenthesis at index 1 still cuts the label
+    ])
+    def test_the_parenthetical_suffix_is_cut_before_judging(self, text, expected):
+        assert parser._looks_like_era_name(text) is expected
+
+
+class TestNamesAnEra:
+    @pytest.mark.parametrize("text,expected", [
+        ("Orchard Hour", True),
+        ("12 Full\nOrchard Hour", False),  # the first line holds the counts
+        ("38 Special Sessions", True),  # a digit-leading name
+        ("38 Special Sessions\n3 Full, remastered", True),  # a later line never decides
+        ("2020 2021", False),  # bare numbers
+        ("", False),
+        ("12 Full\n3 Snippets", False),  # nothing but counts
+    ])
+    def test_the_first_line_decides_whether_a_cell_holds_a_name(self, text, expected):
+        assert bool(parser._names_an_era(_Cell(text=text))) is expected
+
+    def test_an_image_alone_is_a_name(self):
+        assert parser._names_an_era(_Cell(text="12 Full", images=["https://example.test/a.png"]))
+
+
+class TestIsEraHeader:
+    def test_a_broken_stats_formula_needs_a_name_in_a_later_cell(self):
+        assert parser._is_era_header(_row_of("#REF!", "Orchard Hour"))
+        assert not parser._is_era_header(_row_of("#REF!", ""))
+        assert not parser._is_era_header(_row_of("#REF!", "12 Full"))
+
+    def test_a_broken_stats_formula_takes_an_image_for_a_name(self):
+        assert parser._is_era_header([_Cell(text="#REF!"), _Cell(text="", images=["https://example.test/a.png"])])
+
+    def test_a_broken_stats_formula_in_the_only_cell_is_no_header(self):
+        assert not parser._is_era_header(_row_of("#REF!"))
+
+    def test_the_name_is_read_from_the_first_line_of_a_cell(self):
+        # A cell opening on a blank line has no first-line name.
+        assert not parser._is_era_header([_Cell(text="#REF!"), _Cell(text="\nOrchard Hour")])
+        assert not parser._is_era_header(_row_of("#REF!", "12 Full\nOrchard Hour"))
+
+    def test_stats_with_a_name_cell_are_an_era_header(self):
+        assert parser._is_era_header(_row_of("3 Full", "Orchard Hour"))
+        assert not parser._is_era_header(_row_of("3 Full", "2 Snippets"))
+        assert not parser._is_era_header([])
+
+
+class TestSectionSeparatorRow:
+    @pytest.mark.parametrize("cells", [
+        ["Surfaced"],
+        ["", "SURFACED"],
+        ["Surfaced", "Orchard"],
+        ["Collaboration with Pine Ridge", ""],
+        ["Demos/Skits"],
+        ["demos / skits / fakes"],
+    ])
+    def test_a_keyword_in_a_sparse_row_separates_sections(self, cells):
+        assert parser._is_section_separator(_row_of(*cells)) is True
+
+    @pytest.mark.parametrize("cells", [
+        ["Surfaced", "Orchard", "Hour"],
+        ["Demos/Orchard"],
+        ["Orchard Hour"],
+        [""],
+    ])
+    def test_other_rows_do_not(self, cells):
+        assert parser._is_section_separator(_row_of(*cells)) is False
+
+
+class TestSectionLabelVersion:
+    ROW = _row_of("Era One", "Label")
+
+    def test_a_bare_label_row_is_a_section_label(self):
+        assert parser._is_section_label_version(SongVersion(name="Label"), self.ROW, 0)
+
+    @pytest.mark.parametrize("field,value", [
+        ("links", ["https://example.test/a"]),
+        ("quality", "CD Quality"),
+        ("track_length", "3:14"),
+        ("file_date", "2020"),
+        ("leak_date", "2021"),
+        ("available_length", "Full"),
+        ("featuring", "Ada"),
+        ("producers", "Ben"),
+        ("collaboration", "Cy"),
+    ])
+    def test_any_one_song_field_makes_it_a_song(self, field, value):
+        assert not parser._is_section_label_version(SongVersion(name="Label", **{field: value}), self.ROW, 0)
+
+    def test_notes_past_twenty_characters_make_it_a_song(self):
+        assert parser._is_section_label_version(SongVersion(name="Label", notes="x" * 20), self.ROW, 0)
+        assert not parser._is_section_label_version(SongVersion(name="Label", notes="x" * 21), self.ROW, 0)
+
+
+class TestDynamicSectionLabel:
+    @staticmethod
+    def _label(*cells, col_map=None):
+        return parser._is_dynamic_section_label(_row_of(*cells), col_map or {})
+
+    def test_one_or_two_filled_cells_hold_a_label_and_three_do_not(self):
+        assert self._label("", "Orchard Mixes") == "Orchard Mixes"
+        assert self._label("a", "b", "Orchard Mixes") is None
+        assert self._label("", "") is None
+
+    def test_the_longest_cell_is_the_label(self):
+        assert self._label("Orchard Mixes", "x") == "Orchard Mixes"
+        assert self._label("x", "Orchard Mixes") == "Orchard Mixes"
+
+    @pytest.mark.parametrize("text", [
+        "Full LQs\nnote: check the other tab",
+        "Full LQs\nNote: check the other tab",
+        "Full LQs\n(note: check the other tab)",
+    ])
+    def test_note_lines_under_a_label_are_annotations(self, text):
+        assert self._label("", text) == "Full LQs"
+
+    def test_another_second_line_is_no_label(self):
+        assert self._label("", "Full LQs\nthe second half") is None
+
+    def test_a_label_may_run_to_sixty_characters(self):
+        assert self._label("", "x" * 60) == "x" * 60
+        assert self._label("", "x" * 61) is None
+
+
+class TestSubEraHeading:
+    RANGE = "(2001) (Recording begins)"
+
+    @classmethod
+    def _heading(cls, *cells, col_map=None):
+        return parser._sub_era_heading(_row_of(*cells), col_map or {})
+
+    def test_a_two_line_label_beside_a_range_is_a_heading(self):
+        assert self._heading("Orchard Sessions\nCut Reels", self.RANGE) == (
+            ["Orchard Sessions", "Cut Reels"], self.RANGE
+        )
+
+    def test_a_third_filled_cell_is_no_heading(self):
+        assert self._heading("Orchard Sessions\nCut Reels", self.RANGE, "extra") is None
+
+    def test_a_link_makes_it_a_song_row(self):
+        row = [_Cell(text="Orchard Sessions\nCut Reels", links=["https://example.test/a"]), _Cell(text=self.RANGE)]
+        assert parser._sub_era_heading(row, {}) is None
+
+    def test_each_label_line_may_run_to_sixty_characters(self):
+        assert self._heading("a" * 60 + "\nCut Reels", self.RANGE) is not None
+        assert self._heading("a" * 61 + "\nCut Reels", self.RANGE) is None
+
+    def test_a_label_in_a_data_column_is_no_heading(self):
+        assert self._heading("Orchard Sessions\nCut Reels", self.RANGE, col_map={"quality": 0}) is None
+
+
+class TestCollabStubMatch:
+    @pytest.mark.parametrize("stub,other,expected", [
+        ("Collaboration with Pine Ridge", "PR Collab", True),
+        ("COLLABORATION WITH Pine Ridge", "pr COLLAB ", True),
+        ("Collaboration with Pine Ridge", "PR Remix", False),
+        ("Pine Ridge", "PR Collab", False),
+    ])
+    def test_a_collaboration_stub_matches_an_abbreviated_collab_name(self, stub, other, expected):
+        assert parser._is_collab_stub_match(stub, other) is expected
+
+
+class TestSectionLabelText:
+    @pytest.mark.parametrize("text", ["<- not at all available", "- see the notes", "* new", "Notes.", "Notes:", "x" * 41])
+    def test_an_instruction_line_is_no_section_label(self, text):
+        assert parser._looks_like_section_label(text) is False
+
+    @pytest.mark.parametrize("text", ["Instrumentals", "x" * 40, "Orchard - Demos", "Orchard Notes"])
+    def test_a_short_name_is_a_section_label(self, text):
+        assert parser._looks_like_section_label(text) is True
+
+
+# ---------------------------------------------------------------------------
+# Era names, keys, merging and header fields
+# ---------------------------------------------------------------------------
+
+def _era(name, songs=0, **kw):
+    return Era(
+        name=name,
+        sections=[Section(songs=[Song(base_name=f"s{i}", versions=[SongVersion(name=f"s{i}")]) for i in range(songs)])],
+        **kw,
+    )
+
+
+class TestEraNamesAreRelated:
+    @pytest.mark.parametrize("a,b", [
+        ("Orchard Hour", "orchard hour"),
+        ("Sky Lines Deluxe", "Sky"),
+        ("Sky", "Sky Lines Deluxe"),
+        ("Utopia Phase 1", "Utopia P1"),
+        ("Tape One", "Tape Two"),
+    ])
+    def test_equal_prefix_and_shared_first_word_names_are_related(self, a, b):
+        assert parser._era_names_are_related(a, b) is True
+
+    @pytest.mark.parametrize("a,b", [
+        ("", ""),
+        ("", "Orchard"),
+        ("Orchard", ""),
+        ("Orchard", "Velvet Atlas"),
+        ("Orchard Hour", "Orchardist"),
+        ("Sky Lines", "Sky Dust"),  # a three-letter first word is too thin to relate
+    ])
+    def test_other_names_are_not(self, a, b):
+        assert parser._era_names_are_related(a, b) is False
+
+
+class TestTransferEraMetadata:
+    def test_a_target_missing_fields_takes_them_from_the_source(self):
+        source = Era(
+            name="Orchard", description="desc", art_url="https://example.test/a.png", alt_names=["Alt"],
+            timeline=[TimelineEvent(date="2001", event="e")], stats_raw="3 Full",
+            stats=parser.parse_era_stats("3 Full"),
+        )
+        target = Era(name="Orchard", alt_names=["Alt", "Other"])
+        parser._transfer_era_metadata(source, target)
+        assert (target.description, target.art_url, target.stats_raw) == ("desc", "https://example.test/a.png", "3 Full")
+        assert target.timeline == source.timeline
+        assert target.stats == source.stats
+        assert target.alt_names == ["Alt", "Other"]
+
+    def test_a_target_keeps_the_fields_it_has(self):
+        source = Era(
+            name="Orchard", description="source", art_url="https://example.test/a.png", alt_names=["New"],
+            timeline=[TimelineEvent(date="2001", event="e")], stats_raw="3 Full",
+            stats=parser.parse_era_stats("3 Full"),
+        )
+        own_timeline = [TimelineEvent(date="2002", event="own")]
+        target = Era(
+            name="Orchard", description="own", art_url="https://example.test/own.png", timeline=own_timeline,
+            stats_raw="9 Full", stats=parser.parse_era_stats("9 Full"),
+        )
+        parser._transfer_era_metadata(source, target)
+        assert (target.description, target.art_url, target.stats_raw) == ("own", "https://example.test/own.png", "9 Full")
+        assert target.timeline == own_timeline
+        assert target.stats == parser.parse_era_stats("9 Full")
+        assert target.alt_names == ["New"]
+
+    @pytest.mark.parametrize("source,target,expected", [
+        ("Orchard Hour Deluxe", "Orchard", "Orchard Hour Deluxe"),
+        ("Orchard", "Orchard Hour", "Orchard Hour"),
+        ("Aaaaaa", "Bbbbbb", "Bbbbbb"),
+        ("Orchard Hour [V10]", "Orchard [V1]", "Orchard [V1]"),
+        ("Orchard Hour Deluxe", "Orchard [V1]", "Orchard Hour Deluxe"),
+        ("Orchard [V1](Extended cut)", "Orchard [V1]", "Orchard [V1](Extended cut)"),
+    ])
+    def test_the_fuller_name_wins_unless_the_versions_differ(self, source, target, expected):
+        into = Era(name=target)
+        parser._transfer_era_metadata(Era(name=source), into)
+        assert into.name == expected
+
+
+class TestMergeStubEras:
+    def test_a_stub_hands_its_metadata_to_the_related_era_after_it(self):
+        stub, real = _era("Orchard Hour Deluxe", description="stub text"), _era("Orchard", songs=1)
+        assert parser._merge_stubs_forward([stub, real]) == [real]
+        assert (real.name, real.description) == ("Orchard Hour Deluxe", "stub text")
+
+    def test_the_stub_merges_into_the_era_right_after_it(self):
+        other, stub, real = _era("Velvet Atlas", songs=1), _era("Orchard Hour"), _era("Orchard", songs=1)
+        assert parser._merge_stubs_forward([other, stub, real]) == [other, real]
+        assert other.name == "Velvet Atlas"
+
+    def test_a_collaboration_stub_merges_into_an_abbreviated_collab_era(self):
+        stub, real = _era("Collaboration with Pine Ridge"), _era("PR Collab", songs=1)
+        assert parser._merge_stubs_forward([stub, real]) == [real]
+
+    def test_a_stub_stays_without_a_related_era_with_songs_after_it(self):
+        trailing = _era("Orchard Hour")
+        eras = [_era("Orchard", songs=1), trailing]
+        assert parser._merge_stubs_forward(eras) == eras
+        eras = [_era("Orchard Hour"), _era("Orchard")]
+        assert parser._merge_stubs_forward(eras) == eras
+        eras = [_era("Orchard Hour"), _era("Velvet Atlas", songs=1)]
+        assert parser._merge_stubs_forward(eras) == eras
+
+    def test_a_nameless_stub_is_not_merged_into_a_nameless_era_with_songs(self):
+        # Pins malformed input: an empty name has no key to match on.
+        eras = [_era("", description="stub text"), _era("", songs=1)]
+        assert parser._merge_tagged_stubs(eras) == eras
+
+
+class TestConsolidateGroupLabels:
+    @staticmethod
+    def _section(name, songs=0):
+        return Section(name=name, songs=[Song(base_name=f"s{i}", versions=[SongVersion(name=f"s{i}")]) for i in range(songs)])
+
+    def test_a_lone_section_is_left_as_it_is(self):
+        era = Era(name="Orchard", sections=[self._section("Orchard Mixes")])
+        parser._consolidate_group_labels(era)
+        assert [s.name for s in era.sections] == ["Orchard Mixes"]
+
+    def test_a_songless_label_groups_the_sections_after_it(self):
+        era = Era(name="Orchard", sections=[
+            self._section("Surfaced", songs=1), self._section("Orchard Mixes"), self._section("Demos", songs=1),
+        ])
+        parser._consolidate_group_labels(era)
+        assert [(s.name, s.group) for s in era.sections] == [("Surfaced", None), ("Demos", "Orchard Mixes")]
+
+    def test_two_sections_are_enough_to_group(self):
+        era = Era(name="Orchard", sections=[self._section("Orchard Mixes"), self._section("Demos", songs=1)])
+        parser._consolidate_group_labels(era)
+        assert [(s.name, s.group) for s in era.sections] == [("Demos", "Orchard Mixes")]
+
+    def test_an_empty_standard_section_is_dropped_and_labels_nothing(self):
+        era = Era(name="Orchard", sections=[self._section("Unavailable"), self._section("Demos", songs=1)])
+        parser._consolidate_group_labels(era)
+        assert [(s.name, s.group) for s in era.sections] == [("Demos", None)]
+
+
+class TestEraMatchKeyEdges:
+    @pytest.mark.parametrize("name,key", [
+        ("Orchard Hour (a) (b)", "orchard hour"),
+        ("A(b)", "a"),
+        ("(Alpha) (Beta)", "alpha"),
+        ("()", ""),  # pins malformed input: an empty parenthetical leaves no key
+        ("Rodeo*", "rodeo"),
+        ("Orchard Hour *", "orchard hour"),
+        ("Orchard X", "orchard x"),
+    ])
+    def test_the_key_cuts_at_the_first_parenthesis_and_drops_a_trailing_star(self, name, key):
+        assert _era_match_key(name) == key
+
+
+class TestEraTagKey:
+    @pytest.mark.parametrize("name,expected", [
+        ("Moon Tape [V2]", "moon tape [v2]"),
+        ("Moon Tape [V2]\nNinth Edition", "moon tape [v2]"),
+        ("Moon Tape [V1] [Alt]", "moon tape [v1] [alt]"),
+        ("Moon Tape", ""),
+        ("[V2]", ""),
+    ])
+    def test_the_key_is_the_stripped_name_plus_each_lowercased_tag(self, name, expected):
+        assert parser._era_tag_key(name) == expected
+
+
+class TestFuzzyEraMatchAcronym:
+    ERA = _era("x")
+
+    def test_an_acronym_names_an_era_with_its_spaces_ignored(self):
+        by_key = {"shoot for the stars aim for": self.ERA}
+        assert parser._fuzzy_era_match("sftsaf", by_key) is self.ERA
+        assert parser._fuzzy_era_match("sfts af", by_key) is self.ERA
+
+    def test_an_acronym_of_three_letters_is_enough(self):
+        assert parser._fuzzy_era_match("bbw", {"big bad wolf": self.ERA}) is self.ERA
+
+
+class TestRegisterEraKeys:
+    def test_an_era_is_filed_under_its_stripped_full_and_alt_name_keys(self):
+        era = Era(name="Orchard Hour (Deluxe)", alt_names=["Working Title"])
+        by_key, fallback = {}, {}
+        parser._register_era_keys(era, era.name, by_key, fallback)
+        assert by_key == {"orchard hour": era, "orchard hour (deluxe)": era, "working title": era}
+        assert fallback == {}
+
+    def test_an_alias_list_and_slash_parts_go_to_the_fallback_keys(self):
+        era = Era(name="Orchard / Velvet", alt_names=["Moon Walk, Sun Rise"])
+        by_key, fallback = {}, {}
+        parser._register_era_keys(era, era.name, by_key, fallback)
+        assert set(fallback) == {"moon walk", "sun rise", "orchard", "velvet"}
+
+
+class TestEraOwnKeys:
+    def test_the_keys_hold_the_stripped_and_the_lowercased_full_name(self):
+        assert parser._era_own_keys(Era(name="Orchard Hour (Deluxe)")) == {"orchard hour", "orchard hour (deluxe)"}
+
+
+class TestEraHeaderExtras:
+    def test_producers_are_read_from_a_highlighted_cell_and_the_longest_text_describes(self):
+        row = _row_of("", "", "", "Highlighted Producers:\n- Ada\n- ???\n- Ben", "short note", "a much longer descriptive note")
+        assert parser._era_header_extras(row, None, 2) == (None, ["Ada", "Ben"], "a much longer descriptive note")
+
+    @pytest.mark.parametrize("text", ["Producer credits are unknown", "Highlighted rows are in green"])
+    def test_a_cell_naming_only_one_of_the_words_is_a_description(self, text):
+        assert parser._era_header_extras(_row_of("", "", "", text), None, 2) == (None, [], text)
+
+    def test_a_cell_image_stands_in_when_the_era_has_no_art(self):
+        row = [_Cell(), _Cell(), _Cell(), _Cell(text="note", images=["https://example.test/a.png"])]
+        assert parser._era_header_extras(row, None, 2)[0] == "https://example.test/a.png"
+        assert parser._era_header_extras(row, "https://example.test/own.png", 2)[0] == "https://example.test/own.png"
+
+
+class TestEraHeaderNames:
+    @pytest.mark.parametrize("full,expected", [
+        ("Orchard Hour", ("Orchard Hour", [], False)),
+        ("Orchard Hour\n(Working Title)\nPlain Alt", ("Orchard Hour", ["Working Title", "Plain Alt"], False)),
+        ("", ("", [], True)),
+        ("(Working Title)", ("", ["Working Title"], True)),
+        ("(Working Title)\n(Working Title)", ("", ["Working Title"], True)),
+        ("(Working Title)\n(Other)", ("", ["Working Title", "Other"], True)),
+    ])
+    def test_the_first_line_names_the_era_and_later_lines_alias_it(self, full, expected):
+        assert parser._era_header_names(full) == expected
+
+
+class TestParseEraHeaderRow:
+    IMG = "https://example.test/cover.png"
+
+    def test_the_name_and_notes_come_from_the_columns_the_map_names(self):
+        row = _row_of("3 Full\n2 Snippet(s)", "wrong", "junk", "Orchard Hour", "(2001) (Recording begins)")
+        era, backfill = parser._parse_era_header_row(row, {"name": 3, "notes": 4})
+        assert (era.name, backfill) == ("Orchard Hour", False)
+        assert era.timeline == [TimelineEvent(date="2001", event="Recording begins")]
+        assert era.stats_raw == "3 Full\n2 Snippet(s)"
+        assert era.stats == parser.parse_era_stats("3 Full\n2 Snippet(s)")
+        assert era.sections == [Section()]
+
+    def test_without_map_entries_the_name_is_the_second_column_and_notes_the_third(self):
+        row = _row_of("3 Full", "Orchard Hour", "(2001) (Recording begins)", "(2002) (Other)")
+        era, _ = parser._parse_era_header_row(row, {})
+        assert era.name == "Orchard Hour"
+        assert [e.date for e in era.timeline] == ["2001"]
+
+    def test_a_row_without_stats_has_none(self):
+        era, _ = parser._parse_era_header_row(_row_of("", "Orchard Hour"), {})
+        assert (era.stats_raw, era.stats) == (None, None)
+
+    def test_a_name_cell_image_is_the_cover_when_text_names_the_era(self):
+        row = [_Cell("3 Full"), _Cell("Orchard Hour", images=[self.IMG, "https://example.test/second.png"])]
+        assert parser._parse_era_header_row(row, {})[0].art_url == self.IMG
+
+    def test_a_parenthesised_name_with_an_image_is_a_title_not_a_cover(self):
+        row = [_Cell("3 Full"), _Cell("(Working Title)", images=[self.IMG])]
+        era, backfill = parser._parse_era_header_row(row, {})
+        assert (era.art_url, era.alt_names, backfill) == (None, ["Working Title"], True)
+
+    def test_highlighted_producers_after_the_notes_column_are_kept(self):
+        row = _row_of("3 Full", "Orchard Hour", "", "Highlighted Producers:\n- Ada")
+        assert parser._parse_era_header_row(row, {})[0].highlighted_producers == ["Ada"]
+
+
+class TestAbsolutizeEraArt:
+    def test_a_relative_cover_resolves_and_an_absolute_one_is_left_exactly_alone(self):
+        relative = Era(name="a", art_url="/assets/c.png")
+        absolute = Era(name="b", art_url="https://cdn.example.test/c.png")
+        parser._absolutize_era_art([relative, absolute], "https://tracker.example.test/sheet")
+        assert relative.art_url == "https://tracker.example.test/assets/c.png"
+        assert absolute.art_url == "https://cdn.example.test/c.png"
+
+
+class TestResolveRowEra:
+    @staticmethod
+    def _resolve(row_era, current, eras=(), by_key=None, fallback=None):
+        return parser._resolve_row_era(row_era, current, list(eras), by_key or {}, fallback or {}, {}, parser._TagIndex())
+
+    def test_the_current_eras_own_name_stays_current(self):
+        current = _era("Orchard Hour")
+        assert self._resolve("Orchard Hour", current) == (current, False, False)
+
+    def test_a_tagged_row_hops_to_the_sibling_that_carries_its_tag(self):
+        first, second = _era("Orchard [V1]"), _era("Orchard [V2]")
+        resolved = self._resolve("Orchard [V2]", first, [first, second])
+        assert resolved[0] is second
+        assert resolved[1:] == (False, True)
+
+    def test_the_current_eras_stripped_key_stays_current(self):
+        current = _era("Orchard Hour")
+        assert self._resolve("Orchard Hour (Deluxe)", current) == (current, False, False)
+
+    def test_a_registered_full_key_resolves_without_a_fuzzy_match(self):
+        other = _era("Orchard Hour (Deluxe)")
+        resolved = self._resolve("Orchard Hour (Deluxe)", _era("Velvet Atlas"), by_key={"orchard hour (deluxe)": other})
+        assert resolved[0] is other
+        assert resolved[1:] == (False, False)
+
+
+class TestFuzzyRowEra:
+    def test_a_positional_hit_on_the_current_era_is_registered_for_the_rows_that_follow(self):
+        current, fallback = _era("Orchard Hour"), {}
+        resolved = parser._fuzzy_row_era("orchard hour deluxe", "orchard hour deluxe", current, {}, fallback)
+        assert resolved == (current, True, False)
+        assert fallback == {"orchard hour deluxe": current}
+
+    def test_a_hit_among_all_eras_and_a_miss(self):
+        era = _era("Orchard Hour")
+        assert parser._fuzzy_row_era("orchard hour deluxe", "x", None, {"orchard hour": era}, {}) == (era, True, False)
+        assert parser._fuzzy_row_era("velvet atlas", "x", None, {"orchard hour": era}, {}) == (None, False, False)
+
+
+class TestLookaheadEraTag:
+    @staticmethod
+    def _tag(*rows):
+        return parser._lookahead_era_tag(_misc_rows(*rows), 0, 0)
+
+    def test_the_first_era_value_below_the_heading_gives_the_tag(self):
+        assert self._tag(["", "h"], ["", ""], ["Surfaced", ""], ["Orchard [V2]", "Song"]) == "orchard [v2]"
+
+    def test_an_era_header_below_the_heading_ends_the_look(self):
+        assert self._tag(["", "h"], ["3 Full", "Orchard Hour"], ["Orchard [V2]", "Song"]) is None
+
+    def test_a_row_of_up_to_three_filled_cells_is_skipped_and_a_longer_one_ends_the_look(self):
+        assert self._tag(["", "h"], ["", "a", "b"], ["Orchard [V2]"]) == "orchard [v2]"
+        assert self._tag(["", "h"], ["", "a", "b", "c"], ["Orchard [V2]"]) == "orchard [v2]"
+        assert self._tag(["", "h"], ["", "a", "b", "c", "d"], ["Orchard [V2]"]) is None
+
+
+class TestHeadsTaggedEraColumn:
+    CURRENT = _era("Velvet Atlas")
+
+    def _heads(self, rows, col_map):
+        return parser._heads_tagged_era("Orchard [V2]", _misc_rows(*rows), 0, col_map, self.CURRENT, set())
+
+    def test_the_era_column_comes_from_the_map(self):
+        assert self._heads([["", "Orchard [V2]", ""], ["x", "Song", "Orchard [V2]"]], {"era": 2}) is True
+
+    def test_the_era_column_defaults_to_the_first(self):
+        assert self._heads([["", "Orchard [V2]"], ["Orchard [V2]", "Song"]], {"name": 1}) is True
+
+
+class TestStatsLessEra:
+    def test_the_timeline_comes_from_notes_and_else_from_the_name_cell(self):
+        both = _row_of("", "(2002) (Name event)", "(2001) (Notes event)")
+        assert [e.date for e in parser._stats_less_era(both, "Orchard", {}).timeline] == ["2001"]
+        name_only = _row_of("", "(2002) (Name event)", "")
+        assert [e.date for e in parser._stats_less_era(name_only, "Orchard", {}).timeline] == ["2002"]
+
+    def test_the_notes_column_comes_from_the_map(self):
+        row = _row_of("", "Name", "(1999) (Junk)", "(2001) (Notes event)")
+        assert [e.date for e in parser._stats_less_era(row, "Orchard", {"notes": 3}).timeline] == ["2001"]
+
+    def test_the_notes_column_defaults_to_the_third(self):
+        row = _row_of("", "Name", "(2001) (Notes event)", "(1999) (Junk)")
+        assert [e.date for e in parser._stats_less_era(row, "Orchard", {}).timeline] == ["2001"]
+
+    def test_the_name_column_comes_from_the_map_when_notes_are_empty(self):
+        row = _row_of("", "(1999) (Junk)", "", "(2001) (Name event)")
+        assert [e.date for e in parser._stats_less_era(row, "Orchard", {"name": 3}).timeline] == ["2001"]
+
+    def test_the_era_takes_the_name_the_first_image_and_one_section(self):
+        row = [_Cell(), _Cell(text="n", images=["https://example.test/a.png"])]
+        era = parser._stats_less_era(row, "Orchard", {})
+        assert (era.name, era.art_url, era.sections) == ("Orchard", "https://example.test/a.png", [Section()])
+
+
+# ---------------------------------------------------------------------------
+# The sheet walk: era headers, separators and unclaimed era values
+# ---------------------------------------------------------------------------
+
+_WALK_COLS = {"era": 0, "name": 1, "notes": 2}
+
+
+def _open_walk(*rows):
+    """A walk with one stats header era open and its tab in not-flat mode."""
+    return _walk(["h"], ["3 Full", "Orchard Hour"], *rows, col_map=_WALK_COLS)
+
+
+class TestSheetWalkEraRows:
+    def test_an_era_header_ends_a_footer(self):
+        walk = _open_walk()
+        walk.in_footer = True
+        assert walk._era_header(_row_of("3 Full", "Velvet Atlas")) is True
+        assert walk.in_footer is False
+
+    def test_a_separator_makes_one_section_and_is_consumed_even_with_no_era_open(self):
+        walk = _open_walk(["", "Surfaced"])
+        assert [s.name for s in walk.eras[0].sections] == ["", "Surfaced"]
+        bare = _walk(["h"], col_map=_WALK_COLS)
+        assert bare._section_separator(_row_of("", "Surfaced")) is True
+        assert bare.eras == []
+
+    def test_an_era_value_on_the_open_eras_own_key_joins_it_without_song_data(self):
+        walk = _open_walk()
+        current = walk.eras[0]
+        walk._unknown_era_under_current(_row_of("ORCHARD HOUR", "Song A"), "ORCHARD HOUR", current)
+        assert len(walk.eras) == 1
+        assert [s.base_name for s in current.songs] == ["Song A"]
+
+    def test_a_song_under_a_label_that_is_no_era_name_joins_the_open_era(self):
+        walk = _open_walk()
+        walk._unknown_era_under_current(_row_of("Legend", "Song A"), "Legend", walk.eras[0])
+        assert len(walk.eras) == 1
+        assert [s.base_name for s in walk.eras[0].songs] == ["Song A"]
+
+    def test_an_era_like_value_with_no_song_is_a_section_up_to_two_cells_and_an_era_at_three(self):
+        walk = _open_walk()
+        current = walk.eras[0]
+        walk._unknown_era_under_current(_row_of("Velvet Atlas", "", "note"), "Velvet Atlas", current)
+        assert [s.name for s in current.sections] == ["", "Velvet Atlas"]
+        assert len(walk.eras) == 1
+        walk._unknown_era_under_current(_row_of("Velvet Atlas", "", "note", "extra"), "Velvet Atlas", current)
+        assert [e.name for e in walk.eras] == ["Orchard Hour", "Velvet Atlas"]
+
+    def test_a_two_character_value_with_no_song_data_opens_an_era_and_one_character_is_a_typo(self):
+        walk = _open_walk()
+        current = walk.eras[0]
+        walk._plausible_new_era("x", SongVersion(name="Song A"), current)
+        assert [s.name for s in current.sections] == ["", "Song A"]
+        walk._plausible_new_era("Ab", SongVersion(name="Song B"), current)
+        assert [e.name for e in walk.eras] == ["Orchard Hour", "Ab"]
+
+
+class TestSheetWalkStatsLessHeader:
+    A, B, D = "https://example.test/a.png", "https://example.test/b.png", "https://example.test/d.png"
+
+    def _header(self, cells, col_map, heads_tagged=False):
+        walk = _walk(["h"], col_map=col_map)
+        walk._stats_less_header(_row_of(*cells), "Orchard Hour (2001)", "Orchard Hour", heads_tagged)
+        return walk
+
+    def _cells(self):
+        return [
+            _Cell(images=[self.A]), _Cell(images=[self.B]), _Cell(text="the notes"),
+            _Cell(text="Orchard Hour", images=[self.D]),
+        ]
+
+    def test_the_era_art_prefers_the_image_in_the_name_column_the_map_names(self):
+        era = self._header(self._cells(), {"name": 3, "notes": 2}).eras[0]
+        assert era.art_url == self.D
+
+    def test_the_name_column_defaults_to_the_second(self):
+        era = self._header(self._cells(), {"notes": 2}).eras[0]
+        assert era.art_url == self.B
+
+    def test_the_description_comes_from_the_notes_column_the_map_names(self):
+        cells = ["", "Orchard Hour", "wrong", "the notes"]
+        assert self._header(cells, {"name": 1, "notes": 3}).eras[0].description == "the notes"
+
+    def test_the_notes_column_defaults_to_the_third(self):
+        cells = ["", "Orchard Hour", "the notes", "wrong"]
+        assert self._header(cells, {"name": 1}).eras[0].description == "the notes"
+
+    def test_a_header_without_notes_has_no_description_and_one_section(self):
+        era = self._header(["", "Orchard Hour", ""], {"name": 1, "notes": 2}).eras[0]
+        assert era.description is None
+        assert era.sections == [Section()]
+
+    def test_a_tagged_heading_aliases_the_era_in_the_fallback_keys_only(self):
+        tagged = self._header(["", "Orchard Hour"], {"name": 1}, heads_tagged=True)
+        assert "orchard hour" in tagged.era_by_key_fallback and "orchard hour" not in tagged.era_by_key
+        plain = self._header(["", "Orchard Hour"], {"name": 1})
+        assert "orchard hour" in plain.era_by_key
+
+
+class TestSheetWalkSectionOrSpill:
+    def test_a_lone_parenthesised_timeline_row_continues_the_timeline(self):
+        walk = _open_walk()
+        assert walk._section_or_spill(_row_of("", "", "(2001) (More events)")) is True
+        assert [e.date for e in walk.eras[0].timeline] == ["2001"]
+
+    def test_a_timeline_text_beside_another_cell_is_not_a_spill(self):
+        walk = _open_walk()
+        walk._section_or_spill(_row_of("(2001) (More events)", "x"))
+        assert walk.eras[0].timeline == []
+
+    def test_a_label_in_the_notes_column_is_a_section(self):
+        walk = _open_walk()
+        assert walk._section_or_spill(_row_of("", "", "Orchard Mixes")) is True
+        assert [s.name for s in walk.eras[0].sections] == ["", "Orchard Mixes"]
+
+    def test_a_tab_without_era_headers_reads_no_sub_era_heading(self):
+        walk = _walk(["h"], ["Era One", "Song A"], col_map=_WALK_COLS)
+        assert walk.flat_era_mode
+        walk._section_or_spill(_row_of("", "Cut Reels\nSurfaced Cuts", "(2001) (Recording begins)"))
+        assert "Cut Reels" not in [s.name for s in walk.eras[0].sections]
+
+
+# ---------------------------------------------------------------------------
+# Era names across a tracker, cover art and version order
+# ---------------------------------------------------------------------------
+
+class TestDisambiguateEraNames:
+    def test_duplicate_names_get_counted_suffixes(self):
+        eras = [_era("Orchard"), _era("Orchard"), _era("Orchard")]
+        assert [e.name for e in parser._disambiguate_era_names(eras)] == ["Orchard", "Orchard (2)", "Orchard (3)"]
+
+    def test_an_era_whose_name_is_already_unique_is_not_copied(self):
+        eras = [_era("Orchard"), _era("Velvet Atlas")]
+        out = parser._disambiguate_era_names(eras)
+        assert out[0] is eras[0] and out[1] is eras[1]
+
+
+class TestDerivedEraNames:
+    def test_a_named_era_derives_no_name(self):
+        named = Era(name="Orchard", description="Glass Garden is the debut album by SynthWave.")
+        assert parser._derived_era_names([named]) == [None]
+
+
+class TestSortEraVersions:
+    def test_each_multi_version_song_sorts_and_untagged_versions_keep_sheet_order(self):
+        def version(name, tag):
+            return SongVersion(name=name, version_tag=tag)
+
+        era = Era(name="Orchard", sections=[Section(songs=[
+            Song(base_name="alone", versions=[version("only", "V2")]),
+            Song(base_name="pair", versions=[version("second", "V2"), version("first", "V1")]),
+            Song(base_name="many", versions=[
+                version("v2", "V2"), version("plain-1", None), version("v1", "V1"), version("plain-2", None),
+            ]),
+        ])])
+        parser._sort_era_versions(era)
+        songs = era.sections[0].songs
+        assert [v.name for v in songs[1].versions] == ["first", "second"]
+        assert [v.name for v in songs[2].versions] == ["v1", "v2", "plain-1", "plain-2"]
+
+
+class TestArtHeaderColumnCells:
+    def test_a_trailing_colon_and_repeated_spaces_do_not_hide_a_header(self):
+        assert parser._art_header_columns(_row_of("Name", "Era:", "Project   Type")) == (1, 2)
+
+    def test_the_first_era_header_wins_and_a_name_cell_is_no_era_header(self):
+        assert parser._art_header_columns(_row_of("Name", "Era", "Album")) == (1, None)
+
+
+class TestArtCollectorEraName:
+    def test_an_image_row_without_any_text_files_nothing_when_there_is_no_era_column(self):
+        collector = parser._ArtCollector(None, None)
+        collector.add([_Cell(text="", images=["https://example.test/a.png"])])
+        assert collector.era_info == {}
+
+
+class TestEraArtCandidate:
+    URL = "https://example.test/a.png"
+
+    def test_a_plain_dict_without_synthetic_keys_resolves_a_versioned_era_by_its_stripped_key(self):
+        art = {"orchard hour": self.URL}
+        assert parser._era_art_candidate(Era(name="Orchard Hour [V2]"), art) == self.URL
+        assert parser._era_art_candidate(Era(name="Velvet Atlas [V2]"), art) is None
+
+    def test_an_alias_is_tried_when_the_name_finds_nothing(self):
+        art = {"orchard hour": self.URL}
+        assert parser._era_art_candidate(Era(name="Velvet Atlas", alt_names=["Orchard Hour"]), art) == self.URL
+
+    def test_a_synthetic_key_never_stands_in_for_a_versioned_era(self):
+        art = parser.ArtMap({"orchard hour": self.URL})
+        art.synthetic.add("orchard hour")
+        assert parser._era_art_candidate(Era(name="Orchard Hour [V2]"), art) is None
+        assert parser._era_art_candidate(Era(name="Orchard Hour"), art) == self.URL
+
+    def test_an_alias_is_tried_after_a_synthetic_key_is_refused_for_the_name(self):
+        art = parser.ArtMap({"orchard hour": self.URL, "velvet atlas": "https://example.test/b.png"})
+        art.synthetic.add("orchard hour")
+        era = Era(name="Orchard Hour [V2]", alt_names=["Velvet Atlas"])
+        assert parser._era_art_candidate(era, art) == "https://example.test/b.png"
+
+    def test_a_real_key_stands_in_for_a_versioned_era(self):
+        art = parser.ArtMap({"orchard hour": self.URL})
+        assert parser._era_art_candidate(Era(name="Orchard Hour [V2]"), art) == self.URL
