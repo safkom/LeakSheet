@@ -7,9 +7,13 @@ becomes the main tracker. The end-to-end wiring is covered in test_tab_selection
 from __future__ import annotations
 
 
+import pytest
+
 from leaksheet.fetcher import (
+    InvalidURLError,
     _build_sheet_html_url,
     _clean_tab_name,
+    _decode_js_string,
     _discover_gids,
     _discover_named_tabs,
     _extract_gid_from_url,
@@ -55,6 +59,19 @@ class TestNormalizeUrl:
 
     def test_custom_domain_path_preserved(self):
         assert _normalize_url("https://yetracker.net/other") == "https://yetracker.net/other"
+
+
+    def test_a_malformed_url_is_rejected_with_the_url_in_the_message(self):
+        with pytest.raises(InvalidURLError, match=r"^Invalid URL: https://\[::1/x$"):
+            _normalize_url("https://[::1/x")
+
+    def test_a_url_without_a_host_keeps_an_empty_host(self):
+        # Pins malformed input: no placeholder host is invented for it.
+        assert _normalize_url("https:///x") == "https:///x"
+        assert _normalize_url("https://:8080/x") == "https://:8080/x"
+
+    def test_host_case_userinfo_default_port_and_fragment_do_not_mint_new_keys(self):
+        assert _normalize_url("http://user@Ex.Example:80/a#frag") == "http://ex.example/a"
 
 
 class TestSheetIdAndGid:
@@ -152,6 +169,11 @@ class TestDiscoveryUnescaping:
         js = 'items.push({name: "\\ud83c Broken", pageUrl: "x", gid: "9"});'
         tabs = _discover_named_tabs(js)
         assert "9" in tabs  # name survives in some readable form
+
+    def test_lone_surrogates_are_dropped_and_their_neighbours_kept(self):
+        # Both ends of the surrogate range go; the code points just outside stay.
+        lone = _decode_js_string("\\uD7FFa\\uD800b\\uDFFFc\\uE000")
+        assert lone == "\ud7ffabc\ue000"
 
 
 class TestTabNameCleaning:

@@ -411,6 +411,52 @@ class TestTitleEraCover:
         slots = {fetcher._era_art_base(URL, name) for name in slot_names}
         monkeypatch.setattr(fetcher, "_is_title_art", lambda base: base in slots)
 
+    @staticmethod
+    def _cover_for(monkeypatch, *, tab=None, art=None, logo_slots=()):
+        """(result, sources, artist) of `_title_era_cover` for a "Debut Era" with those headers."""
+        import leaksheet.fetcher as fetcher
+        from leaksheet.models import Artist
+
+        artist = Artist(name="SynthWave", slug="synthwave", eras=[])
+        artist._tab_art = {"Debut Era": tab} if tab else {}
+        artist._art_candidates = {"Debut Era": art} if art else {}
+        slots = {fetcher._era_art_base(URL, f"Debut Era\0{kind}") for kind in logo_slots}
+        monkeypatch.setattr(fetcher, "_is_title_art", lambda base: base in slots)
+        sources: dict[str, str] = {}
+        return fetcher._title_era_cover(artist, "Debut Era", URL, sources), sources
+
+    def test_a_protocol_relative_header_image_is_read_as_https(self, monkeypatch):
+        import leaksheet.fetcher as fetcher
+
+        cover, sources = self._cover_for(monkeypatch, tab="//lh3.googleusercontent.com/debut-cover=w134")
+        want = "https://lh3.googleusercontent.com/debut-cover=w134"
+        assert sources == {"Debut Era\0cover": want}
+        base = fetcher._era_art_base(URL, "Debut Era\0cover")
+        assert cover == f"{base}?v=1"
+        assert fetcher.read_art_pointer(base)["src"] == want
+
+    def test_an_art_tab_image_is_the_next_slot_when_the_header_is_a_logo_too(self, monkeypatch):
+        import leaksheet.fetcher as fetcher
+
+        art = "https://lh3.googleusercontent.com/debut-art=w134"
+        cover, sources = self._cover_for(
+            monkeypatch, tab="https://lh3.googleusercontent.com/debut-logo=w144", art=art,
+            logo_slots=("cover",),
+        )
+        assert sources == {"Debut Era\0art": art}
+        base = fetcher._era_art_base(URL, "Debut Era\0art")
+        assert cover == f"{base}?v=1"
+
+    @pytest.mark.parametrize("url", [
+        "https://evil.example/cover.png",  # a scheme alone does not make a host fetchable
+        "ftp://lh3.googleusercontent.com/cover.png",  # nor does an allowed host make a scheme fetchable
+        "/relative/cover.png",
+        "",
+    ])
+    def test_an_unfetchable_header_image_is_never_a_cover(self, monkeypatch, url):
+        cover, sources = self._cover_for(monkeypatch, tab=url, art=url)
+        assert (cover, sources) == (None, {})
+
     async def test_a_failed_reread_does_not_count_the_api_tab_as_failed(
         self, title_workbook, with_key, patch_sheets_client
     ):

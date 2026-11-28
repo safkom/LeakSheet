@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import time
 
+import pytest
 
 import leaksheet.fetcher as fetcher
 
@@ -212,3 +213,25 @@ class TestEraOriginalBudget:
         monkeypatch.setattr(type(victim), "stat", stat)
         api._evict_image_cache()
         assert victim.exists()
+
+
+class TestSheetEntryFile:
+    """Only a sheet entry's own files count toward the cap and are evicted."""
+
+    @pytest.mark.parametrize("name", [
+        "img_abc.bin", "imgalias_abc.json", "imgsrc_abc.json", "abc.meta.json.lock", "host_health.json",
+    ])
+    def test_state_files_are_not_entries(self, _isolate_cache, name):
+        path = _isolate_cache / name
+        path.write_bytes(b"x")
+        assert not fetcher._is_sheet_entry_file(path)
+
+    @pytest.mark.parametrize("name", ["abc.html", "abc.meta.json", "abc.parsed.json", "imagination.html"])
+    def test_entry_files_are(self, _isolate_cache, name):
+        path = _isolate_cache / name
+        path.write_bytes(b"x")
+        assert fetcher._is_sheet_entry_file(path)
+
+    def test_a_directory_is_not_an_entry(self, _isolate_cache):
+        (_isolate_cache / "abc.html").mkdir()
+        assert not fetcher._is_sheet_entry_file(_isolate_cache / "abc.html")

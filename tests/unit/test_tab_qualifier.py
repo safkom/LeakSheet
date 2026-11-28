@@ -20,3 +20,12 @@ def test_rank_order():
     assert _tab_qualifier_rank("Unreleased") == 1
     assert _tab_qualifier_rank("Unreleased (WIP)") == 2
     assert _tab_qualifier_rank("Unreleased (Old)") == 3
+
+
+@pytest.mark.parametrize("name, rank", [
+    ("Unreleased (do not use)", 3),
+    ("Unreleased (do \t not   use)", 3),  # whitespace runs collapse before the stale match
+    ("Unreleased (new\U0001f195)", 0),  # an emoji inside the marker is blanked, not replaced
+])
+def test_qualifier_is_read_after_emoji_and_whitespace_cleanup(name, rank):
+    assert _tab_qualifier_rank(name) == rank

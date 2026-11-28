@@ -380,6 +380,11 @@ class TestStreamAllowlist:
     def test_evil_domain_rejected(self):
         assert _is_allowed_domain("https://evil.com/x", ALLOWED_STREAM_HOSTS) is False
 
+    @pytest.mark.parametrize("url", ["", "file:///etc/hosts", "https:///path"])
+    def test_a_url_without_a_hostname_is_rejected(self, url):
+        assert _is_allowed_domain(url, ALLOWED_STREAM_HOSTS) is False
+        assert _is_allowed_domain(url, ALLOWED_STREAM_HOSTS, {"google.com"}) is False
+
     def test_pixeldrain_lookalike_subdomain_rejected(self):
         # A naive substring/suffix check could be fooled by an attacker
         # registering pixeldrain.com.evil.com; exact-hostname matching must

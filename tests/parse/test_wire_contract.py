@@ -105,6 +105,13 @@ def test_the_edge_fixture_matches_the_serializer():
     )
 
 
+def test_non_ascii_text_is_served_as_utf8_not_escaped():
+    artist = Artist(name="Zoë Ångström", slug="zoe", eras=[])
+    body, _etag = serialize_artist(artist)
+    assert "Zoë Ångström".encode() in body
+    assert b"\\u" not in body
+
+
 if __name__ == "__main__":
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(json.dumps(contract_payload(), ensure_ascii=False, indent=2, sort_keys=True) + "\n")

@@ -357,6 +357,56 @@ class TestLostContentTabsDoNotReplaceAGoodEntry:
         assert self._stored_tab_entries() == 0
 
 
+class TestCollapseReasonBoundaries:
+    """`_collapse_reason` on a hand-written entry with a frozen clock: every edge is exact."""
+
+    NOW = 2_000_000.0
+
+    @pytest.fixture(autouse=True)
+    def _frozen_clock(self, monkeypatch):
+        monkeypatch.setattr(fetcher.time, "time", lambda: self.NOW)
+
+    def _entry(self, *, age=0.0, total=10, eras=3, tab_entries=0, **meta):
+        (fetcher.CACHE_DIR / "k.parsed.json").write_text("{}")
+        body = {"parsed_timestamp": self.NOW - age, "total_versions": total, "era_count": eras,
+                "tab_entries": tab_entries, **meta}
+        body = {k: v for k, v in body.items() if v is not None}
+        (fetcher.CACHE_DIR / "k.meta.json").write_text(json.dumps(body))
+
+    def test_an_entry_exactly_at_the_guard_window_still_guards(self):
+        self._entry(age=fetcher.COLLAPSE_GUARD_TTL)
+        assert fetcher._collapse_reason("k", 2, 1, 0) is not None
+        self._entry(age=fetcher.COLLAPSE_GUARD_TTL + 1)
+        assert fetcher._collapse_reason("k", 2, 1, 0) is None
+
+    def test_failed_tabs_guard_up_to_the_serve_window_exactly(self):
+        self._entry(age=fetcher.SERVE_STALE_TTL)
+        assert fetcher._collapse_reason("k", 2, 1, 1) is not None
+        self._entry(age=fetcher.SERVE_STALE_TTL + 1)
+        assert fetcher._collapse_reason("k", 2, 1, 1) is None
+
+    def test_exactly_the_collapse_ratio_is_not_a_collapse(self):
+        self._entry(total=10)
+        assert fetcher._collapse_reason("k", 8, 3, 0) is None
+        assert fetcher._collapse_reason("k", 7, 3, 0) is not None
+
+    def test_lost_tabs_are_judged_inside_the_guard_window_inclusive(self):
+        self._entry(age=fetcher.COLLAPSE_GUARD_TTL, tab_entries=10)
+        assert fetcher._collapse_reason("k", 10, 3, 1, tab_entries=7) is not None
+        self._entry(age=fetcher.COLLAPSE_GUARD_TTL + 1, tab_entries=10)
+        assert fetcher._collapse_reason("k", 10, 3, 1, tab_entries=7) is None
+
+    def test_a_one_song_entry_still_guards_against_a_songless_tab_parse(self):
+        self._entry(total=1)
+        assert fetcher._collapse_reason("k", 0, 0, 0, tab_entries=2) is not None
+
+    @pytest.mark.parametrize("missing", ["total_versions", "era_count"])
+    def test_an_entry_missing_either_count_never_guards(self, missing):
+        # A half-written sidecar: either missing count disables the comparison.
+        self._entry(**{"total": None} if missing == "total_versions" else {"eras": None})
+        assert fetcher._collapse_reason("k", 1, 1, 0) is None
+
+
 class TestWireVersion:
     """A wire-format change must be able to retire every stored parse at once."""
 

@@ -765,3 +765,300 @@ class TestFallbackReportsFailedTabs:
             await async_fetch_and_parse(URL, use_cache=False, write_cache=False)
 
         assert any("failed_tabs=1/1" in r.getMessage() for r in caplog.records)
+
+
+# ---------------------------------------------------------------------------
+# The ranking stage with its fetches and parses replaced by recorders.
+# ---------------------------------------------------------------------------
+
+CLIENT = object()
+PAGE_PATHS = {"1": "sub/1.html"}
+
+
+def _artist_with(songs: int, eras: int):
+    from leaksheet.models import Artist, Era, Section, Song, SongVersion
+
+    made = [Song(base_name=f"s{i}", versions=[SongVersion(name=f"s{i}")]) for i in range(songs)]
+    return Artist(
+        name="SynthWave", slug="synthwave",
+        eras=[Era(name=f"e{i}", sections=[Section(songs=made if i == 0 else [])]) for i in range(eras)],
+    )
+
+
+def _run(events=None, **kw):
+    from leaksheet.fetcher import PhaseTimer, _FetchRun
+
+    settings = {"timeout": 7.5, "cache_ttl": 123.0, "use_cache": False, "write_cache": True}
+    return _FetchRun(
+        "https://tracker.example/", "https://tracker.example/", "Given Name", CLIENT,
+        t=PhaseTimer(on_progress=events.append if events is not None else None), **settings | kw,
+    )
+
+
+class TestTabRankingFold:
+    """Which parsed tab leads, and when the search may stop."""
+
+    @pytest.fixture
+    def rank(self, monkeypatch):
+        """consider() for a fetched (gid, html) page that parses to the artist keyed by its html."""
+        import asyncio
+
+        import leaksheet.fetcher as fetcher
+
+        parsed: dict = {}
+        monkeypatch.setattr(fetcher, "parse_sheet", lambda html, name, url: parsed[html])
+
+        def make(unreleased=None, names=None):
+            return fetcher._TabRanking(_run(self.events), "Synth Title", names or {}, unreleased)
+
+        async def consider(ranking, gid, html, artist):
+            parsed[html] = artist
+            task = asyncio.get_running_loop().create_future()
+            task.set_result((gid, html))
+            return await ranking.consider(task)
+
+        self.events: list[dict] = []
+        return make, consider
+
+    def test_a_fresh_ranking_holds_nothing(self, rank):
+        ranking = rank[0]()
+        assert (ranking.best_artist, ranking.best_gid, ranking.hub_gid) == (None, None, None)
+        assert (ranking.best_score, ranking.best_html) == ((0, 0, 0), "")
+
+    async def test_a_tab_with_eras_but_no_songs_leads_an_empty_ranking(self, rank):
+        make, consider = rank
+        ranking, hub = make(), _artist_with(songs=0, eras=1)
+        assert await consider(ranking, "1", "<h>", hub) is False
+        assert (ranking.best_artist, ranking.best_gid, ranking.best_html) == (hub, "1", "<h>")
+        assert ranking.best_score == (0, 0, 1)
+
+    async def test_a_tab_with_nothing_never_leads(self, rank):
+        make, consider = rank
+        ranking = make()
+        await consider(ranking, "1", "<e>", _artist_with(songs=0, eras=0))
+        assert ranking.best_artist is None
+
+    async def test_songs_outrank_eras_and_the_score_is_flag_songs_eras(self, rank):
+        make, consider = rank
+        ranking = make()
+        await consider(ranking, "1", "<many eras>", _artist_with(songs=0, eras=9))
+        song_tab = _artist_with(songs=3, eras=2)
+        await consider(ranking, "2", "<songs>", song_tab)
+        assert ranking.best_score == (1, 3, 2)
+        assert (ranking.best_artist, ranking.best_gid, ranking.best_html) == (song_tab, "2", "<songs>")
+
+    async def test_an_equal_score_keeps_the_tab_that_came_first(self, rank):
+        make, consider = rank
+        ranking = make()
+        first = _artist_with(songs=2, eras=2)
+        await consider(ranking, "1", "<first>", first)
+        await consider(ranking, "2", "<second>", _artist_with(songs=2, eras=2))
+        assert (ranking.best_artist, ranking.best_gid, ranking.best_html) == (first, "1", "<first>")
+
+    async def test_a_song_less_hub_tab_named_unreleased_is_remembered_as_the_hub(self, rank):
+        make, consider = rank
+        ranking = make(unreleased="1")
+        await consider(ranking, "2", "<other>", _artist_with(songs=0, eras=2))
+        assert ranking.hub_gid is None
+        await consider(ranking, "1", "<hub>", _artist_with(songs=0, eras=2))
+        assert ranking.hub_gid == "1"
+
+    async def test_the_unreleased_tab_with_songs_stops_the_search_at_once(self, rank):
+        make, consider = rank
+        assert await consider(make(unreleased="1"), "1", "<u>", _artist_with(songs=1, eras=1)) is True
+
+    async def test_a_leading_tab_stops_the_search_from_the_minimum_era_count(self, rank):
+        from leaksheet.fetcher import _MIN_ERAS_FOR_VALID_GID
+
+        make, consider = rank
+        assert await consider(make(), "1", "<short>", _artist_with(2, _MIN_ERAS_FOR_VALID_GID - 1)) is False
+        assert await consider(make(), "1", "<enough>", _artist_with(2, _MIN_ERAS_FOR_VALID_GID)) is True
+
+    async def test_a_tab_that_is_not_leading_never_stops_the_search(self, rank):
+        from leaksheet.fetcher import _MIN_ERAS_FOR_VALID_GID
+
+        make, consider = rank
+        ranking = make()
+        assert await consider(ranking, "1", "<big>", _artist_with(50, _MIN_ERAS_FOR_VALID_GID)) is True
+        assert await consider(ranking, "2", "<small>", _artist_with(2, _MIN_ERAS_FOR_VALID_GID)) is False
+
+    async def test_a_song_less_tab_never_stops_the_search(self, rank):
+        make, consider = rank
+        assert await consider(make(), "1", "<hub>", _artist_with(songs=0, eras=30)) is False
+
+    async def test_the_parse_is_timed_and_announced_by_tab_name(self, rank):
+        from leaksheet.fetcher import _megabytes
+
+        make, consider = rank
+        ranking = make(names={"1": "Unreleased"})
+        await consider(ranking, "1", "<named>", _artist_with(1, 1))
+        await consider(ranking, "7", "<anon>", _artist_with(1, 1))
+        assert [e["message"] for e in self.events] == [
+            f"Parsing Unreleased ({_megabytes('<named>')})", f"Parsing a tab ({_megabytes('<anon>')})",
+        ]
+        assert set(ranking.run.t.phases) == {"parse"}
+
+
+class TestRankTabs:
+    """Which tabs are fetched, in what waves, and that a stop leaves nothing running."""
+
+    @pytest.fixture
+    def stage(self, monkeypatch):
+        import asyncio
+
+        import leaksheet.fetcher as fetcher
+
+        record = {"fetches": [], "started": [], "cancelled": []}
+        parsed: dict = {}
+
+        async def fake_fetch(url, gid, title, **kw):
+            record["fetches"].append((url, gid, title, kw))
+            record["started"].append(gid)
+            try:
+                await asyncio.sleep(0 if gid not in record.get("slow", ()) else 30)
+            except asyncio.CancelledError:
+                record["cancelled"].append(gid)
+                raise
+            return gid, f"<{gid}>"
+
+        monkeypatch.setattr(fetcher, "_fetch_gid_page", fake_fetch)
+        monkeypatch.setattr(fetcher, "parse_sheet", lambda html, name, url: parsed[html[1:-1]])
+
+        async def go(gids, *, unreleased=None, tabs=None, slow=()):
+            record["slow"] = set(slow)
+            parsed.update(tabs or {})
+            run = _run()
+            ranking = fetcher._TabRanking(run, "Synth Title", {}, unreleased)
+            await fetcher._rank_tabs(run, ranking, gids, "Synth Title", PAGE_PATHS)
+            record["ranking"], record["run"] = ranking, run
+            return record
+
+        return go
+
+    async def test_every_fetch_carries_the_runs_settings(self, stage):
+        record = await stage(["1"], tabs={"1": _artist_with(1, 1)})
+        assert record["fetches"] == [(
+            "https://tracker.example/", "1", "Synth Title",
+            {"client": CLIENT, "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False,
+             "t": record["run"].t, "page_paths": PAGE_PATHS},
+        )]
+
+    async def test_no_tabs_is_not_an_error(self, stage):
+        assert (await stage([]))["fetches"] == []
+
+    async def test_a_winning_unreleased_tab_first_keeps_the_rest_unfetched(self, stage):
+        record = await stage(["1", "2", "3"], unreleased="1", tabs={"1": _artist_with(1, 1)})
+        assert record["started"] == ["1"]
+
+    async def test_an_empty_unreleased_tab_first_lets_the_rest_fan_out_together(self, stage):
+        record = await stage(
+            ["1", "2", "3"], unreleased="1",
+            tabs={"1": _artist_with(0, 0), "2": _artist_with(2, 1), "3": _artist_with(3, 1)},
+        )
+        assert record["started"] == ["1", "2", "3"]
+        assert record["ranking"].best_gid == "3"
+
+    @pytest.mark.parametrize("unreleased", [None, "2"])
+    async def test_without_an_unreleased_tab_in_front_every_tab_is_fetched_at_once(self, stage, unreleased):
+        record = await stage(
+            ["1", "2", "3"], unreleased=unreleased,
+            tabs={"1": _artist_with(1, 9), "2": _artist_with(1, 1), "3": _artist_with(1, 1)},
+        )
+        assert record["started"] == ["1", "2", "3"]
+
+    async def test_a_stop_cancels_and_reaps_the_tabs_still_in_flight(self, stage):
+        record = await stage(
+            ["1", "2"], tabs={"1": _artist_with(5, 9), "2": _artist_with(1, 1)}, slow=["2"],
+        )
+        assert record["ranking"].best_gid == "1"
+        # Gone by the time the stage returns: nothing left to finish behind the response.
+        assert record["cancelled"] == ["2"]
+
+
+class TestFinishBest:
+    """What happens after a tab wins: hub merge inputs, secondary tabs, cache writes."""
+
+    NAMED = {"1": "Songs", "2": "Hub", "3": "Art", "4": "Misc", "5": "Early Songs", "6": "Recent"}
+    CONTENT = [("4", "misc", "Misc")]
+
+    @pytest.fixture
+    def finish(self, monkeypatch):
+        import leaksheet.fetcher as fetcher
+
+        calls: dict = {"html_writes": [], "parsed_writes": []}
+
+        async def aggregate(artist, candidates, url_norm, title, **kw):
+            calls["aggregate"] = (artist, candidates, url_norm, title, kw)
+            return 0
+
+        async def set_cache(url, html, title):
+            calls["html_writes"].append((url, html, title))
+
+        async def set_parsed(url, artist, t=None):
+            calls["parsed_writes"].append((url, artist))
+
+        monkeypatch.setattr(fetcher, "_aggregate_hub_workbook", aggregate)
+        monkeypatch.setattr(fetcher, "_async_set_cache", set_cache)
+        monkeypatch.setattr(fetcher, "_async_set_cached_parsed", set_parsed)
+
+        async def go(*, hub_gid=None, html="<won>", **run_kw):
+            events: list[dict] = []
+            run = _run(events, **run_kw)
+
+            async def load_secondary(*args):
+                calls["secondary"] = args
+
+            run.load_secondary = load_secondary
+            ranking = fetcher._TabRanking(run, "Synth Title", self.NAMED, None)
+            ranking.best_artist, ranking.best_gid, ranking.best_html = _artist_with(4, 2), "1", html
+            ranking.best_score, ranking.hub_gid = (1, 4, 2), hub_gid
+            api_tabs = object()
+            calls["result"] = await fetcher._finish_best(
+                run, ranking, "Synth Title", self.NAMED, "3", self.CONTENT, PAGE_PATHS, api_tabs
+            )
+            calls.update(events=events, run=run, ranking=ranking, api_tabs=api_tabs)
+            return calls
+
+        return go
+
+    async def test_a_hub_merges_only_the_tabs_nothing_else_handled(self, finish):
+        calls = await finish(hub_gid="2")
+        artist, candidates, url_norm, title, kw = calls["aggregate"]
+        assert artist is calls["ranking"].best_artist
+        assert candidates == [("5", "Early Songs")]  # not the winner, hub, Art, Misc or Recent
+        assert (url_norm, title) == ("https://tracker.example/", "Synth Title")
+        assert kw == {
+            "client": CLIENT, "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False,
+            "t": calls["run"].t, "page_paths": PAGE_PATHS,
+        }
+
+    async def test_a_healthy_tracker_pays_for_no_hub_fetches(self, finish):
+        assert "aggregate" not in await finish()
+
+    async def test_secondary_tabs_load_into_the_winner_with_the_title_and_page_paths(self, finish):
+        calls = await finish()
+        assert calls["secondary"] == (
+            calls["result"], "3", self.CONTENT, "Synth Title", PAGE_PATHS, calls["api_tabs"]
+        )
+
+    async def test_the_result_is_announced_then_the_stages_timed(self, finish):
+        calls = await finish()
+        assert [(e["stage"], e["message"]) for e in calls["events"]] == [
+            ("parsing", "Found 4 songs in 2 eras"), ("saving", "Saving"),
+        ]
+        assert set(calls["run"].t.phases) == {"stage_enrich", "cache_write"}
+
+    async def test_a_cache_writing_run_stores_the_winning_page_and_the_parse(self, finish):
+        calls = await finish()
+        assert calls["html_writes"] == [("https://tracker.example/", "<won>", "Synth Title")]
+        assert calls["parsed_writes"] == [("https://tracker.example/", calls["result"])]
+
+    async def test_a_read_only_run_writes_nothing_and_says_nothing_of_saving(self, finish):
+        calls = await finish(write_cache=False)
+        assert (calls["html_writes"], calls["parsed_writes"]) == ([], [])
+        assert [e["stage"] for e in calls["events"]] == ["parsing"]
+
+    async def test_a_winner_without_a_page_stores_only_the_parse(self, finish):
+        calls = await finish(html="")
+        assert calls["html_writes"] == []
+        assert len(calls["parsed_writes"]) == 1
