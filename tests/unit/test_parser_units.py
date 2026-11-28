@@ -3844,7 +3844,7 @@ class TestEraNamesAreRelated:
         ("Orchard Hour", "orchard hour"),
         ("Sky Lines Deluxe", "Sky"),
         ("Sky", "Sky Lines Deluxe"),
-        ("Utopia Phase 1", "Utopia P1"),
+        ("Tape Phase 1", "Tape P1"),
         ("Tape One", "Tape Two"),
     ])
     def test_equal_prefix_and_shared_first_word_names_are_related(self, a, b):
@@ -3971,7 +3971,7 @@ class TestEraMatchKeyEdges:
         ("A(b)", "a"),
         ("(Alpha) (Beta)", "alpha"),
         ("()", ""),  # pins malformed input: an empty parenthetical leaves no key
-        ("Rodeo*", "rodeo"),
+        ("Lantern*", "lantern"),
         ("Orchard Hour *", "orchard hour"),
         ("Orchard X", "orchard x"),
     ])
@@ -3995,9 +3995,9 @@ class TestFuzzyEraMatchAcronym:
     ERA = _era("x")
 
     def test_an_acronym_names_an_era_with_its_spaces_ignored(self):
-        by_key = {"shoot for the stars aim for": self.ERA}
-        assert parser._fuzzy_era_match("sftsaf", by_key) is self.ERA
-        assert parser._fuzzy_era_match("sfts af", by_key) is self.ERA
+        by_key = {"reach for the moon high for": self.ERA}
+        assert parser._fuzzy_era_match("rftmhf", by_key) is self.ERA
+        assert parser._fuzzy_era_match("rftm hf", by_key) is self.ERA
 
     def test_an_acronym_of_three_letters_is_enough(self):
         assert parser._fuzzy_era_match("bbw", {"big bad wolf": self.ERA}) is self.ERA
