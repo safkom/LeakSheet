@@ -17,7 +17,13 @@ import httpx
 import pytest
 
 from leaksheet.fetcher import async_fetch_and_parse
-from tests.conftest import make_workbook_handler, read_synthetic
+from tests.conftest import (
+    FETCH_CLIENT,
+    fetch_run,
+    make_workbook_handler,
+    read_synthetic,
+    synthetic_artist,
+)
 
 URL = "https://docs.google.com/spreadsheets/d/SYNTH123/htmlview"
 
@@ -771,28 +777,7 @@ class TestFallbackReportsFailedTabs:
 # The ranking stage with its fetches and parses replaced by recorders.
 # ---------------------------------------------------------------------------
 
-CLIENT = object()
 PAGE_PATHS = {"1": "sub/1.html"}
-
-
-def _artist_with(songs: int, eras: int):
-    from leaksheet.models import Artist, Era, Section, Song, SongVersion
-
-    made = [Song(base_name=f"s{i}", versions=[SongVersion(name=f"s{i}")]) for i in range(songs)]
-    return Artist(
-        name="SynthWave", slug="synthwave",
-        eras=[Era(name=f"e{i}", sections=[Section(songs=made if i == 0 else [])]) for i in range(eras)],
-    )
-
-
-def _run(events=None, **kw):
-    from leaksheet.fetcher import PhaseTimer, _FetchRun
-
-    settings = {"timeout": 7.5, "cache_ttl": 123.0, "use_cache": False, "write_cache": True}
-    return _FetchRun(
-        "https://tracker.example/", "https://tracker.example/", "Given Name", CLIENT,
-        t=PhaseTimer(on_progress=events.append if events is not None else None), **settings | kw,
-    )
 
 
 class TestTabRankingFold:
@@ -809,7 +794,7 @@ class TestTabRankingFold:
         monkeypatch.setattr(fetcher, "parse_sheet", lambda html, name, url: parsed[html])
 
         def make(unreleased=None, names=None):
-            return fetcher._TabRanking(_run(self.events), "Synth Title", names or {}, unreleased)
+            return fetcher._TabRanking(fetch_run(self.events), "Synth Title", names or {}, unreleased)
 
         async def consider(ranking, gid, html, artist):
             parsed[html] = artist
@@ -827,7 +812,7 @@ class TestTabRankingFold:
 
     async def test_a_tab_with_eras_but_no_songs_leads_an_empty_ranking(self, rank):
         make, consider = rank
-        ranking, hub = make(), _artist_with(songs=0, eras=1)
+        ranking, hub = make(), synthetic_artist(songs=0, eras=1)
         assert await consider(ranking, "1", "<h>", hub) is False
         assert (ranking.best_artist, ranking.best_gid, ranking.best_html) == (hub, "1", "<h>")
         assert ranking.best_score == (0, 0, 1)
@@ -835,14 +820,14 @@ class TestTabRankingFold:
     async def test_a_tab_with_nothing_never_leads(self, rank):
         make, consider = rank
         ranking = make()
-        await consider(ranking, "1", "<e>", _artist_with(songs=0, eras=0))
+        await consider(ranking, "1", "<e>", synthetic_artist(songs=0, eras=0))
         assert ranking.best_artist is None
 
     async def test_songs_outrank_eras_and_the_score_is_flag_songs_eras(self, rank):
         make, consider = rank
         ranking = make()
-        await consider(ranking, "1", "<many eras>", _artist_with(songs=0, eras=9))
-        song_tab = _artist_with(songs=3, eras=2)
+        await consider(ranking, "1", "<many eras>", synthetic_artist(songs=0, eras=9))
+        song_tab = synthetic_artist(songs=3, eras=2)
         await consider(ranking, "2", "<songs>", song_tab)
         assert ranking.best_score == (1, 3, 2)
         assert (ranking.best_artist, ranking.best_gid, ranking.best_html) == (song_tab, "2", "<songs>")
@@ -850,49 +835,49 @@ class TestTabRankingFold:
     async def test_an_equal_score_keeps_the_tab_that_came_first(self, rank):
         make, consider = rank
         ranking = make()
-        first = _artist_with(songs=2, eras=2)
+        first = synthetic_artist(songs=2, eras=2)
         await consider(ranking, "1", "<first>", first)
-        await consider(ranking, "2", "<second>", _artist_with(songs=2, eras=2))
+        await consider(ranking, "2", "<second>", synthetic_artist(songs=2, eras=2))
         assert (ranking.best_artist, ranking.best_gid, ranking.best_html) == (first, "1", "<first>")
 
     async def test_a_song_less_hub_tab_named_unreleased_is_remembered_as_the_hub(self, rank):
         make, consider = rank
         ranking = make(unreleased="1")
-        await consider(ranking, "2", "<other>", _artist_with(songs=0, eras=2))
+        await consider(ranking, "2", "<other>", synthetic_artist(songs=0, eras=2))
         assert ranking.hub_gid is None
-        await consider(ranking, "1", "<hub>", _artist_with(songs=0, eras=2))
+        await consider(ranking, "1", "<hub>", synthetic_artist(songs=0, eras=2))
         assert ranking.hub_gid == "1"
 
     async def test_the_unreleased_tab_with_songs_stops_the_search_at_once(self, rank):
         make, consider = rank
-        assert await consider(make(unreleased="1"), "1", "<u>", _artist_with(songs=1, eras=1)) is True
+        assert await consider(make(unreleased="1"), "1", "<u>", synthetic_artist(songs=1, eras=1)) is True
 
     async def test_a_leading_tab_stops_the_search_from_the_minimum_era_count(self, rank):
         from leaksheet.fetcher import _MIN_ERAS_FOR_VALID_GID
 
         make, consider = rank
-        assert await consider(make(), "1", "<short>", _artist_with(2, _MIN_ERAS_FOR_VALID_GID - 1)) is False
-        assert await consider(make(), "1", "<enough>", _artist_with(2, _MIN_ERAS_FOR_VALID_GID)) is True
+        assert await consider(make(), "1", "<short>", synthetic_artist(2, _MIN_ERAS_FOR_VALID_GID - 1)) is False
+        assert await consider(make(), "1", "<enough>", synthetic_artist(2, _MIN_ERAS_FOR_VALID_GID)) is True
 
     async def test_a_tab_that_is_not_leading_never_stops_the_search(self, rank):
         from leaksheet.fetcher import _MIN_ERAS_FOR_VALID_GID
 
         make, consider = rank
         ranking = make()
-        assert await consider(ranking, "1", "<big>", _artist_with(50, _MIN_ERAS_FOR_VALID_GID)) is True
-        assert await consider(ranking, "2", "<small>", _artist_with(2, _MIN_ERAS_FOR_VALID_GID)) is False
+        assert await consider(ranking, "1", "<big>", synthetic_artist(50, _MIN_ERAS_FOR_VALID_GID)) is True
+        assert await consider(ranking, "2", "<small>", synthetic_artist(2, _MIN_ERAS_FOR_VALID_GID)) is False
 
     async def test_a_song_less_tab_never_stops_the_search(self, rank):
         make, consider = rank
-        assert await consider(make(), "1", "<hub>", _artist_with(songs=0, eras=30)) is False
+        assert await consider(make(), "1", "<hub>", synthetic_artist(songs=0, eras=30)) is False
 
     async def test_the_parse_is_timed_and_announced_by_tab_name(self, rank):
         from leaksheet.fetcher import _megabytes
 
         make, consider = rank
         ranking = make(names={"1": "Unreleased"})
-        await consider(ranking, "1", "<named>", _artist_with(1, 1))
-        await consider(ranking, "7", "<anon>", _artist_with(1, 1))
+        await consider(ranking, "1", "<named>", synthetic_artist(1, 1))
+        await consider(ranking, "7", "<anon>", synthetic_artist(1, 1))
         assert [e["message"] for e in self.events] == [
             f"Parsing Unreleased ({_megabytes('<named>')})", f"Parsing a tab ({_megabytes('<anon>')})",
         ]
@@ -927,7 +912,7 @@ class TestRankTabs:
         async def go(gids, *, unreleased=None, tabs=None, slow=()):
             record["slow"] = set(slow)
             parsed.update(tabs or {})
-            run = _run()
+            run = fetch_run()
             ranking = fetcher._TabRanking(run, "Synth Title", {}, unreleased)
             await fetcher._rank_tabs(run, ranking, gids, "Synth Title", PAGE_PATHS)
             record["ranking"], record["run"] = ranking, run
@@ -936,10 +921,10 @@ class TestRankTabs:
         return go
 
     async def test_every_fetch_carries_the_runs_settings(self, stage):
-        record = await stage(["1"], tabs={"1": _artist_with(1, 1)})
+        record = await stage(["1"], tabs={"1": synthetic_artist(1, 1)})
         assert record["fetches"] == [(
             "https://tracker.example/", "1", "Synth Title",
-            {"client": CLIENT, "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False,
+            {"client": FETCH_CLIENT, "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False,
              "t": record["run"].t, "page_paths": PAGE_PATHS},
         )]
 
@@ -947,13 +932,13 @@ class TestRankTabs:
         assert (await stage([]))["fetches"] == []
 
     async def test_a_winning_unreleased_tab_first_keeps_the_rest_unfetched(self, stage):
-        record = await stage(["1", "2", "3"], unreleased="1", tabs={"1": _artist_with(1, 1)})
+        record = await stage(["1", "2", "3"], unreleased="1", tabs={"1": synthetic_artist(1, 1)})
         assert record["started"] == ["1"]
 
     async def test_an_empty_unreleased_tab_first_lets_the_rest_fan_out_together(self, stage):
         record = await stage(
             ["1", "2", "3"], unreleased="1",
-            tabs={"1": _artist_with(0, 0), "2": _artist_with(2, 1), "3": _artist_with(3, 1)},
+            tabs={"1": synthetic_artist(0, 0), "2": synthetic_artist(2, 1), "3": synthetic_artist(3, 1)},
         )
         assert record["started"] == ["1", "2", "3"]
         assert record["ranking"].best_gid == "3"
@@ -962,13 +947,13 @@ class TestRankTabs:
     async def test_without_an_unreleased_tab_in_front_every_tab_is_fetched_at_once(self, stage, unreleased):
         record = await stage(
             ["1", "2", "3"], unreleased=unreleased,
-            tabs={"1": _artist_with(1, 9), "2": _artist_with(1, 1), "3": _artist_with(1, 1)},
+            tabs={"1": synthetic_artist(1, 9), "2": synthetic_artist(1, 1), "3": synthetic_artist(1, 1)},
         )
         assert record["started"] == ["1", "2", "3"]
 
     async def test_a_stop_cancels_and_reaps_the_tabs_still_in_flight(self, stage):
         record = await stage(
-            ["1", "2"], tabs={"1": _artist_with(5, 9), "2": _artist_with(1, 1)}, slow=["2"],
+            ["1", "2"], tabs={"1": synthetic_artist(5, 9), "2": synthetic_artist(1, 1)}, slow=["2"],
         )
         assert record["ranking"].best_gid == "1"
         # Gone by the time the stage returns: nothing left to finish behind the response.
@@ -1003,14 +988,14 @@ class TestFinishBest:
 
         async def go(*, hub_gid=None, html="<won>", **run_kw):
             events: list[dict] = []
-            run = _run(events, **run_kw)
+            run = fetch_run(events, **run_kw)
 
             async def load_secondary(*args):
                 calls["secondary"] = args
 
             run.load_secondary = load_secondary
             ranking = fetcher._TabRanking(run, "Synth Title", self.NAMED, None)
-            ranking.best_artist, ranking.best_gid, ranking.best_html = _artist_with(4, 2), "1", html
+            ranking.best_artist, ranking.best_gid, ranking.best_html = synthetic_artist(4, 2), "1", html
             ranking.best_score, ranking.hub_gid = (1, 4, 2), hub_gid
             api_tabs = object()
             calls["result"] = await fetcher._finish_best(
@@ -1028,7 +1013,7 @@ class TestFinishBest:
         assert candidates == [("5", "Early Songs")]  # not the winner, hub, Art, Misc or Recent
         assert (url_norm, title) == ("https://tracker.example/", "Synth Title")
         assert kw == {
-            "client": CLIENT, "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False,
+            "client": FETCH_CLIENT, "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False,
             "t": calls["run"].t, "page_paths": PAGE_PATHS,
         }
 
