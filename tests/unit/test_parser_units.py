@@ -4393,3 +4393,182 @@ class TestEraArtCandidate:
     def test_a_real_key_stands_in_for_a_versioned_era(self):
         art = parser.ArtMap({"orchard hour": self.URL})
         assert parser._era_art_candidate(Era(name="Orchard Hour [V2]"), art) == self.URL
+
+
+class TestHeaderLabel:
+    def test_the_label_is_the_first_line_cut_at_the_first_parenthesis_and_capped(self):
+        label = parser._header_label
+        assert label(_Cell(text=" Alpha \nBeta")) == "Alpha"
+        assert label(_Cell(text="Notes (a) (b)")) == "Notes"
+        assert label(_Cell(text="x(links)")) == "x"
+        assert label(_Cell(text="(links)")) == "(links)"  # nothing precedes the parenthesis: kept whole
+        assert label(_Cell(text="a" * 61)) == "a" * 60
+
+
+class TestDroppedColumnKeys:
+    def test_an_unmapped_header_is_judged_after_its_whitespace_and_trailing_colon_are_normalised(self):
+        header = [_Cell(text="Name"), _Cell(text="Notes"), _Cell(text="Notes:"), _Cell(text="Leak Date"),
+                  _Cell(text="Leak   Date")]
+        unknown, duplicate = parser.detect_dropped_columns(header, detect_columns(header))
+        assert unknown == []
+        assert duplicate == ["Notes:", "Leak   Date"]
+
+
+class TestIsAlertLine:
+    @pytest.mark.parametrize("line", [
+        "the server is down fix soon",  # a head with its tail after it
+        "we are working on it soon",
+        "this is broken",
+    ])
+    def test_alert(self, line):
+        assert parser._is_alert_line(line) is True
+
+    @pytest.mark.parametrize("line", ["a plain note", "soon we fix", "fix it"])
+    def test_not_alert(self, line):
+        assert parser._is_alert_line(line) is False
+
+
+class TestNoticeCollector:
+    def test_a_notice_keeps_its_link_kind_and_unwrapped_text(self):
+        c = parser._NoticeCollector()
+        c.add("(Orchard Hour notes)", "https://example.test/a")
+        c.add("  the server is down fix soon  ")
+        assert [(n.text, n.link, n.kind) for n in c.notices] == [
+            ("Orchard Hour notes", "https://example.test/a", "info"),
+            ("the server is down fix soon", None, "alert"),
+        ]
+
+    def test_text_under_ten_characters_and_case_insensitive_repeats_are_dropped(self):
+        c = parser._NoticeCollector()
+        for text in ("123456789", "1234567890", "Same Notice Here", "same notice here", "SAME NOTICE HERE"):
+            c.add(text)
+        assert [n.text for n in c.notices] == ["1234567890", "Same Notice Here"]
+
+    def test_the_alert_check_is_per_line(self):
+        c = parser._NoticeCollector()
+        c.add("this is down for now\nplease fix this later")
+        assert c.notices[0].kind == "info"
+
+
+class TestExtractHeaderNotices:
+    def test_each_header_line_is_a_notice_with_the_link_of_its_own_line(self):
+        cell = _Cell(text="Name\nFirst notice line\nSecond notice line", links=["https://example.test/b"],
+                     link_lines=[2])
+        notices = parser._extract_header_notices([cell], [], "")
+        assert [(n.text, n.link) for n in notices] == [
+            ("First notice line", None), ("Second notice line", "https://example.test/b")]
+
+    def test_a_pre_header_cell_naming_the_artist_is_skipped_whatever_its_case(self):
+        rows = _misc_rows(["Orchard Hour Band", "Another pre-header note"])
+        notices = parser._extract_header_notices([], rows, "Orchard Hour Band")
+        assert [n.text for n in notices] == ["Another pre-header note"]
+
+    def test_a_pre_header_cell_is_split_into_lines_with_per_line_links(self):
+        cell = _Cell(text="First pre-header line\nSecond pre-header line", links=["https://example.test/c"],
+                     link_lines=[1])
+        notices = parser._extract_header_notices([], [[cell]], "x")
+        assert [(n.text, n.link) for n in notices] == [
+            ("First pre-header line", None), ("Second pre-header line", "https://example.test/c")]
+
+    def test_a_short_tracker_title_is_skipped_but_other_short_text_and_a_long_title_are_not(self):
+        at_39 = "Orchard Hour Archive Tracker Notes Here"
+        at_40 = at_39 + "!"
+        assert (len(at_39), len(at_40)) == (39, 40)
+        for text, kept in [("Orchard Hour Tracker", False), ("Please read the rules first", True),
+                           (at_39, False), (at_40, True)]:
+            got = parser._extract_header_notices([], _misc_rows([text]), "x")
+            assert [n.text for n in got] == ([text] if kept else []), text
+
+
+class TestIsContactLine:
+    @pytest.mark.parametrize(("line", "expected"), [
+        ("@orchard a b c", True),  # a handle on a line of at most four words
+        ("@orchard a b c d", False),
+        ("pillows.su", True),
+        ("Example.COM", True),
+        ("see file.xyz", False),  # a dotted word without a contact TLD
+        ("no dots at all", False),
+    ])
+    def test_is_contact_line(self, line, expected):
+        assert parser._is_contact_line(line) is expected
+
+
+class TestIsTrackerFooter:
+    def test_a_keyword_opens_a_line_of_a_multi_line_cell(self):
+        assert parser._is_tracker_footer(_misc_rows(["intro\nChangelog v2"])[0]) is True
+        assert parser._is_tracker_footer(_misc_rows(["intro changelog"])[0]) is False
+
+
+class TestDetectHeaderRow:
+    def test_the_first_row_with_two_columns_wins_over_a_later_richer_one(self):
+        rows = _misc_rows(["Name", "Era"], ["Name", "Era", "Notes"])
+        assert parser._detect_header_row(rows) == (0, {"name": 0, "era": 1})
+
+    def test_the_scan_starts_at_the_second_row_and_takes_two_columns(self):
+        assert parser._detect_header_row(_misc_rows(["x"], ["Name", "Era"])) == (1, {"name": 0, "era": 1})
+        assert parser._detect_header_row(_misc_rows(["x"], ["y"], ["Name", "Era"])) == (2, {"name": 0, "era": 1})
+
+
+class TestSheetWalkMetaBanner:
+    def test_a_lone_banner_cell_becomes_one_info_notice(self):
+        walk = parser._SheetWalk(_misc_rows(["h"]), 0, {}, [])
+        row = _misc_rows(["", "|Last Updated: MAX|"])[0]
+        assert walk._meta_banner(row) is True
+        assert walk._meta_banner(row) is True
+        assert [(n.text, n.link, n.kind) for n in walk.notices] == [("Last Updated: MAX", None, "info")]
+        assert walk._meta_banner(_misc_rows(["a note", "|Last Updated: MAX|"])[0]) is False
+
+
+class TestSheetWalkFooter:
+    @staticmethod
+    def _walk_with(col_map, monkeypatch):
+        monkeypatch.setattr(parser, "_NAME_FOOTER_KEYWORDS", frozenset({"hub row"}))
+        return parser._SheetWalk(_misc_rows(["h"]), 0, col_map, [])
+
+    def test_the_name_column_is_read_from_the_mapped_index_case_insensitively(self, monkeypatch):
+        walk = self._walk_with({"name": 2}, monkeypatch)
+        assert walk._footer(_misc_rows(["a", "filler", " Hub Row "])[0]) is True
+        assert walk._footer(_misc_rows(["a", "hub row", "song"])[0]) is True  # the flag stays set
+
+    def test_without_a_name_mapping_the_second_column_is_read(self, monkeypatch):
+        walk = self._walk_with({}, monkeypatch)
+        assert walk._footer(_misc_rows(["a", "hub row", ""])[0]) is True
+        walk = self._walk_with({}, monkeypatch)
+        assert walk._footer(_misc_rows(["a", "", "hub row"])[0]) is False
+
+    def test_footer_rows_count_every_footer_row(self, monkeypatch):
+        walk = self._walk_with({}, monkeypatch)
+        for _ in range(3):
+            walk._footer(_misc_rows(["a", "hub row"])[0])
+        assert walk.footer_rows == 3
+
+
+class TestGlobalStatsOfRow:
+    ROW = ["3 Total Links\n2 Missing Links", "5 Lossless\n1 CD Quality", "7 Total Full\n4 OG Files",
+           "6 Best Of\n2 Grails"]
+
+    def test_each_group_text_reaches_its_own_stat_fields(self):
+        stats = parser._global_stats_of_row(_misc_rows(self.ROW)[0])
+        assert (stats.total_links, stats.lossless, stats.total_full, stats.best_of) == (3, 5, 7, 6)
+
+    def test_one_parsed_field_is_not_a_stats_row_and_two_are(self):
+        assert parser._global_stats_of_row(_misc_rows(["3 Total Links"])[0]) is None
+        assert parser._global_stats_of_row(_misc_rows(["3 Total Links\n2 Lossless"])[0]) is not None
+
+    def test_an_era_header_row_needs_all_four_fields_to_count_as_stats(self):
+        era_name = "Orchard Hour"
+        two = _misc_rows(["3 Total Links\n2 Total Full", era_name])[0]
+        four = _misc_rows(["3 Total Links\n2 Lossless\n5 Total Full\n1 Grails", era_name])[0]
+        assert parser._is_era_header(two) and parser._is_era_header(four)
+        assert parser._global_stats_of_row(two) is None
+        assert parser._global_stats_of_row(four) is not None
+
+
+class TestFindGlobalStats:
+    def test_either_label_makes_a_row_a_candidate_and_without_one_it_is_not(self):
+        links_only = _misc_rows(["3 Total Links\n2 Lossless"])
+        full_only = _misc_rows(["5 Total Full\n2 Lossless"])
+        neither = _misc_rows(["2 Lossless\n3 CD Quality"])
+        assert parser._find_global_stats(links_only).total_links == 3
+        assert parser._find_global_stats(full_only).total_full == 5
+        assert parser._find_global_stats(neither) is None
