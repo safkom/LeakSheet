@@ -1453,7 +1453,8 @@ groups keyed on `src.*` start over once.
 
 The test selection leaves out `tests/unit/test_ops_config.py`: it reads web/ and ops/ files and
 exercises no package code, and copying web/ into `mutants/` would drag in a large stale
-`node_modules`. `also_copy` covers `scripts` and the Swift contract fixtures that tests read.
+`node_modules`. `tests/api/test_schema_fuzz.py` is left out too: Schemathesis builds its items
+at run time, so mutmut cannot re-select them by node id, and fuzzing does not kill mutants. `also_copy` covers `scripts` and the Swift contract fixtures that tests read.
 `mutate_only_covered_lines` skips lines no test reaches, which would only survive. Log calls
 are not mutated: no test asserts on them. Tests compare `coro.__name__`, not
 `cr_code.co_name`, because mutmut's trampoline renames the code object.
