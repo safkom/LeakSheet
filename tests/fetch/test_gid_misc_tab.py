@@ -17,6 +17,7 @@ import pytest
 
 from leaksheet.fetcher import _discover_named_tabs, _file_content_tabs, _get_content_tabs
 from leaksheet.models import Artist, MiscEntry
+from tests.conftest import fetch_run, synthetic_artist
 
 # Real items.push() JS shape from yetracker.net's /htmlview page (trimmed to
 # the fields these functions read).
@@ -125,26 +126,13 @@ class TestFileContentTabs:
 class TestRequestedGidShortcut:
     """`_parse_requested_gid` with its fetches replaced: what it asks for, reports and hands on."""
 
-    CLIENT = object()
     HTML = "<table>tab</table>"
     TABS = {"1": "Unreleased", "2": "Early Songs", "3": "Art", "4": "Misc"}
-
-    @staticmethod
-    def _artist(songs: int = 1, eras: int = 1) -> Artist:
-        from leaksheet.models import Era, Section, Song, SongVersion
-
-        made = [Song(base_name=f"s{i}", versions=[SongVersion(name=f"s{i}")]) for i in range(songs)]
-        return Artist(
-            name="SynthWave", slug="synthwave",
-            eras=[Era(name=f"e{i}", sections=[Section(songs=made if i == 0 else [])]) for i in range(eras)],
-        )
 
     @pytest.fixture
     def harness(self, monkeypatch):
         """Run `_parse_requested_gid`; `calls` records every collaborator's arguments."""
         import leaksheet.fetcher as fetcher
-        from leaksheet.fetcher import PhaseTimer
-
         calls: dict = {}
 
         async def fake_fetch(url, **kw):
@@ -164,7 +152,7 @@ class TestRequestedGidShortcut:
 
         async def run_it(gid, *, tabs=None, artist=None, paths=None):
             events: list[dict] = []
-            calls["artist"] = artist or self._artist()
+            calls["artist"] = artist or synthetic_artist()
             named = self.TABS if tabs is None else tabs
 
             async def listing(_run):
@@ -174,11 +162,8 @@ class TestRequestedGidShortcut:
                 calls["secondary"] = args
 
             monkeypatch.setattr(fetcher, "_base_tab_listing", listing)
-            timer = PhaseTimer(on_progress=events.append)
-            run = fetcher._FetchRun(
-                "https://tracker.example/#gid=1", "https://tracker.example/", "Given Name", self.CLIENT,
-                timeout=7.5, cache_ttl=123.0, use_cache=False, write_cache=True, t=timer,
-            )
+            run = fetch_run(events, url="https://tracker.example/#gid=1")
+            timer = run.t
             run.load_secondary = load_secondary
             calls["result"] = await fetcher._parse_requested_gid(run, gid)
             calls["events"], calls["timer"] = events, timer
@@ -230,9 +215,9 @@ class TestRequestedGidShortcut:
     @pytest.mark.parametrize("songs, eras", [(0, 3), (0, 0)])
     async def test_a_tab_without_songs_is_never_the_tracker(self, harness, songs, eras):
         # Eras alone mean a hub tab; discovery must still run.
-        assert (await harness("1", artist=self._artist(songs=songs, eras=eras)))["result"] is None
+        assert (await harness("1", artist=synthetic_artist(songs=songs, eras=eras)))["result"] is None
 
     async def test_a_tab_with_songs_but_no_eras_is_never_the_tracker(self, harness):
-        artist = self._artist()
+        artist = synthetic_artist()
         artist.eras = []
         assert (await harness("1", artist=artist))["result"] is None

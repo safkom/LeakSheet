@@ -35,6 +35,9 @@ settings.register_profile("dev", max_examples=100, deadline=None)
 settings.register_profile("nightly", max_examples=2000, deadline=None)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
+from leaksheet.fetcher import PhaseTimer, _FetchRun
+from leaksheet.models import Artist, Era, Section, Song, SongVersion
+
 SYNTHETIC_DIR = Path(__file__).parent / "fixtures" / "synthetic"
 
 
@@ -258,3 +261,28 @@ def api_client():
 
     with TestClient(app) as client:
         yield client
+
+
+# ---------------------------------------------------------------------------
+# Pipeline-stage builders — a parsed artist and the run settings the stages share
+# ---------------------------------------------------------------------------
+
+FETCH_CLIENT = object()
+
+
+def synthetic_artist(songs: int = 1, eras: int = 1) -> Artist:
+    """An invented artist whose first era holds *songs* songs; the other eras are empty."""
+    made = [Song(base_name=f"s{i}", versions=[SongVersion(name=f"s{i}")]) for i in range(songs)]
+    return Artist(
+        name="SynthWave", slug="synthwave",
+        eras=[Era(name=f"e{i}", sections=[Section(songs=made if i == 0 else [])]) for i in range(eras)],
+    )
+
+
+def fetch_run(events: list | None = None, *, url: str = "https://tracker.example/", **kw) -> _FetchRun:
+    """A `_FetchRun` with distinguishable settings; *events* collects its progress reports."""
+    settings = {
+        "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False, "write_cache": True,
+        "t": PhaseTimer(on_progress=events.append if events is not None else None),
+    } | kw
+    return _FetchRun(url, "https://tracker.example/", "Given Name", FETCH_CLIENT, **settings)
