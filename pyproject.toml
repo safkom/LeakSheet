@@ -82,7 +82,7 @@ show_missing = true
 skip_covered = true
 
 [tool.mutmut]
-# Mutation testing: see AGENTS.md (commands) and docs/decisions.md::mutmut.
+# Mutation testing: see AGENTS.md (commands) and docs/decisions.md::pyproject.toml::tool.mutmut.
 source_paths = ["leaksheet/"]
 # test_ops_config reads nginx/compose/deploy files and exercises no package code.
 pytest_add_cli_args_test_selection = [

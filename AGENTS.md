@@ -20,6 +20,14 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `k6 run tests/load/api.js` — load test of the hot paths; CI runs it on the Docker image
   with a seeded cache. `k6 run -e PROFILE=smoke tests/load/journey.js` — an app user's journey
   through the public domain (profiles in the file header; the `load-prod` workflow runs it too).
+- `uv run mutmut run "leaksheet.<module>*"` — mutation testing of one module; then
+  `uv run mutmut results` and `uv run mutmut show <name>` for survivors. Never run it bare on a
+  laptop for a quick check (about 9 minutes).
+- `uv run python -m tests.tools.mutation_gate [--update]` — the ratchet against
+  `tests/mutation_baseline.json`. `--update` only after a clean full run (`rm -rf mutants && uv run mutmut run`).
+- `HYPOTHESIS_PROFILE=nightly uv run pytest tests/property` — property tests at 2,000 examples;
+  profiles are `dev` (100, default), `ci` (set when `CI` is) and `nightly`. The schema fuzz scales too.
+- CI runs these in the `nightly-hardening` job when `NIGHTLY=1` is set on a scheduled or web pipeline.
 - iOS: the Xcode MCP (`mcp__xcode__*`: BuildProject, RunAllTests) or
   `xcodebuild test -project LeakSheet-iOS/LeakSheet.xcodeproj -scheme LeakSheet -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`.
   Also build the `My Mac` destination and the `LeakSheetTV` scheme: they compile their own views.

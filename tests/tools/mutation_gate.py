@@ -5,6 +5,7 @@ Usage, after `uv run mutmut run`:
     uv run python -m tests.tools.mutation_gate --update   # rewrite the baseline
 
 Reads mutmut's per-file results (mutants/leaksheet/*.py.meta).
+Why: docs/decisions.md::tests/tools/mutation_gate.py.
 """
 
 from __future__ import annotations

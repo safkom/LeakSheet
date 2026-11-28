@@ -1448,3 +1448,29 @@ names and asserts at runtime that none starts with `src.` (upstream issue #585, 
 intended). Mutation testing needs a real package name, so the code lives in `leaksheet/`.
 Logger names follow the module (`leaksheet.api`), so log filters and GlitchTip issue
 groups keyed on `src.*` start over once.
+
+## pyproject.toml::tool.mutmut — the knobs
+
+The test selection leaves out `tests/unit/test_ops_config.py`: it reads web/ and ops/ files and
+exercises no package code, and copying web/ into `mutants/` would drag in a large stale
+`node_modules`. `also_copy` covers `scripts` and the Swift contract fixtures that tests read.
+`mutate_only_covered_lines` skips lines no test reaches, which would only survive. Log calls
+are not mutated: no test asserts on them. Tests compare `coro.__name__`, not
+`cr_code.co_name`, because mutmut's trampoline renames the code object.
+
+## tests/tools/mutation_gate.py — scores and the ratchet
+
+Caught is killed, timeout, segfault or caught by type check; not checked, skipped and
+interrupted mutants are unscored. A module fails when its score drops more than 0.5 points
+below `tests/mutation_baseline.json`: timeouts depend on machine load, so one or two flip
+between runs. Refresh the baseline only from a clean full run (`rm -rf mutants && uv run
+mutmut run`), since a partial `mutants/` scores stale metadata. Equivalent mutants stay
+unmarked: add `# pragma: no mutate` only where one line yields 4 or more of them. A survivor
+that exposes a real bug is reported and fixed, never tested around.
+
+## tests/conftest.py — Hypothesis profiles
+
+`dev` (100 examples, the default), Hypothesis's built-in `ci` (picked when `CI` is set) and
+`nightly` (2,000). Choose one with `HYPOTHESIS_PROFILE`. The Schemathesis fuzz in
+`tests/api/test_schema_fuzz.py` takes its example count from the active profile, so the
+`nightly-hardening` CI job deepens it as well.
