@@ -21,6 +21,7 @@ Nothing here hits the network; the ``live`` marker owns that.
 from __future__ import annotations
 
 import html as _html
+import os
 import socket
 from pathlib import Path
 
@@ -28,6 +29,11 @@ import httpx
 import weakref
 
 import pytest
+from hypothesis import settings
+
+settings.register_profile("dev", max_examples=100, deadline=None)
+settings.register_profile("nightly", max_examples=2000, deadline=None)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 SYNTHETIC_DIR = Path(__file__).parent / "fixtures" / "synthetic"
 
