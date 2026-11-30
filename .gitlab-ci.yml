@@ -65,9 +65,8 @@ test:
         coverage_format: cobertura
         path: coverage.xml
 
-# Mutation, property and schema fuzzing are too slow for every push: run them from a
-# schedule or the web UI with NIGHTLY=1. Every run is a full run: mutmut keeps a mutant's
-# verdict until its function source changes and never sees test edits, so a cache would hide eroded tests.
+# Too slow for every push (NIGHTLY=1 schedule or web run). Uncached: mutmut keeps a verdict
+# until its function changes and never sees test edits, so a cache would hide eroded tests.
 nightly-hardening:
   extends: .uv
   stage: test
