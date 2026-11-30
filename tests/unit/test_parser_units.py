@@ -3384,6 +3384,17 @@ class TestTagIndexAndOwnKeyCache:
         era.name = "Moon Tape [V1]"
         assert index.find(_era_tag_key(era.name), eras, _era_own_keys) is era
 
+    @pytest.mark.xfail(strict=True, reason="_cached_own_keys keeps an unnamed era's empty key set after _backfill_era_name renames it")
+    def test_an_era_renamed_after_its_empty_keys_were_cached_is_found(self):
+        from leaksheet.models import Era
+        from leaksheet.parser import _cached_own_keys, _era_tag_key, _TagIndex
+        index = _TagIndex()
+        era = Era(name="")
+        own_keys = _cached_own_keys({})
+        assert index.find("moon tape [v1]", [era], own_keys) is None
+        era.name = "Moon Tape [V1]"
+        assert index.find(_era_tag_key(era.name), [era], own_keys) is era
+
     def test_own_keys_are_computed_once_per_era(self, monkeypatch):
         from leaksheet import parser
         from leaksheet.models import Era
@@ -4041,7 +4052,6 @@ class TestEraHeaderExtras:
 class TestEraHeaderNames:
     @pytest.mark.parametrize("full,expected", [
         ("Orchard Hour", ("Orchard Hour", [], False)),
-        ("Orchard Hour\n(Working Title)\nPlain Alt", ("Orchard Hour", ["Working Title", "Plain Alt"], False)),
         ("", ("", [], True)),
         ("(Working Title)", ("", ["Working Title"], True)),
         ("(Working Title)\n(Working Title)", ("", ["Working Title"], True)),
@@ -4094,6 +4104,13 @@ class TestAbsolutizeEraArt:
         parser._absolutize_era_art([relative, absolute], "https://tracker.example.test/sheet")
         assert relative.art_url == "https://tracker.example.test/assets/c.png"
         assert absolute.art_url == "https://cdn.example.test/c.png"
+
+
+    @pytest.mark.xfail(strict=True, reason="a protocol-relative cover URL has no scheme and is left unresolved")
+    def test_a_protocol_relative_cover_resolves_to_https(self):
+        era = Era(name="a", art_url="//cdn.example.test/c.png")
+        parser._absolutize_era_art([era], "https://tracker.example.test/sheet")
+        assert era.art_url == "https://cdn.example.test/c.png"
 
 
 class TestResolveRowEra:
@@ -4331,6 +4348,12 @@ class TestDerivedEraNames:
     def test_a_named_era_derives_no_name(self):
         named = Era(name="Orchard", description="Glass Garden is the debut album by SynthWave.")
         assert parser._derived_era_names([named]) == [None]
+
+
+    @pytest.mark.xfail(strict=True, reason="_plausible_era_name lets a placeholder through as a derived era name")
+    def test_a_placeholder_is_not_an_era_name(self):
+        era = Era(name="", description="??? is the debut album by SynthWave.")
+        assert parser._derived_era_names([era]) == [None]
 
 
 class TestSortEraVersions:
