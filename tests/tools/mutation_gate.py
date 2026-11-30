@@ -24,6 +24,8 @@ CAUGHT = frozenset({"killed", "timeout", "segfault", "caught by type check"})
 UNSCORED = frozenset({"not checked", "skipped", "check was interrupted by user"})
 # Timeouts depend on machine load, so a score may wobble by a mutant or two between runs.
 TOLERANCE = 0.5
+# Deleted tests shrink `scored` and `caught` together under mutate_only_covered_lines, so the ratio alone hides it.
+COUNT_MARGIN = (10, 0.01)
 
 
 def scores(mutants_dir: Path = MUTANTS) -> dict[str, dict]:
@@ -41,7 +43,8 @@ def scores(mutants_dir: Path = MUTANTS) -> dict[str, dict]:
 
 
 def regressions(current: dict[str, dict], baseline: dict[str, dict]) -> list[str]:
-    """One line per baseline module that is missing or scores below baseline - TOLERANCE."""
+    """One line per baseline module that is missing, scores below baseline - TOLERANCE,
+    or loses more scored or caught mutants than COUNT_MARGIN allows."""
     lines = []
     for module, base in sorted(baseline.items()):
         now = current.get(module)
@@ -49,6 +52,13 @@ def regressions(current: dict[str, dict], baseline: dict[str, dict]) -> list[str
             lines.append(f"{module}: no results (was {base['score']}%)")
         elif now["score"] < base["score"] - TOLERANCE:
             lines.append(f"{module}: {now['score']}% < baseline {base['score']}%")
+        else:
+            for key in ("scored", "caught"):
+                if base[key] - now[key] > max(COUNT_MARGIN[0], COUNT_MARGIN[1] * base[key]):
+                    lines.append(
+                        f"{module}: {key} {now[key]} < baseline {base[key]}; "
+                        "run --update after a deliberate code removal, else tests were lost"
+                    )
     return lines
 
 

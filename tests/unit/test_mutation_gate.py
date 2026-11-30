@@ -24,10 +24,28 @@ def test_a_module_with_nothing_checked_has_no_score(tmp_path):
 
 
 def test_a_drop_beyond_the_tolerance_is_a_regression():
-    base = {"parser": {"score": 80.0}}
-    assert regressions({"parser": {"score": 80.0 - TOLERANCE}}, base) == []
-    assert regressions({"parser": {"score": 79.0}}, base) == ["parser: 79.0% < baseline 80.0%"]
+    base = {"parser": {"score": 80.0, "scored": 100, "caught": 80}}
+    same = {"scored": 100, "caught": 80}
+    assert regressions({"parser": {"score": 80.0 - TOLERANCE, **same}}, base) == []
+    assert regressions({"parser": {"score": 79.0, **same}}, base) == ["parser: 79.0% < baseline 80.0%"]
 
 
 def test_a_baseline_module_without_results_is_a_regression():
-    assert regressions({}, {"models": {"score": 70.0}}) == ["models: no results (was 70.0%)"]
+    assert regressions({}, {"models": {"score": 70.0, "scored": 10, "caught": 7}}) == ["models: no results (was 70.0%)"]
+
+
+def test_losing_scored_or_caught_mutants_beyond_the_margin_is_a_regression():
+    base = {"api": {"score": 80.0, "scored": 2000, "caught": 1600}}
+    assert regressions({"api": {"score": 80.0, "scored": 1981, "caught": 1585}}, base) == []
+    # 21 lost of 2000 exceeds 1%; the ratio is unchanged, which is the deleted-tests case
+    out = regressions({"api": {"score": 80.0, "scored": 1979, "caught": 1584}}, base)
+    assert len(out) == 1 and "scored 1979" in out[0] and "--update" in out[0]
+    out = regressions({"api": {"score": 80.0, "scored": 1990, "caught": 1583}}, base)
+    assert len(out) == 1 and "caught 1583" in out[0]
+
+
+def test_the_count_margin_is_at_least_ten_for_a_small_module():
+    base = {"config": {"score": 90.0, "scored": 50, "caught": 45}}
+    assert regressions({"config": {"score": 90.0, "scored": 40, "caught": 36}}, base) == []
+    out = regressions({"config": {"score": 90.0, "scored": 39, "caught": 35}}, base)
+    assert len(out) == 1 and "scored 39" in out[0]
