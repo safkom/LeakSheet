@@ -50,7 +50,7 @@ _TABLE = st.lists(_row(), max_size=25).map(
 
 @given(_TABLE)
 @example("<table>" + _cells(*_HEADER) + _cells("2 Full", "Debut Era", "", "", "", "", "", "")
-         + _cells("Debut Era", "Sunrise", "", "", "", "", "", "") + "</table>")
+         + _cells("Debut Era", "Sunrise", "", "3:14", "", "", "", "") + "</table>")
 @example("")
 def test_parse_sheet_invariants(html):
     artist = parse_sheet(html, "Synth Artist")
@@ -61,3 +61,9 @@ def test_parse_sheet_invariants(html):
         assert len(keys) == len(set(keys)), era.name
         for song in era.songs:
             assert all(v.name for v in song.versions)
+
+
+def test_the_era_and_song_example_yields_one_song():
+    html = ("<table>" + _cells(*_HEADER) + _cells("2 Full", "Debut Era", "", "", "", "", "", "")
+            + _cells("Debut Era", "Sunrise", "", "3:14", "", "", "", "") + "</table>")
+    assert [len(e.songs) for e in parse_sheet(html, "Synth Artist").eras] == [1]

@@ -1436,7 +1436,8 @@ pin the network's subnet in ops/casaos/leaksheet.yml before that happens.
 - **S6019** on `models.py` sample-count pattern: the reluctant group grows whenever the
   lookahead fails, so it does match more than zero repetitions.
 - **S8786** on lookbehind-guarded or anchored regexes: they are linear in practice, and
-  `tests/unit/test_regex_linear.py` times every compiled regex in `leaksheet/` on adversarial input.
+  `tests/unit/test_regex_linear.py` times every compiled regex in `leaksheet/` on
+  adversarial input.
 - **S5332** on `"http://"` literals: they match link text and normalise URLs; no request
   is made over plain HTTP.
 
@@ -1454,20 +1455,26 @@ groups keyed on `src.*` start over once.
 The test selection leaves out `tests/unit/test_ops_config.py`: it reads web/ and ops/ files and
 exercises no package code, and copying web/ into `mutants/` would drag in a large stale
 `node_modules`. `tests/api/test_schema_fuzz.py` is left out too: Schemathesis builds its items
-at run time, so mutmut cannot re-select them by node id, and fuzzing does not kill mutants. `also_copy` covers `scripts` and the Swift contract fixtures that tests read.
+at run time, so mutmut cannot re-select them by node id, and fuzzing does not kill mutants.
+`also_copy` covers `scripts` and the Swift contract fixtures that tests read.
 `mutate_only_covered_lines` skips lines no test reaches, which would only survive. Log calls
-are not mutated: no test asserts on them. Tests compare `coro.__name__`, not
-`cr_code.co_name`, because mutmut's trampoline renames the code object.
+are not mutated: a changed message or level has no behaviour to kill, and the few tests that
+read log fields (`failed_tabs`, `sheet_timing`) cover the surrounding code anyway. Tests
+compare `coro.__name__`, not `cr_code.co_name`, because mutmut's trampoline renames the code
+object.
 
 ## tests/tools/mutation_gate.py — scores and the ratchet
 
 Caught is killed, timeout, segfault or caught by type check; not checked, skipped and
 interrupted mutants are unscored. A module fails when its score drops more than 0.5 points
 below `tests/mutation_baseline.json`: timeouts depend on machine load, so one or two flip
-between runs. Refresh the baseline only from a clean full run (`rm -rf mutants && uv run
-mutmut run`), since a partial `mutants/` scores stale metadata. Equivalent mutants stay
-unmarked: add `# pragma: no mutate` only where one line yields 4 or more of them. A survivor
-that exposes a real bug is reported and fixed, never tested around.
+between runs. With `mutate_only_covered_lines`, deleting tests shrinks both sides of the
+ratio, so a module also fails when its scored or caught count drops by more than max(10, 1%
+of the baseline); after a deliberate code removal, run `--update`. Refresh the baseline only
+from a clean full run (`rm -rf mutants && uv run mutmut run`), since a partial `mutants/`
+scores stale metadata. Equivalent mutants stay unmarked: add `# pragma: no mutate` only
+where one line yields 4 or more of them. A survivor that exposes a real bug is reported and
+fixed, never tested around.
 
 ## tests/conftest.py — Hypothesis profiles
 

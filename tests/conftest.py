@@ -35,7 +35,7 @@ from leaksheet.fetcher import PhaseTimer, _FetchRun
 from leaksheet.models import Artist, Era, Section, Song, SongVersion
 
 settings.register_profile("dev", max_examples=100, deadline=None)
-settings.register_profile("nightly", max_examples=2000, deadline=None)
+settings.register_profile("nightly", max_examples=2000, deadline=None, print_blob=True)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 SYNTHETIC_DIR = Path(__file__).parent / "fixtures" / "synthetic"

@@ -92,5 +92,5 @@ pytest_add_cli_args_test_selection = [
 mutate_only_covered_lines = true
 # Repo files some tests read: tool imports and the Swift contract fixtures.
 also_copy = ["scripts", "LeakSheet-iOS/LeakSheetTests/Fixtures"]
-# Log calls carry no behaviour the tests assert on.
+# A mutated log message or level has no behaviour to kill (docs/decisions.md).
 do_not_mutate_patterns = ['logger\.(debug|info|warning|error|exception)\(']

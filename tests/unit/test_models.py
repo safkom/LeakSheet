@@ -220,7 +220,7 @@ def test_mid_line_quoted_og_filename_is_found_once():
 
 def test_clean_sample_artist_trims_separators_and_bounds_length():
     assert _clean_sample_artist("Foo; bar") == "Foo"
-    assert _clean_sample_artist("Chaka Khan.") == "Chaka Khan"
+    assert _clean_sample_artist("Nova Vale.") == "Nova Vale"
     assert _clean_sample_artist("A. and B") == "A"
     assert _clean_sample_artist("Foo and.") == "Foo"
     assert _clean_sample_artist("Lil X.") == "Lil X"
