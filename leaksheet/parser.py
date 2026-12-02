@@ -447,7 +447,8 @@ def extract_grid(sheet: dict) -> list[list[_Cell]]:
     rows: list[list[_Cell]] = []
     for r in range(n_rows):
         if frozen and r == frozen:
-            rows.append(place(-1, cell_of=_grid_cell_of([])))
+            if bar := place(-1, cell_of=_grid_cell_of([])):  # htmlview drops an empty <tr>
+                rows.append(bar)
         if _grid_hidden(row_meta, r):
             continue
         row = place(r, cell_of=_grid_cell_of((row_data[r].get("values") or []) if r < len(row_data) else []))
@@ -1788,6 +1789,11 @@ def is_song_tab(header_row: list[_Cell], col_map: dict[str, int]) -> bool:
     return not (col_map and set(col_map) <= _GLOSSARY_COLUMNS)
 
 
+def _resolve_art_url(url: str, source_url: str) -> str:
+    """`url` against its tab; a `//host/x` URL has a netloc but no scheme, so it joins too."""
+    return urljoin(source_url, url) if url.startswith("//") or not urlparse(url).netloc else url
+
+
 def _absolutize_era_art(eras: list[Era], source_url: str) -> None:
     """Resolve relative cover-art URLs against the tab they came from.
 
@@ -1795,8 +1801,8 @@ def _absolutize_era_art(eras: list[Era], source_url: str) -> None:
     emit "/assets/<sha>.jpg".
     """
     for era in eras:
-        if era.art_url and not urlparse(era.art_url).netloc:
-            era.art_url = urljoin(source_url, era.art_url)
+        if era.art_url:
+            era.art_url = _resolve_art_url(era.art_url, source_url)
 
 
 class _TagIndex:
@@ -1824,7 +1830,9 @@ def _cached_own_keys(own_keys_cache: dict[int, set[str]]):
     def own_keys(era: Era) -> set[str]:
         own = own_keys_cache.get(id(era))
         if own is None:
-            own = own_keys_cache[id(era)] = _era_own_keys(era)
+            own = _era_own_keys(era)
+            if own:  # an unnamed era is renamed by _backfill_era_name: its empty set must not stick
+                own_keys_cache[id(era)] = own
         return own
     return own_keys
 
@@ -2481,6 +2489,8 @@ def _plausible_era_name(name: str) -> bool:
     """Not a pronoun, and not a description: "The album", "The debut album"."""
     words = name.split()
     if not words or words[0].lower() in _PRONOUN_LEADS:
+        return False
+    if name.strip().lower() in _PLACEHOLDER_BASE_NAMES:
         return False
     return words[0].lower() not in _DETERMINER_LEADS or (len(words) > 1 and not words[1][:1].islower())
 
@@ -3398,8 +3408,8 @@ class _ArtCollector:
         result = ArtMap()
         for key, info in self.era_info.items():
             chosen = info["cover"] or info["first"]
-            if chosen and source_url and not urlparse(chosen).netloc:
-                chosen = urljoin(source_url, chosen)
+            if chosen and source_url:
+                chosen = _resolve_art_url(chosen, source_url)
             if chosen:
                 result[key] = chosen
         # Also file each entry under its version-stripped key (first versioned entry wins),

@@ -3384,7 +3384,6 @@ class TestTagIndexAndOwnKeyCache:
         era.name = "Moon Tape [V1]"
         assert index.find(_era_tag_key(era.name), eras, _era_own_keys) is era
 
-    @pytest.mark.xfail(strict=True, reason="_cached_own_keys keeps an unnamed era's empty key set after _backfill_era_name renames it")
     def test_an_era_renamed_after_its_empty_keys_were_cached_is_found(self):
         from leaksheet.models import Era
         from leaksheet.parser import _cached_own_keys, _era_tag_key, _TagIndex
@@ -4106,11 +4105,24 @@ class TestAbsolutizeEraArt:
         assert absolute.art_url == "https://cdn.example.test/c.png"
 
 
-    @pytest.mark.xfail(strict=True, reason="a protocol-relative cover URL has no scheme and is left unresolved")
     def test_a_protocol_relative_cover_resolves_to_https(self):
         era = Era(name="a", art_url="//cdn.example.test/c.png")
         parser._absolutize_era_art([era], "https://tracker.example.test/sheet")
         assert era.art_url == "https://cdn.example.test/c.png"
+
+    def test_the_art_tab_collector_resolves_every_url_shape_the_same_way(self):
+        shapes = {
+            "/p/a.png": "https://tab.example/p/a.png",
+            "//cdn.example/a.png": "https://cdn.example/a.png",
+            "https://img.example/a.png": "https://img.example/a.png",
+        }
+        for url, want in shapes.items():
+            collector = parser._ArtCollector(None, None)
+            collector.add([_Cell(text="Moon Tape"), _Cell(images=[url])])
+            assert dict(collector.result("https://tab.example/x")) == {"moon tape": want}
+            era = Era(name="a", art_url=url)
+            parser._absolutize_era_art([era], "https://tab.example/x")
+            assert era.art_url == want
 
 
 class TestResolveRowEra:
@@ -4350,10 +4362,11 @@ class TestDerivedEraNames:
         assert parser._derived_era_names([named]) == [None]
 
 
-    @pytest.mark.xfail(strict=True, reason="_plausible_era_name lets a placeholder through as a derived era name")
-    def test_a_placeholder_is_not_an_era_name(self):
-        era = Era(name="", description="??? is the debut album by SynthWave.")
-        assert parser._derived_era_names([era]) == [None]
+    @pytest.mark.parametrize("placeholder", sorted(parser._PLACEHOLDER_BASE_NAMES) + ["Unknown", "TBA", "???"])
+    def test_a_placeholder_is_not_an_era_name(self, placeholder):
+        from_description = Era(name="", description=f"{placeholder} is the debut album by SynthWave.")
+        from_timeline = Era(name="", timeline=[TimelineEvent(date="2001", event=f"{placeholder} is released")])
+        assert parser._derived_era_names([from_description, from_timeline]) == [None, None]
 
 
 class TestSortEraVersions:

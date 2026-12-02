@@ -66,7 +66,7 @@ def _grid(draw):
     n_cols = draw(st.integers(1, 5))
     cells = [[draw(_cell()) for _ in range(n_cols)] for _ in range(n_rows)]
     hidden_rows = draw(st.sets(st.integers(0, n_rows - 1), max_size=2))
-    hidden_cols = draw(st.sets(st.integers(0, n_cols - 1), max_size=n_cols - 1))  # all-hidden: see the xfail below
+    hidden_cols = draw(st.sets(st.integers(0, n_cols - 1), max_size=n_cols))
     frozen_rows = draw(st.integers(0, n_rows - 1))
     frozen_cols = draw(st.integers(0, n_cols))
     merges, taken = [], set()
@@ -158,8 +158,10 @@ def test_api_grid_rows_equal_htmlview_rows(model):
     assert _shape(extract_grid(sheet)) == _shape(extract_table(html))
 
 
-@pytest.mark.xfail(strict=True, reason="extract_grid keeps the freezebar row as [] when every column is hidden; htmlview's empty <tr> is dropped")
-def test_all_columns_hidden_with_a_frozen_row():
-    model = (2, 1, [[({}, "")], [({}, "")]], set(), {0}, 1, 0, [], False)
+@pytest.mark.parametrize("frozen_cols", [0, 1])
+@pytest.mark.parametrize("frozen_rows", [0, 1])
+@pytest.mark.parametrize("hidden_rows", [set(), {1}])
+def test_all_columns_hidden(frozen_rows, frozen_cols, hidden_rows):
+    model = (2, 1, [[({}, "")], [({}, "")]], hidden_rows, {0}, frozen_rows, frozen_cols, [], False)
     sheet, html = _render(model)
     assert _shape(extract_grid(sheet)) == _shape(extract_table(html))

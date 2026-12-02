@@ -1359,7 +1359,8 @@ or a tab missing from the response, falls back to that tab's htmlview page.
 
 Each rule was found by diffing API cells against `extract_table` on real workbooks.
 - Hidden rows/columns are absent from htmlview. Hidden sheets are absent from its tab list.
-- An empty "freezebar" row follows the frozen rows.
+- An empty "freezebar" row follows the frozen rows, unless every column is hidden: htmlview drops
+  a `<tr>` with no cells, and so does `extract_grid`.
 - htmlview renders the grid to `rowCount` and `columnCount`, including empty or
   formula-padded rows. The one exception seen: a trailing row with nothing in it at all.
 - Merges: colspan leaves empty cells. A rowspan's covered `<td>`s are omitted from later

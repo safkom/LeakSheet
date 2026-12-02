@@ -75,12 +75,6 @@ Pick these up when a user reports one, or as the next fix batch.
 
 ### Open findings from the 2026-11-26 test hardening
 
-- **`_TagIndex` goes stale**: `_cached_own_keys` caches an unnamed era's empty key set and
-  `_backfill_era_name` never evicts it, so a renamed era is not found by its new keys.
-  Strict xfail in `tests/unit/test_parser_units.py` (`TestTagIndexAndOwnKeyCache`).
-- **`_derived_era_names` accepts `"???"`** as an era name. Strict xfail in `TestDerivedEraNames`.
-- **`_absolutize_era_art` leaves `//cdn.example/...` unresolved** instead of `https://`.
-  Strict xfail in `TestAbsolutizeEraArt`.
 - **Unverified suspect**: `extract_grid` may mis-place a merge that spans the frozen-bar row
   (the grid parity property excludes such merges, `tests/property/test_grid_parity.py:81`).
   Not checked against htmlview.
