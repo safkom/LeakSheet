@@ -1019,8 +1019,8 @@ class TestLinkCleaning:
 class TestLinkSplitting:
     """One wire link per URL when a cell holds several."""
 
-    A = "https://pillows.su/f/aaa111"
-    B = "https://pillows.su/f/bbb222"
+    A = "https://pillows.su/f/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    B = "https://pillows.su/f/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
 
     @pytest.mark.parametrize("sep", ["\n", " ", "\r\n", "\t", " \n\n ", "%20", "%0A"])
     def test_separated_urls_split(self, sep):
@@ -1065,7 +1065,7 @@ class TestLinkSplitting:
 
     def test_google_wrapper_is_unwrapped(self):
         from leaksheet.parser import _split_links
-        wrapped = "https://www.google.com/url?q=https%3A%2F%2Fpillows.su%2Ff%2Faaa111&sa=D"
+        wrapped = "https://www.google.com/url?q=https%3A%2F%2Fpillows.su%2Ff%2Fa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1&sa=D"
         assert _split_links(wrapped) == [self.A]
 
     def test_google_wrapper_holding_two_urls_splits(self):

@@ -7,10 +7,10 @@ from hypothesis import strategies as st
 
 from leaksheet.parser import _Cell, _parse_song_row
 
-_ID = st.text(alphabet="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", min_size=10, max_size=24)
+_ID = st.text(alphabet="0123456789abcdef", min_size=32, max_size=32)
 _FILLER = st.sampled_from(["", "see ", "(", "mirror: ", "- "])
 _TAIL = st.sampled_from(["", ".", ",", ")", " and more"])
-_HOST = st.sampled_from(["https://pillows.su/f/", "https://pixeldrain.com/u/"])
+_HOST = st.sampled_from(["https://pillows.su/f/", "https://music.froste.lol/song/"])
 
 
 @given(st.lists(st.tuples(_FILLER, _HOST, _ID, _TAIL), min_size=1, max_size=5, unique_by=lambda t: t[2]))

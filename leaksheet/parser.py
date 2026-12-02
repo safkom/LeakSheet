@@ -1546,22 +1546,65 @@ def _extract_links_from_cell(cell: _Cell) -> list[str]:
     return [link for raw in cell.links for link in _split_links(raw)]
 
 
-_TEXT_URL_RE = re.compile(r"https?://[^\s<>\"]+", re.I | re.A)
+_TEXT_URL_RE = re.compile(r"https?://[^\s<>\"|]+", re.I | re.A)
 _URL_TAIL = ".,;:!?)]}'\"…"
 _MIN_ID_LEN = 8
 _MAX_ID_LEN = 128
+_HEX32_RE = re.compile(r"[0-9a-f]{32}", re.I)
+_YT_HOSTS = frozenset({"youtube.com", "m.youtube.com", "music.youtube.com"})
+_YT_PATH_ID = frozenset({"shorts", "embed", "live", "v"})
+# A typed URL on these hosts must carry the host's own id shape (measured on trackers): a
+# split or truncated id is a different, broken file. The match ends at the id.
+_STRICT_ID_RE = re.compile(
+    r"https?://(?:www\.)?(?:(?:pillows\.su|pillowcase\.su|plwcse\.top)/f/[0-9a-f]{32}"
+    r"|(?:temp\.)?imgur\.gg/f/[a-z0-9]{7}|pixeldrain\.com/u/[a-z0-9]{8}"
+    r"|music\.froste\.lol/song/[0-9a-f]{32}|krakenfiles\.com/view/[a-z0-9]{6,16}/file\.html)",
+    re.I | re.A,
+)
+_STRICT_HOST_RE = re.compile(
+    r"https?://(?:www\.)?(?:pillows\.su|pillowcase\.su|plwcse\.top|(?:temp\.)?imgur\.gg|pixeldrain\.com"
+    r"|music\.froste\.lol|krakenfiles\.com)/",
+    re.I | re.A,
+)
 
 
-def _url_id(url: str) -> str:
-    """The file id of *url*: its Drive ``id=`` or its last path segment."""
+def _link_key(url: str) -> tuple[str, str, str, str, str]:
+    """(family, scope, id, canonical form, host+path): one key per file whatever the URL form.
+
+    Stream hosts key on what /stream resolves them to; i.imgur.gg/<id>-<name> is the file
+    imgur.gg/f/<id> (the id leads the name).
+    """
     parts = urlsplit(url)
-    drive_id = parse_qs(parts.query).get("id")
-    return drive_id[0] if drive_id else parts.path.rstrip("/").rpartition("/")[2]
-
-
-def _url_norm(url: str) -> str:
-    parts = urlsplit(url)
-    return f"{parts.netloc.lower().removeprefix('www.')}{parts.path.rstrip('/')}?{parts.query}"
+    host = (parts.hostname or "").lower().removeprefix("www.")
+    host = "x.com" if host in {"twitter.com", "mobile.twitter.com"} else host
+    segs = [x for x in parts.path.split("/") if x]
+    raw = f"{host}{parts.path.rstrip('/')}".lower()
+    if host == "i.imgur.gg" and segs:
+        uid = segs[0].partition("-")[0].partition(".")[0]
+        return "play", "", uid, f"https://imgur.gg/api/file/{uid}", raw
+    # Mirror hosts of the pillows file store (pillows.zip, onlyfiles.io, ...) share its /f/<hex32> ids.
+    if len(segs) == 2 and segs[0] == "f" and _HEX32_RE.fullmatch(segs[1]):
+        return "f32", "", segs[1].lower(), f"f32:{segs[1].lower()}", raw
+    stream = resolve_stream_url(url)
+    if stream:
+        return "play", "", stream.rpartition("/")[2].rpartition("=")[2], stream, raw
+    yt = ""
+    if host == "youtu.be" and segs:
+        yt = segs[0]
+    elif host in _YT_HOSTS:
+        yt = (parse_qs(parts.query).get("v") or [""])[0] if segs[:1] == ["watch"] else (
+            segs[1] if len(segs) > 1 and segs[0] in _YT_PATH_ID else "")
+    if yt:
+        return "yt", "", yt, f"yt:{yt}", raw
+    if host == "soundcloud.com":
+        return "sc", segs[0].lower() if segs else "", segs[-1].lower() if segs else "", f"sc:{parts.path.lower().rstrip('/')}", raw
+    if host == "open.spotify.com":
+        segs = [x for x in segs if not x.startswith("intl-")]
+        if len(segs) >= 2:
+            return "spotify", segs[0], segs[1], f"spotify:{segs[0]}/{segs[1]}", raw
+    drive_id = (parse_qs(parts.query).get("id") or [""])[0]
+    uid = drive_id or (segs[-1] if segs else "")
+    return "url", host, uid, f"{host}{parts.path.rstrip('/')}?{parts.query}", raw
 
 
 def _within_two_edits(a: str, b: str) -> bool:
@@ -1579,37 +1622,52 @@ def _within_two_edits(a: str, b: str) -> bool:
     return prev[-1] <= 2
 
 
-def _is_kept_copy(url: str, kept: Iterable[str]) -> bool:
-    """Whether *url* repeats, truncates or mistypes a link in *kept* (docs/decisions.md::parser.py::_text_links)."""
-    norm, uid = _url_norm(url), _url_id(url)
-    for other in kept:
-        if _url_norm(other).startswith(norm):
+def _is_kept_copy(key: tuple[str, ...], kept: Iterable[tuple[str, ...]]) -> bool:
+    """Whether *key* is the same file as, a truncation of, or a typo of a key in *kept*
+    (docs/decisions.md::parser.py::_text_links)."""
+    family, scope, uid, canon, raw = key
+    for o_family, o_scope, o_id, o_canon, o_raw in kept:
+        if o_canon == canon or ("/" in raw and o_raw.startswith(raw)):
             return True
-        other_id = _url_id(other)
-        if min(len(uid), len(other_id)) >= _MIN_ID_LEN and max(len(uid), len(other_id)) <= _MAX_ID_LEN \
-                and _within_two_edits(uid, other_id):
+        if (o_family, o_scope) != (family, scope):
+            continue
+        if min(len(uid), len(o_id)) < _MIN_ID_LEN or max(len(uid), len(o_id)) > _MAX_ID_LEN:
+            continue
+        if o_id.startswith(uid) or _within_two_edits(uid, o_id):
             return True
     return False
 
 
+def _typed_url(raw: str) -> str:
+    """The URL typed in text, cut to the host's id where the host has a known id shape;
+    "" when a strict host's id is not of that shape."""
+    url = raw.rstrip(_URL_TAIL)
+    if _STRICT_HOST_RE.match(url):
+        m = _STRICT_ID_RE.match(url)
+        return m.group() if m else ""
+    return url
+
+
 def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
     """(url, line) of each URL typed in the cell text that *kept* does not already hold."""
-    kept = list(kept)
+    held = [_link_key(u) for u in kept]
     seen: set[str] = set()
     found: list[tuple[str, int]] = []
     for line_num, line in enumerate(cell.text.split("\n")):
         for m in _TEXT_URL_RE.finditer(line):
-            for url in _split_links(m.group().rstrip(_URL_TAIL)):
-                if url not in seen and not _is_kept_copy(url, kept):
-                    seen.add(url)
+            for url in _split_links(_typed_url(m.group())):
+                key = _link_key(url)
+                if key[3] not in seen and not _is_kept_copy(key, held):
+                    seen.add(key[3])
                     found.append((url, line_num))
     return found
 
 
-def _cell_links(cell: _Cell) -> list[str]:
-    """The links of a link cell: its hrefs, then URLs typed in its text."""
+def _cell_links(cell: _Cell, held: Iterable[str] = ()) -> list[str]:
+    """The links of a link cell: its hrefs, then URLs typed in its text that neither they
+    nor *held* (the row's other hrefs) already hold."""
     hrefs = _extract_links_from_cell(cell)
-    return hrefs + [url for url, _ in _text_links(cell, hrefs)]
+    return hrefs + [url for url, _ in _text_links(cell, [*hrefs, *held])]
 
 
 def _set_part_keys(parts: Iterable[str], era: Era, target: dict[str, Era]) -> None:
@@ -2804,9 +2862,12 @@ def _song_availability(row: list[_Cell], col_map: dict[str, int]) -> tuple[str, 
 def _song_links(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell, source_listen: list[str]) -> list[str]:
     """The links cell, alternate links cell, Sources listen links and the notes cell,
     merged in that order without duplicates."""
+    cells = {key: _get_cell(row, col_map[key]) for key in ("links", "alt_links") if key in col_map}
+    # Typed URLs are checked against every href of the row, not only their own cell's.
+    held = [u for cell in (*cells.values(), notes_cell) for u in _extract_links_from_cell(cell)] + source_listen
+
     def column_links(key: str) -> list[str]:
-        idx = col_map.get(key)
-        return _cell_links(_get_cell(row, idx)) if idx is not None else []
+        return _cell_links(cells[key], held) if key in cells else []
 
     return list(dict.fromkeys(
         column_links("links") + column_links("alt_links") + source_listen + _extract_links_from_cell(notes_cell)

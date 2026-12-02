@@ -101,10 +101,15 @@ drops them in one place. The apps check again (`SafariItem.isWebURL`) for cached
 
 A link cell's text can hold URLs its hrefs lack (a text-only cell, an extra line, or a visible
 URL naming a different file than its href), so `_cell_links`, the Sources column and misc
-links read both. A text URL is skipped when a kept link already repeats it, extends it
-(a truncated display) or has a file id within two edits of it with at least 8 characters:
-hand-typed display text carries typos while the href is right, and adding those would add
-broken links. The notes cell is not read this way: its text mentions URLs as prose.
+links read both. Links compare on `_link_key` (family, id): one file in another URL form
+(youtu.be vs watch, temp.imgur.gg vs imgur.gg, i.imgur.gg/<id>-<name> vs imgur.gg/f/<id>,
+pillows mirror hosts, twitter vs x, SoundCloud path case, Spotify query or intl path) is the
+same file. A typed URL is skipped when any href of the row repeats it, extends it (a truncated
+display) or has an id within two edits (at least 8 characters): hand-typed text carries typos
+while the href is right. On the stream hosts a typed URL must carry the host's id shape
+(pillows 32 hex, imgur.gg 7, pixeldrain 8): a split or truncated id is a broken file, so it
+is dropped and a word glued after a full id is cut. The notes cell is not read this way:
+its text mentions URLs as prose.
 
 ## parser.py::sources-as-links — listen links versus evidence
 

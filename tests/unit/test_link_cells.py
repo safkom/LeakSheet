@@ -18,11 +18,11 @@ from leaksheet.parser import (
     parse_misc_tab,
 )
 
-A = "https://pillows.su/f/Aa11Bb22Cc33"
+A = "https://pillows.su/f/" + "a1" * 16
 B = "https://pixeldrain.com/u/Dd44Ee55"
-C = "https://pillows.su/f/Ff66Gg77Hh88"
-D = "https://pillows.su/f/Ii99Jj00Kk11"
-TYPO = "https://pillows.su/f/Aa11Bb22Cc34"
+C = "https://pillows.su/f/" + "c3" * 16
+D = "https://pillows.su/f/" + "d4" * 16
+TYPO = A[:-1] + "0"
 SHOT = "https://shots.example/i/abc"
 
 
@@ -147,3 +147,83 @@ def test_an_audio_row_ignores_a_hyperlink_in_another_cell():
     row = [_Cell(text="Moon Tape"), _Cell(), _Cell(), _Cell(text="HQ", links=["https://forum.example/t/1"], link_lines=[0])]
     v = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2, "quality": 3})
     assert v.links == [] and v.sources == []
+
+
+YT = "dQw4w9WgXcQ"
+SP_ID = "4uLU6hMCjMI75M1A2tKUQC"
+HEX = "0123456789abcdef0123456789abcdef"
+
+# (href, typed text) naming the same file in another form: the typed URL adds nothing.
+SAME_FILE = {
+    "youtube watch vs youtu.be with time": (f"https://www.youtube.com/watch?v={YT}", f"https://youtu.be/{YT}?t=42"),
+    "youtu.be vs watch": (f"https://youtu.be/{YT}", f"https://www.youtube.com/watch?v={YT}&feature=share"),
+    "youtube shorts vs watch": (f"https://youtube.com/shorts/{YT}", f"https://www.youtube.com/watch?v={YT}"),
+    "temp host vs imgur.gg": ("https://imgur.gg/f/Ab3dE5g", "https://temp.imgur.gg/f/Ab3dE5g"),
+    "i.imgur.gg named file vs imgur.gg": ("https://imgur.gg/f/Ab3dE5g", "https://i.imgur.gg/Ab3dE5g-clip_name.mp4"),
+    "pillows alias hosts": (f"https://pillows.su/f/{HEX}", f"https://pillowcase.su/f/{HEX}"),
+    "soundcloud path case": ("https://soundcloud.com/Nova-Vale/Moon-Tape", "https://soundcloud.com/nova-vale/moon-tape"),
+    "spotify with tracking query": (f"https://open.spotify.com/track/{SP_ID}", f"https://open.spotify.com/track/{SP_ID}?si=abc"),
+    "spotify intl path": (f"https://open.spotify.com/track/{SP_ID}", f"https://open.spotify.com/intl-de/track/{SP_ID}"),
+    "truncated display": ("https://youtube.com/channel/UCmoonvale12345", "https://youtube.com/channel/UCmoonva"),
+}
+
+# typed text one edit from the href's id: a typo, not a second file.
+TYPOS = {
+    "youtube": (f"https://www.youtube.com/watch?v={YT}", f"https://www.youtube.com/watch?v={YT}A"),
+    "youtu.be": (f"https://youtu.be/{YT}", f"https://youtu.be/{YT[:-1]}Z"),
+    "spotify": (f"https://open.spotify.com/track/{SP_ID}", f"https://open.spotify.com/track/{SP_ID[:-1]}Z"),
+    "pillows": (f"https://pillows.su/f/{HEX}", f"https://pillows.su/f/{HEX[:-1]}e"),
+}
+
+
+def _link_cell(href: str, text: str) -> _Cell:
+    return _Cell(text=text, links=["https://www.google.com/url?q=" + quote(href, safe="")], link_lines=[0])
+
+
+@pytest.mark.parametrize("case", {**SAME_FILE, **{f"typo {k}": v for k, v in TYPOS.items()}})
+def test_a_typed_url_for_a_file_the_href_holds_is_not_a_second_link(case):
+    href, typed = {**SAME_FILE, **{f"typo {k}": v for k, v in TYPOS.items()}}[case]
+    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, typed)]
+    assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
+
+
+@pytest.mark.parametrize("typed", [
+    "https://pillows.su/f/c7e6 c345 d1f2",                 # an id split by a space
+    "https://pillows.su/f/" + HEX + "Link",                # a word glued on: the id is cut clean
+    "https://pixeldrain.com/u/abc",                        # too short for the host's ids
+    "https://imgur.gg/f/abc",
+])
+def test_a_typed_url_on_a_playable_host_needs_that_hosts_id_shape(typed):
+    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(text=typed)]
+    links = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links
+    assert links in ([], [f"https://pillows.su/f/{HEX}"])
+
+
+def test_a_pipe_ends_a_typed_url():
+    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(text=f"https://youtu.be/{YT}|Link")]
+    assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [f"https://youtu.be/{YT}"]
+
+
+def test_a_mirror_host_with_the_same_file_id_is_the_same_file():
+    href, typed = f"https://pillows.su/f/{HEX}", f"https://pillows.zip/f/{HEX}"
+    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, typed)]
+    assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
+
+
+def test_a_typed_url_is_checked_against_the_hrefs_of_the_whole_row():
+    typo = f"https://pillows.su/f/{HEX[:-1]}e"
+    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(text=typo), _link_cell(f"https://pillows.su/f/{HEX}", "x")]
+    links = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2, "alt_links": 3}).links
+    assert links == [f"https://pillows.su/f/{HEX}"]
+
+
+def test_a_typed_soundcloud_slug_one_edit_from_the_href_is_not_a_second_link():
+    href = "https://soundcloud.com/nova-vale/moon-tape-prod-nova"
+    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, href + "d")]
+    assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
+
+
+def test_twitter_and_x_hosts_name_the_same_post():
+    href = "https://x.com/nova_vale/status/1234567890123"
+    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, href.replace("x.com", "twitter.com"))]
+    assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
