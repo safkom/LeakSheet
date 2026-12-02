@@ -94,8 +94,17 @@ From the 2026-07-20 TrackerHub sweep, all user-confirmed:
 Tracker cells are untrusted and the apps open every link they get: `javascript:`, `file:`, `smb:`
 and `x-apple.systempreferences:` URLs crash `SFSafariViewController` on iOS and run URL handlers
 through `NSWorkspace` on macOS. `_clean_link` returns "" for anything that is not http(s), after
-unwrapping a Google `url?q=`, so every producer (rows, Source column, notes, notices, misc tabs)
+unwrapping Google `url?q=` wrappers (nested ones too, and an inner `q%3D`), so every producer (rows, Source column, notes, notices, misc tabs)
 drops them in one place. The apps check again (`SafariItem.isWebURL`) for cached or older payloads.
+
+## parser.py::_text_links — URLs typed in a link cell
+
+A link cell's text can hold URLs its hrefs lack (a text-only cell, an extra line, or a visible
+URL naming a different file than its href), so `_cell_links`, the Sources column and misc
+links read both. A text URL is skipped when a kept link already repeats it, extends it
+(a truncated display) or has a file id within two edits of it with at least 8 characters:
+hand-typed display text carries typos while the href is right, and adding those would add
+broken links. The notes cell is not read this way: its text mentions URLs as prose.
 
 ## parser.py::sources-as-links — listen links versus evidence
 
@@ -110,6 +119,10 @@ A column's header does not settle what its URLs are, so two rules route them:
   and Kendrick, with extensionless ids). Streamable links stay `links`: the
   tracker may still link the file, and the app's Play fails visibly when it is
   not audio. Demoting every URL hid real files on rows marked Rumored.
+
+- A no-audio row also keeps a hyperlink from any cell other than name, notes, links, alt
+  links and sources in `sources` (a proof link on the Quality cell). The name cell never
+  feeds `links`.
 
 `tests/_health.py` flags a tracker where under 5% of versions have any listen
 link, which is how a misread link column shows up. Links on hosts `/stream`
@@ -1368,9 +1381,10 @@ Each rule was found by diffing API cells against `extract_table` on real workboo
 - `\r\n` and lone `\r` render as line breaks. C0/C1 control characters render as U+FFFD.
 - A cell with `hyperlink` renders as one anchor around all its text, whatever its runs say.
   Otherwise each link run (and smart chip) is an anchor. Run offsets are UTF-16 units.
-- Every href comes wrapped in `google.com/url?q=`, and `_clean_link` unwraps it exactly
-  once. API links are wrapped the same way, so a link the sheet stores as a pasted Google
-  redirect stays as htmlview shows it instead of being unwrapped twice.
+- Every href comes wrapped in `google.com/url?q=`, and `_clean_link` unwraps wrappers until
+  none is left (at most 4). API links are wrapped the same way, so both sources give the same
+  link, including a pasted Google redirect stored in the sheet, which would otherwise keep
+  its wrapper and lose the playable URL inside.
 - Frozen columns: htmlview puts an empty freezebar `<td>` after the frozen columns of every
   row (the horizontal freezebar row gets one too).
 - A checkbox renders no text in htmlview; the API's `formattedValue` is TRUE/FALSE, so cells

@@ -132,10 +132,10 @@ class TestLinks:
             {"startIndex": 4, "chip": {"richLinkProperties": {"uri": "https://drive.example/f"}}}]}
         assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == ["https://drive.example/f"]
 
-    def test_a_stored_google_redirect_link_unwraps_once_like_htmlview(self):
+    def test_a_stored_google_redirect_link_unwraps_like_htmlview(self):
         stored = "https://www.google.com/url?q=https://a.example/x&sa=D"
         cell = {"formattedValue": stored, "hyperlink": stored}
-        assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == [stored]
+        assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == ["https://a.example/x"]
 
 
 class TestParity:

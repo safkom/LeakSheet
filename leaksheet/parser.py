@@ -17,7 +17,7 @@ from functools import lru_cache, partial
 from typing import Callable, Iterable
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, unquote_plus, urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote_plus, urljoin, urlparse, urlsplit
 
 
 from leaksheet.config import COLUMN_ALIASES
@@ -1437,6 +1437,8 @@ def _acronym(era_key: str) -> str:
 # ---------------------------------------------------------------------------
 
 _REDIRECT_Q_RE = re.compile(r"(?:^|&)q=([^&]+)")
+_NESTED_Q_RE = re.compile(r"(?:^|&)q(?:=|%3d)([^&]+)", re.I)
+_MAX_WRAPPER_DEPTH = 4
 _HTTP_RE = re.compile(r"https?://[^\s/]", re.I | re.A)
 
 
@@ -1446,12 +1448,16 @@ def _clean_link(url: str) -> str:
     Google Sheets wraps links as: https://www.google.com/url?q=REAL_URL&...
     """
     url = url.strip()
-    if "google.com/url" in url:
+    for depth in range(_MAX_WRAPPER_DEPTH):
+        # Only a URL that is itself a wrapper unwraps again: a web.archive payload keeps its own.
+        if "google.com/url" not in url or (depth and not _GOOGLE_WRAPPER_RE.match(url)):
+            break
         # Same result as parse_qs(urlparse(url).query)["q"][0], at a fraction of the cost.
         query = url.partition("#")[0].partition("?")[2]
-        m = _REDIRECT_Q_RE.search(query)
-        if m:
-            url = unquote_plus(m.group(1)).strip()
+        m = (_NESTED_Q_RE if depth else _REDIRECT_Q_RE).search(query)
+        if not m:
+            break
+        url = unquote_plus(m.group(1)).strip()
     # docs/decisions.md::parser.py::_clean_link
     return url if _HTTP_RE.match(url) else ""
 
@@ -1538,6 +1544,72 @@ def _split_links(url: str) -> list[str]:
 def _extract_links_from_cell(cell: _Cell) -> list[str]:
     """Get cleaned links from a cell, one per URL."""
     return [link for raw in cell.links for link in _split_links(raw)]
+
+
+_TEXT_URL_RE = re.compile(r"https?://[^\s<>\"]+", re.I | re.A)
+_URL_TAIL = ".,;:!?)]}'\"…"
+_MIN_ID_LEN = 8
+_MAX_ID_LEN = 128
+
+
+def _url_id(url: str) -> str:
+    """The file id of *url*: its Drive ``id=`` or its last path segment."""
+    parts = urlsplit(url)
+    drive_id = parse_qs(parts.query).get("id")
+    return drive_id[0] if drive_id else parts.path.rstrip("/").rpartition("/")[2]
+
+
+def _url_norm(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.netloc.lower().removeprefix('www.')}{parts.path.rstrip('/')}?{parts.query}"
+
+
+def _within_two_edits(a: str, b: str) -> bool:
+    """Whether *a* and *b* differ by at most two insertions, deletions or substitutions."""
+    if abs(len(a) - len(b)) > 2:
+        return False
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        if min(cur) > 2:
+            return False
+        prev = cur
+    return prev[-1] <= 2
+
+
+def _is_kept_copy(url: str, kept: Iterable[str]) -> bool:
+    """Whether *url* repeats, truncates or mistypes a link in *kept* (docs/decisions.md::parser.py::_text_links)."""
+    norm, uid = _url_norm(url), _url_id(url)
+    for other in kept:
+        if _url_norm(other).startswith(norm):
+            return True
+        other_id = _url_id(other)
+        if min(len(uid), len(other_id)) >= _MIN_ID_LEN and max(len(uid), len(other_id)) <= _MAX_ID_LEN \
+                and _within_two_edits(uid, other_id):
+            return True
+    return False
+
+
+def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
+    """(url, line) of each URL typed in the cell text that *kept* does not already hold."""
+    kept = list(kept)
+    seen: set[str] = set()
+    found: list[tuple[str, int]] = []
+    for line_num, line in enumerate(cell.text.split("\n")):
+        for m in _TEXT_URL_RE.finditer(line):
+            for url in _split_links(m.group().rstrip(_URL_TAIL)):
+                if url not in seen and not _is_kept_copy(url, kept):
+                    seen.add(url)
+                    found.append((url, line_num))
+    return found
+
+
+def _cell_links(cell: _Cell) -> list[str]:
+    """The links of a link cell: its hrefs, then URLs typed in its text."""
+    hrefs = _extract_links_from_cell(cell)
+    return hrefs + [url for url, _ in _text_links(cell, hrefs)]
 
 
 def _set_part_keys(parts: Iterable[str], era: Era, target: dict[str, Era]) -> None:
@@ -2702,11 +2774,17 @@ def _song_sources(row: list[_Cell], sources_idx: int | None, has_link_column: bo
         line_num = src_cell.link_lines[link_idx] if link_idx < len(src_cell.link_lines) else -1
         label = src_lines[line_num].strip() if 0 <= line_num < len(src_lines) else ""
         for cleaned in _split_links(link):
-            if not has_link_column and resolve_stream_url(cleaned):
-                listen.append(cleaned)
-            else:
-                sources.append(SourceRef(label=label, url=cleaned))
+            _route_source(cleaned, label, has_link_column, sources, listen)
+    for url, line_num in _text_links(src_cell, _extract_links_from_cell(src_cell)):
+        _route_source(url, src_lines[line_num].strip(), has_link_column, sources, listen)
     return sources, listen
+
+
+def _route_source(url: str, label: str, has_link_column: bool, sources: list[SourceRef], listen: list[str]) -> None:
+    if not has_link_column and resolve_stream_url(url):
+        listen.append(url)
+    else:
+        sources.append(SourceRef(label=label, url=url))
 
 
 def _song_availability(row: list[_Cell], col_map: dict[str, int]) -> tuple[str, str, bool | None, int | None]:
@@ -2728,7 +2806,7 @@ def _song_links(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell, so
     merged in that order without duplicates."""
     def column_links(key: str) -> list[str]:
         idx = col_map.get(key)
-        return _extract_links_from_cell(_get_cell(row, idx)) if idx is not None else []
+        return _cell_links(_get_cell(row, idx)) if idx is not None else []
 
     return list(dict.fromkeys(
         column_links("links") + column_links("alt_links") + source_listen + _extract_links_from_cell(notes_cell)
@@ -2742,6 +2820,26 @@ def _move_unplayable_to_sources(links: list[str], sources: list[SourceRef]) -> l
     playable = {u: _playable_no_audio(u) for u in links}
     sources += [SourceRef(url=u) for u in links if u not in known and not playable[u]]
     return [u for u in links if playable[u]]
+
+
+_LINK_COLUMNS = ("name", "notes", "links", "alt_links", "sources")
+
+
+def _add_stray_sources(row: list[_Cell], col_map: dict[str, int], sources: list[SourceRef]) -> None:
+    """A no-audio row keeps a hyperlink from any other cell as a source (docs/decisions.md::parser.py::sources-as-links)."""
+    claimed = {col_map.get(key) for key in _LINK_COLUMNS}
+    known = {s.url for s in sources}
+    for idx, cell in enumerate(row):
+        if idx in claimed:
+            continue
+        lines = cell.text.split("\n")
+        for link_idx, raw in enumerate(cell.links):
+            line_num = cell.link_lines[link_idx] if link_idx < len(cell.link_lines) else -1
+            label = lines[line_num].strip() if 0 <= line_num < len(lines) else ""
+            for url in _split_links(raw):
+                if url not in known:
+                    known.add(url)
+                    sources.append(SourceRef(label=label, url=url))
 
 
 def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | None:
@@ -2770,6 +2868,7 @@ def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | 
     avail_text, quality_text, streaming, rating = _song_availability(row, col_map)
     if _has_no_audio(avail_text, quality_text):
         merged_links = _move_unplayable_to_sources(merged_links, sources)
+        _add_stray_sources(row, col_map, sources)
 
     return SongVersion(
         name=title,
@@ -3141,17 +3240,12 @@ def _misc_known_eras(
 
 
 def _misc_links(row: list[_Cell], col_map: dict[str, int]) -> list[str]:
-    """Parsed <a href> targets, else URL-ish text."""
+    """Parsed <a href> targets and URLs typed in the cell."""
     links_idx = col_map.get("links", -1)
     if not 0 <= links_idx < len(row):
         return []
     cell = row[links_idx]
-    links = [l for raw in cell.links for l in _split_links(raw)]
-    if not links:
-        text = cell.text.strip()
-        if text.startswith(("http://", "https://")):
-            links = _split_links(text)
-    return [l for l in links if l]
+    return _cell_links(cell)
 
 
 def _misc_optional(field: str, val: str) -> str | None:
