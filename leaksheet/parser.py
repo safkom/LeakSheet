@@ -3220,6 +3220,34 @@ _MISC_COLUMN_ALIASES = {
     "link(s)": "links",
     "link": "links",
     "sources": "links",  # Travis Stems' link column
+    "main links": "links",
+    "main link": "links",
+    "streaming links": "links",
+    "streaming link": "links",
+    "download links": "links",
+    "download link": "links",
+    "alternate links": "alt_links",
+    "alternate link": "alt_links",
+    "alt links": "alt_links",
+    "alt link": "alt_links",
+    "alt. links": "alt_links",
+    "alt. link": "alt_links",
+    "mirror links": "alt_links",
+    "mirror link": "alt_links",
+    "availability": "available",
+    "availablity": "available",  # sic
+    "availablitity": "available",  # sic
+    "available?": "available",
+    "available type": "available",
+    "released / unreleased": "available",
+    "surface date": "date",
+    "surfaced date": "date",
+    "release / leak date": "date",
+    "release/leak date": "date",
+    "streaming?": "streaming",
+    "on streaming?": "streaming",
+    "lenght": "length",  # sic
+    "track lenght": "length",  # sic
     # Deliberately unmapped (no MiscEntry field, dropped): BPM, Key
     # (Ye/Kendrick Stems), Made By/Creator (Fakes).
 }
@@ -3308,11 +3336,12 @@ def _misc_known_eras(
 
 def _misc_links(row: list[_Cell], col_map: dict[str, int]) -> list[str]:
     """Parsed <a href> targets and URLs typed in the cell."""
-    links_idx = col_map.get("links", -1)
-    if not 0 <= links_idx < len(row):
-        return []
-    cell = row[links_idx]
-    return _cell_links(cell)
+    out: list[str] = []
+    for field in ("links", "alt_links"):
+        idx = col_map.get(field, -1)
+        if 0 <= idx < len(row):
+            out += [u for u in _cell_links(row[idx]) if u not in out]
+    return out
 
 
 def _misc_optional(field: str, val: str) -> str | None:

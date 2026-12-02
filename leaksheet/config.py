@@ -216,6 +216,17 @@ COLUMN_ALIASES: dict[str, str] = {
     # Header variants seen in the ArtistGrid sweep
     "category": "type",
     "availablity": "available_length",  # sic
+    "availablitity": "available_length",  # sic
+    "available lenght": "available_length",  # sic
+    "available type": "available_length",  # a space after "available" blocks the prefix rule
+    '"avaliability!"': "available_length",  # sic, quotes and bang included
+    "track lenght": "track_length",  # sic
+    "song length": "track_length",
+    "release / leak date": "leak_date",
+    "release/leak date": "leak_date",
+    "recorded date": "date_of_recording",
+    "download link": "links",
+    "download links": "links",
     "track notes": "notes",
     "notes and information": "notes",
     "description / notes": "notes",

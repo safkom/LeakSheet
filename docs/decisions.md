@@ -1504,3 +1504,12 @@ fixed, never tested around.
 `nightly` (2,000). Choose one with `HYPOTHESIS_PROFILE`. The Schemathesis fuzz in
 `tests/api/test_schema_fuzz.py` takes its example count from the active profile, so the
 `nightly-hardening` CI job deepens it as well.
+
+## parser.py::_MISC_COLUMN_ALIASES — link, availability and date headers
+
+Content tabs read the headers the main tab already knows (`Main Links`, `Availability`,
+`Availablity`, `Surface Date`, `Released / Unreleased`, `Streaming?`) plus sic spellings.
+A header outside the table drops its whole column silently, so the sweep that found the
+gap is `tests/unit/test_column_alias_census.py`: every spelling maps or is listed as ignored.
+`alt_links` has no wire field of its own on content tabs: `_misc_links` appends it to `links`.
+`Status` stays unmapped on content tabs: it names release status as often as availability.
