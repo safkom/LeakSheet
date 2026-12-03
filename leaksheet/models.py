@@ -81,6 +81,21 @@ def strip_leading_symbols(name: str) -> str:
 # Several tags on one row are stored joined by this separator; no tag contains a comma.
 VERSION_TAG_JOIN = ", "
 
+# Descriptive tags name a different cut (a video, a tour mix, a style), so they stay in the
+# song identity: docs/decisions.md::models.py::VERSION_TAG_PATTERN
+DESCRIPTIVE_TAGS = (
+    "Music Video", "Tour Version", "Tour Mix", "Rehearsal", "Promotional Demo", "Sample Clearance Version",
+    "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice", "Freestyle",
+)
+_DESCRIPTIVE_KEYS = frozenset(t.lower() for t in DESCRIPTIVE_TAGS)
+
+
+def descriptive_tags(version_tag: str | None) -> list[str]:
+    """The descriptive tags of a joined version tag, in a fixed order, each once."""
+    found = {t.lower(): t for t in (version_tag or "").split(VERSION_TAG_JOIN) if t.lower() in _DESCRIPTIVE_KEYS}
+    return [found[k] for k in sorted(found)]
+
+
 # Version tags like [V1], [Alt.], [Radio Mix], [MASTER] — form list:
 # docs/decisions.md::models.py::VERSION_TAG_PATTERN
 VERSION_TAG_PATTERN = re.compile(
@@ -104,10 +119,7 @@ VERSION_TAG_PATTERN = re.compile(
     # the tag-stripped name, "X [Demo 8]" and "X [Demo 9]" would become two songs.
     # Demo, Demo 1, Demos, Demos 2-5, Demo 3 - Piano, Demo 3 / Piano
     r"|Demos?(?:\s+\d+(?:\s*-\s*\d+)?)?(?:\s*[-/]\s*[^\[\]\s][^\[\]]*)?"
-    r"|Promotional Demo"
-    # Descriptive tags (owner decision): they name a version of the song, not an alias.
-    r"|Music Video|Tour Version|Tour Mix|Rehearsal|Sample Clearance Version|EDM Remix"
-    r"|Jersey Club|Rock Style|Deep Voice|Freestyle"
+    + "".join(f"|{re.escape(t)}" for t in DESCRIPTIVE_TAGS) +
     r"|OG File"
     r"|Instrumental"
     r"|Rough Mix"

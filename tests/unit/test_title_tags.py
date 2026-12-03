@@ -11,8 +11,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from leaksheet.models import Era, SongVersion, extract_version_tag, version_sort_key
-from leaksheet.parser import _add_version_to_era, _Cell, _parse_song_row
+from leaksheet.models import Era, Section, SongVersion, extract_version_tag, version_sort_key
+from leaksheet.parser import _add_version_to_era, _Cell, _parse_song_row, _song_match_key
 
 # Every shape the pattern reads: the older families, the shapes it missed, and the
 # descriptive tags the owner counts as version tags (docs/decisions.md::VERSION_TAG_PATTERN).
@@ -39,7 +39,12 @@ def test_bracketed_aliases_stay_in_the_title(label):
     assert extract_version_tag(f"Moon Tape [{label}]") == (None, f"Moon Tape [{label}]")
 
 
-@pytest.mark.parametrize("first,second", list(itertools.permutations(TAGS, 2)))
+# One tag per shape family, both orders; the Hypothesis round trip below mixes every tag.
+PAIR_TAGS = ["V1", "V2-25", "V3?", "V?-V4", "V3-V5?", "OG", "Demo 3 - Piano", "Demos 2-5", "File 2", "Tagged", "Unfinished",
+             "Music Video", "Clean", "Song 2"]
+
+
+@pytest.mark.parametrize("first,second", list(itertools.permutations(PAIR_TAGS, 2)))
 def test_every_pair_of_tags_is_read_in_sheet_order(first, second):
     assert extract_version_tag(f"Moon Tape [{first}] [{second}]") == (f"{first}, {second}", "Moon Tape")
 
@@ -127,9 +132,47 @@ def test_og_and_master_file_rows_are_one_song():
 
 
 @pytest.mark.parametrize("a,b", [("Glass House [V?-V4]", "Glass House"), ("Glass House [Demo 3 - Piano]", "Glass House [Demo 4]"),
-                                 ("Glass House [Music Video]", "Glass House [V2]"), ("Glass House [V3?]", "Glass House [V3]")])
+                                 ("Glass House [V3?]", "Glass House [V3]")])
 def test_a_tag_shape_no_longer_splits_the_song(a, b):
     assert len(_songs(a, b)) == 1
+
+
+# Descriptive tags fill version_tag but stay in the song identity: a music video is not the audio song.
+DESCRIPTIVE = ["Music Video", "Tour Version", "Tour Mix", "Rehearsal", "Promotional Demo", "Sample Clearance Version",
+               "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice", "Freestyle"]
+
+
+@pytest.mark.parametrize("tag", DESCRIPTIVE)
+def test_a_descriptive_tag_keeps_its_row_a_separate_song(tag):
+    plain, tagged = _songs("Glass House", f"Glass House [{tag}]")
+    assert plain.song_key == "glass house" and plain.base_name == "Glass House"
+    assert tagged.song_key == f"glass house [{tag.lower()}]" and tagged.base_name == f"Glass House [{tag}]"
+    v = tagged.versions[0]
+    assert (v.name, v.version_tag) == ("Glass House", tag)
+
+
+@pytest.mark.parametrize("tag", DESCRIPTIVE)
+def test_rows_with_one_descriptive_tag_form_one_song(tag):
+    songs = _songs(f"Glass House [{tag}]", f"Glass House [{tag}] [V2]", f"Glass House [V3] [{tag}]")
+    assert len(songs) == 1 and len(songs[0].versions) == 3
+
+
+def test_different_descriptive_tags_are_different_songs():
+    assert len(_songs("Glass House [Music Video]", "Glass House [Tour Mix]")) == 2
+
+
+def test_the_song_key_drops_version_tags_but_keeps_descriptive_ones():
+    assert _song_match_key("Glass House [V2] [OG]") == "glass house"
+    assert _song_match_key("Glass House [Music Video] [V2]") == "glass house [music video]"
+
+
+def test_a_section_of_music_videos_keeps_its_rows():
+    era, index = Era(name="E", sections=[Section(name="Songs")]), {}
+    _add_version_to_era(era, _row("Glass House [V1]"), index)
+    era.sections.append(Section(name="Music Videos"))
+    for text in ("Glass House [Music Video]", "Moon Tape [Music Video]"):
+        _add_version_to_era(era, _row(text), index)
+    assert [len(sec.songs) for sec in era.sections] == [1, 2]
 
 
 def _joined(*rows: str):

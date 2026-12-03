@@ -705,11 +705,15 @@ seen across trackers:
 - `Song 1, Song 2` — ordered song variants (Carti tracker)
 - `V3?, V??, V?-V4, V3-V5?` — uncertain version numbers
 - `OG, File 2, Tagged, Pre-Master` — file labels; `Demos, Demos 2-5, Demo 3 - Piano, Demo 3 / Piano`
-- Descriptive tags, owner decision 2026-12: `Music Video, Tour Version, Tour Mix, Rehearsal,
-  Promotional Demo, Sample Clearance Version, EDM Remix` and the style tags `Jersey Club,
-  Rock Style, Deep Voice, Freestyle`. They name a version of the song, so rows differing only by
-  one group under one song (a music video joins its audio song, even across sections). Bracketed
-  aliases (`[AKA: …]`, `[Mixed: …]`, `[X cover]`) are not tags and stay in the title.
+- Descriptive tags, owner decision 2026-12 (`DESCRIPTIVE_TAGS` in models.py): `Music Video, Tour
+  Version, Tour Mix, Rehearsal, Promotional Demo, Sample Clearance Version, EDM Remix` and the
+  style tags `Jersey Club, Rock Style, Deep Voice, Freestyle`. They fill `version_tag` and leave
+  the version's `name`, but stay in the song identity: `song_key` and `base_name` keep them
+  (`X [Music Video]`), so the row never joins `X` and a Music Videos section keeps its rows
+  (iOS `Song.id` is the base name, so two songs named `X` would collide). Rows with the same
+  descriptive tags group (`X [Music Video]` with `X [Music Video] [V2]`); different ones do not.
+  Every other tag is version-class and merges into the bare song (`X [OG]` joins `X [V2]`).
+  Bracketed aliases (`[AKA: …]`, `[Mixed: …]`, `[X cover]`) are not tags and stay in the title.
 
 Several tags on one row (`H [V77] [Clean]`, or a bracket-only line under the title) are all read:
 `version_tag` holds them in sheet order joined by `", "` (`"V77, Clean"`); no tag contains a

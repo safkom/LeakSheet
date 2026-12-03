@@ -38,6 +38,7 @@ from leaksheet.models import (
     TrackerStats,
     VERSION_TAG_JOIN,
     VERSION_TAG_PATTERN,
+    descriptive_tags,
     _CREDIT_PART_RE,
     _split_alt_aliases,
     extract_badge,
@@ -1370,6 +1371,17 @@ def _era_tag_key(era_name: str) -> str:
     return " ".join([key, *(f"[{t.lower()}]" for t in tags)]) if key else ""
 
 
+def _strip_version_tags(text: str) -> str:
+    """The text without its version tags; descriptive tags (a video, a tour mix) stay."""
+    return VERSION_TAG_PATTERN.sub(lambda m: m.group(0) if descriptive_tags(m.group(1)) else "", text)
+
+
+def _identity_name(base_name: str, *tags: str | None) -> str:
+    """The base name plus the descriptive tags among ``tags``: what a song is keyed and named by."""
+    found = descriptive_tags(VERSION_TAG_JOIN.join(t for t in tags if t))
+    return " ".join([base_name.strip(), *(f"[{t}]" for t in found)])
+
+
 def _song_match_key(name: str) -> str:
     """Stable normalized song identity key for cross-era version linkage.
 
@@ -1378,13 +1390,13 @@ def _song_match_key(name: str) -> str:
     in WAR and "This One Here" in DONDA 2 share one key. Exposed to clients
     as ``Song.song_key``.
     """
-    tagless = VERSION_TAG_PATTERN.sub("", name)
+    tagless = _strip_version_tags(name)
     if not strip_leading_symbols(tagless).strip():
         # A title of only symbols is a real title: key it by them (NFKD would turn "⁉" into "!?").
         return _WHITESPACE_COLLAPSE_RE.sub(" ", _VARIATION_SELECTOR_RE.sub("", tagless)).strip()
     bare = strip_leading_symbols(name)
     key = _normalize_unicode(bare).translate(_TYPOGRAPHIC_FOLD)
-    key = VERSION_TAG_PATTERN.sub("", key)
+    key = _strip_version_tags(key)
     key = key.lower()
     key = _PUNCT_STRIP_RE.sub(" ", key)
     key = _INTRA_HYPHEN_RE.sub(" ", key)
@@ -3182,11 +3194,12 @@ def _add_version_to_era(
     """
     if not era.sections:
         era.sections.append(Section())
-    _, base_name = extract_version_tag(version.name)
+    name_tag, base_name = extract_version_tag(version.name)
     base_key = base_name.strip()
     if _is_placeholder_name(base_key):
         _add_placeholder_version(era, version, base_key, song_index)
         return
+    base_key = _identity_name(base_key, version.version_tag, name_tag)
     song_key = _song_match_key(base_key)
     # A name of pure punctuation has an empty key; fall back to the exact text
     # rather than lumping every such row into one song.
@@ -3279,7 +3292,7 @@ def _badge_entry_target(
     """The unbadged song a highlight entry names, with the entry's version tag."""
     _, entry_name = extract_badge(entry.name)
     entry_tag, base_name = extract_version_tag(entry_name)
-    song_key = _song_match_key(base_name)
+    song_key = _song_match_key(_identity_name(base_name, entry_tag))
     if not song_key:
         return None
     song = by_era_and_name.get((_era_match_key(entry.era_name), song_key))
