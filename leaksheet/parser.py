@@ -3301,8 +3301,9 @@ def _misc_header(rows: list[list[_Cell]]) -> tuple[int, dict[str, int]]:
         candidate: dict[str, int] = {}
         for c_idx, cell in enumerate(row):
             canonical = _MISC_COLUMN_ALIASES.get(_misc_header_key(cell.text))
-            if canonical == "links" and canonical in candidate:
-                canonical = "alt_links"  # a second link column is read, not dropped
+            if canonical in ("links", "alt_links"):
+                # Every link column is read: the first is links, the rest alt_links.N.
+                canonical = "links" if "links" not in candidate else f"alt_links.{c_idx}"
             if canonical and canonical not in candidate:
                 candidate[canonical] = c_idx
         # A name column plus any second content signal qualifies — "date"
@@ -3339,9 +3340,8 @@ def _misc_known_eras(
 def _misc_links(row: list[_Cell], col_map: dict[str, int]) -> list[str]:
     """Parsed <a href> targets and URLs typed in the cell."""
     out: list[str] = []
-    for field in ("links", "alt_links"):
-        idx = col_map.get(field, -1)
-        if 0 <= idx < len(row):
+    for field, idx in sorted(col_map.items(), key=lambda kv: kv[1]):
+        if field.startswith(("links", "alt_links")) and idx < len(row):
             out += [u for u in _cell_links(row[idx]) if u not in out]
     return out
 
@@ -3356,12 +3356,21 @@ def _misc_optional(field: str, val: str) -> str | None:
     return val or None
 
 
-def _plausible_available(val: str | None) -> str | None:
-    """An availability value is short and not a URL or an "(August 5, 2014) ..." blurb:
-    an era banner's description sits in the same column."""
-    if val and len(val) <= _MAX_DATE_LEN + 20 and not val.startswith(("http", "(")):
-        return val
-    return None
+# An era banner's blurb sits in the Availability column: long, a URL, or "(" plus a date.
+_MAX_AVAILABLE_LEN = 60
+_BANNER_AVAILABLE_RE = re.compile(r"^\(\s*(?:\d|[a-z]{3,9}\.?\s+\d)", re.IGNORECASE)
+_AVAILABILITY_WORD_RE = re.compile(
+    r"\b(?:full|snippets?|og|partial|unavailable|available|confirmed|rumou?red|n/?a|released|"
+    r"unreleased|leaked|self-bounce|yes|no|lq|hq|cdq|tagged|preview|stream\w*)\b", re.IGNORECASE
+)
+
+
+def _is_availability(val: str, has_other_data: bool) -> bool:
+    """Availability text, not an era blurb: a short non-URL value that is vocabulary,
+    or any short value on a row that carries other track data."""
+    if len(val) > _MAX_AVAILABLE_LEN or val.startswith("http") or _BANNER_AVAILABLE_RE.match(val):
+        return False
+    return has_other_data or bool(_AVAILABILITY_WORD_RE.search(val))
 
 
 class _MiscWalk:
@@ -3433,7 +3442,7 @@ class _MiscWalk:
         # Structural-row detection — see docs/decisions.md::parser.py::badge-tab-structural-rows
         has_track_data = any((
             entry.date, entry.length,
-            _plausible_available(entry.available), entry.quality, entry.links,
+            entry.available, entry.quality, entry.links,
         )) or entry.streaming is not None
         # Two more era-header shapes — see docs/decisions.md::parser.py::badge-tab-structural-rows
         stats_era = bool(_STATS_LIKE_ERA_RE.match(era_text))
@@ -3457,19 +3466,28 @@ class _MiscWalk:
         def opt(field: str) -> str | None:
             return _misc_optional(field, self._text(row, field))
 
+        date, length, quality = opt("date"), opt("length"), opt("quality")
+        streaming = {"yes": True, "no": False}.get(self._text(row, "streaming").lower())
+        links = _misc_links(row, self.col_map)
+        notes, available = opt("notes"), opt("available")
+        other_data = bool(date or length or quality or links or streaming is not None)
+        if available and not _is_availability(available, other_data):
+            # A blurb is no availability; a row kept by other data keeps its text in notes.
+            notes = (notes or available) if other_data else notes
+            available = None
         return MiscEntry(
             era_name=self.current_era,
             row_index=len(self.entries),
             section=self.current_section,
             name=first_line,
-            notes=opt("notes"),
+            notes=notes,
             entry_type=opt("entry_type"),
-            date=opt("date"),
-            length=opt("length"),
-            available=opt("available"),
-            quality=opt("quality"),
-            streaming={"yes": True, "no": False}.get(self._text(row, "streaming").lower()),
-            links=_misc_links(row, self.col_map),
+            date=date,
+            length=length,
+            available=available,
+            quality=quality,
+            streaming=streaming,
+            links=links,
             source_tab=self.kind,
         )
 

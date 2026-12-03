@@ -110,3 +110,45 @@ def test_second_link_column_is_alt_links():
             ["Moon Tape", "Nova Stem", a("https://pillows.su/f/aaa"), a("https://pillows.su/f/bbb")]]
     (e,) = parse_misc_tab(_table(rows), "stems", ["Moon Tape"])
     assert e.links == ["https://pillows.su/f/aaa", "https://pillows.su/f/bbb"]
+
+
+BLURB = "(August 5, 2014) " + "The era began with a long run of sessions. " * 3
+
+
+def test_banner_with_date_keeps_blurb_out_of_available():
+    rows = [["Era", "Name", "Availability", "Date"],
+            ["", "Moon Tape", BLURB, "2014"],
+            ["Moon Tape", "Nova Stem", "Full", "2015"]]
+    entries = parse_misc_tab(_table(rows), "stems", ["Moon Tape"])
+    banner = next((e for e in entries if e.name == "Moon Tape"), None)
+    assert banner is None or banner.available is None
+
+
+@pytest.mark.parametrize("val", [
+    "Full", "Snippet", "OG File", "Partial", "(Partial)", "(Snippet)", "(Full)", "Unavailable", "Confirmed",
+    "Rumored", "N/A", "Released", "Self-Bounce", "Full (Leaked)", "Unreleased (Leaked)",
+])
+def test_availability_vocabulary_survives(val):
+    rows = [["Era", "Name", "Availability"], ["Moon Tape", "Nova Stem", val]]
+    (e,) = parse_misc_tab(_table(rows), "stems", ["Moon Tape"])
+    assert e.available == val
+
+
+def test_short_banner_without_other_data_is_not_an_entry():
+    rows = [["Era", "Name", "Availability"],
+            ["", "Moon Tape", "Early sessions 2013-2014"],
+            ["Moon Tape", "Nova Stem", "Full"]]
+    assert [e.name for e in parse_misc_tab(_table(rows), "stems", ["Moon Tape"])] == ["Nova Stem"]
+
+
+@pytest.mark.parametrize("headers", [
+    ["Main Links", "Download Links", "Alt Links"],
+    ["Main Links", "Alternate Links", "Mirror Link"],
+    ["Links", "Sources", "Streaming Links"],
+])
+def test_every_link_column_is_read(headers):
+    a = lambda u: f"<a href='{u}'>x</a>"  # noqa: E731
+    urls = [f"https://pillows.su/f/{c}" for c in "abc"]
+    rows = [["Era", "Name", *headers], ["Moon Tape", "Nova Stem", *map(a, urls)]]
+    (e,) = parse_misc_tab(_table(rows), "stems", ["Moon Tape"])
+    assert e.links == urls

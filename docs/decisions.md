@@ -1511,5 +1511,11 @@ Content tabs read the headers the main tab already knows (`Main Links`, `Availab
 `Availablity`, `Surface Date`, `Released / Unreleased`, `Streaming?`) plus sic spellings.
 A header outside the table drops its whole column silently, so the sweep that found the
 gap is `tests/unit/test_column_alias_census.py`: every spelling maps or is listed as ignored.
-`alt_links` has no wire field of its own on content tabs: `_misc_links` appends it to `links`.
+Content tabs have no `alt_links` field: every link-like column (`Links`, `Sources`, `Main Links`,
+`Streaming Links`, `Alt Links`, `Mirror Link`...) is read in sheet order, the first as `links`, the
+rest as `alt_links.N`, and `_misc_links` merges them with dedupe (not first-wins).
+`_is_availability` keeps an era banner's blurb out of `available`: a value that is long, a URL or
+"(" plus a date is never availability. Other short text counts only when it names the vocabulary
+or the row has other track data. A banner row with no other data stays a header; a row kept by a
+date or length keeps the text in `notes`.
 `Status` stays unmapped on content tabs: it names release status as often as availability.
