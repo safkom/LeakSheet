@@ -1519,3 +1519,29 @@ rest as `alt_links.N`, and `_misc_links` merges them with dedupe (not first-wins
 or the row has other track data. A banner row with no other data stays a header; a row kept by a
 date or length keeps the text in `notes`.
 `Status` stays unmapped on content tabs: it names release status as often as availability.
+
+## parser.py::_is_placeholder_name — unknown tracks never group by title
+
+A title is a placeholder once decoration is gone: leading symbols, a trailing `*`, the
+surrounding `[]`, an `Artist - ` prefix, or a missing title (`Artist -`). The set is
+`_PLACEHOLDER_BASE_NAMES`, any run of `?`, and the `Unknown [X Collaborations]` label form
+(one track per row, so two rows with one label stay two songs). Without this test
+`Artist - ???` keyed to `artist -` and fused distinct songs. A placeholder gets an empty
+`song_key`, or the key of a usable alt title: not a credit (`prod. X`, `engineer. X`), not
+itself a placeholder, a key of 3+ characters. The Song is indexed under that real key too, so
+`??? (Alt)` and a titled `Alt` row end as one Song in either order, and the titled row names it.
+
+## models.py::extract_badge — a leading symbol run is decoration
+
+The whole leading run of emoji and other symbols (Unicode So/Sk above U+2000, plus U+FE0F,
+U+200D and whitespace) leaves the title and the key, so no new symbol reopens the split from
+a bare sibling. 🥈 and 🎖️ are Wanted: the trackers' legends say so. The trailing `*` stays
+in the key: a starred title marks a different song with the same title.
+
+## parser.py::_join_prefixed_songs — "artist - title" joins "title"
+
+Owner decision, 2026-12: within one era a song keyed `artist - title` joins the song keyed
+`title` only when both exist there and share at least one producer. Features with no bare
+twin stay as they are, and groups with different producers stay split (19 in the 2026-11
+corpus census, a few of them one song with a typo'd producer). Intra-word hyphens fold to a
+space in the key (`sci-fi` = `sci fi`); ` - ` stays the prefix separator.

@@ -37,8 +37,10 @@ from leaksheet.models import (
     TrackerEntry,
     TrackerStats,
     VERSION_TAG_PATTERN,
+    _CREDIT_PART_RE,
     _split_alt_aliases,
     extract_badge,
+    strip_leading_symbols,
     extract_og_filenames,
     extract_samples,
     strip_og_filename_lines,
@@ -866,6 +868,8 @@ _COVER_RE = re.compile(r"\bcover\b", re.IGNORECASE)
 
 # Punctuation and whitespace normalization for era matching keys
 _PUNCT_STRIP_RE = re.compile(r"[,.:;!?'\"]+")
+# "sci-fi" and "sci fi" are one title; " - " (the artist-prefix separator) stays.
+_INTRA_HYPHEN_RE = re.compile(r"(?<=\w)-(?=\w)")
 _WHITESPACE_COLLAPSE_RE = re.compile(r"\s+")
 # Typographic quotes and dashes fold to ASCII so "Don’t" and "Don't" share a key.
 _TYPOGRAPHIC_FOLD = str.maketrans(
@@ -1372,10 +1376,11 @@ def _song_match_key(name: str) -> str:
     in WAR and "This One Here" in DONDA 2 share one key. Exposed to clients
     as ``Song.song_key``.
     """
-    key = _normalize_unicode(name).translate(_TYPOGRAPHIC_FOLD)
+    key = _normalize_unicode(strip_leading_symbols(name)).translate(_TYPOGRAPHIC_FOLD)
     key = VERSION_TAG_PATTERN.sub("", key)
     key = key.lower()
     key = _PUNCT_STRIP_RE.sub(" ", key)
+    key = _INTRA_HYPHEN_RE.sub(" ", key)
     key = _WHITESPACE_COLLAPSE_RE.sub(" ", key).strip()
     return key
 
@@ -2505,6 +2510,7 @@ def parse_sheet(
     # Step 3c: consolidate group labels within each era's sections
     for era in eras:
         _consolidate_group_labels(era)
+        _join_prefixed_songs(era)
         _sort_era_versions(era)
     _reconcile_title_misreads(eras)
 
@@ -2992,7 +2998,28 @@ def _playable_no_audio(url: str) -> bool:
 
 # Base names that mark an UNKNOWN song: distinct mystery tracks, never grouped
 # as versions of one song.
-_PLACEHOLDER_BASE_NAMES = frozenset({"???", "??", "?", "unknown", "untitled", "tba", "n/a"})
+# Mirrored by iOS Song.placeholderBaseNames; tests/unit/test_song_identity.py pins this set.
+_PLACEHOLDER_BASE_NAMES = frozenset(
+    {"???", "??", "?", "unknown", "untitled", "tba", "n/a", "multiple unknown"}
+)
+# "Unknown [A Collaborations]": a labelled mystery entry, one track per row.
+_UNKNOWN_LABEL_RE = re.compile(r"unknown\s+\[[^\]]+\]", re.IGNORECASE)
+
+
+def _is_placeholder_name(name: str) -> bool:
+    """True for an unknown track once decoration is gone: leading symbols, an
+    "Artist - " prefix, a trailing "*", surrounding "[]" (see docs/decisions.md)."""
+    named = strip_leading_symbols(name).strip()
+    if named.endswith(" -"):  # "Artist -": the title never made it into the cell
+        return True
+    core = named.rpartition(" - ")[2].strip().rstrip("*").strip()
+    if core.startswith("[") and core.endswith("]"):
+        core = core[1:-1].strip()
+    return (
+        core.lower() in _PLACEHOLDER_BASE_NAMES
+        or (bool(core) and not core.strip("?"))
+        or bool(_UNKNOWN_LABEL_RE.fullmatch(core))
+    )
 
 
 def _sort_era_versions(era: Era) -> None:
@@ -3016,26 +3043,66 @@ def _sort_era_versions(era: Era) -> None:
             ]
 
 
+_ENGINEER_ALT_RE = re.compile(r"eng(?:ineer)?\b\.?\s", re.IGNORECASE)
+
+
+def _grouping_alts(version: SongVersion) -> list[str]:
+    """Alt titles that can name a song: not a credit ("prod. X", "engineer. X") and a key of 3+ chars."""
+    return [
+        a for alt in version.alt_titles or []
+        if (a := alt.strip()) and len(_song_match_key(a)) >= 3
+        and not _CREDIT_PART_RE.match(a) and not _ENGINEER_ALT_RE.match(a) and not _is_placeholder_name(a)
+    ]
+
+
 def _add_placeholder_version(
     era: Era, version: SongVersion, base_key: str, song_index: dict[tuple[int, str], Song]
 ) -> None:
     """A placeholder name groups by a fan-made alt title; without one the row is its own Song."""
-    alts = [a.strip().lower() for a in (version.alt_titles or []) if a.strip()]
+    alts = _grouping_alts(version)
     if not alts:
         # No fan-made identity — song_key stays empty (no cross-era link).
         era.sections[-1].songs.append(Song(base_name=base_key, versions=[version]))
         return
     # Any shared alt title joins the group — a row listing several alts
-    # bridges renames (e.g. '???. Bon Iver' later known as 'Time2Time').
-    alt_keys = [(id(era), f"alt::{a}") for a in alts]
-    song = next((song_index[k] for k in alt_keys if k in song_index), None)
+    # bridges renames (e.g. '???. Bon Iver' later known as 'Time2Time'). The real key
+    # comes first, so "??? (Alt)" and a titled "Alt" row end as one Song in either order.
+    real_keys = [(id(era), _song_match_key(a)) for a in alts]
+    alt_keys = [(id(era), f"alt::{a.lower()}") for a in alts]
+    song = next((song_index[k] for k in (*real_keys, *alt_keys) if k in song_index), None)
     if song is None:
-        song = Song(base_name=base_key, song_key=_song_match_key(alts[0]), versions=[version])
+        song = Song(base_name=base_key, song_key=real_keys[0][1], versions=[version])
         era.sections[-1].songs.append(song)
     else:
         song.versions.append(version)
-    for k in alt_keys:
+    for k in (*real_keys, *alt_keys):
         song_index.setdefault(k, song)
+
+
+def _producer_names(song: Song) -> set[str]:
+    return {
+        n.strip().lower()
+        for v in song.versions for n in re.split(r"[,&;]", v.producers or "") if n.strip()
+    }
+
+
+def _join_prefixed_songs(era: Era) -> None:
+    """Join "artist - title" into "title" when the era has both and they share a producer.
+
+    See docs/decisions.md::parser.py::_join_prefixed_songs.
+    """
+    songs = [s for sec in era.sections for s in sec.songs]
+    by_key = {s.song_key: s for s in songs if s.song_key}
+    for song in songs:
+        head, sep, tail = song.song_key.partition(" - ")
+        twin = by_key.get(tail) if sep and head else None
+        if twin is None or twin is song or not twin.versions or not song.versions:
+            continue
+        if _producer_names(song) & _producer_names(twin):
+            twin.versions.extend(song.versions)
+            song.versions = []
+    for sec in era.sections:
+        sec.songs = [s for s in sec.songs if s.versions]
 
 
 def _add_version_to_era(
@@ -3057,7 +3124,7 @@ def _add_version_to_era(
         era.sections.append(Section())
     _, base_name = extract_version_tag(version.name)
     base_key = base_name.strip()
-    if base_key.lower() in _PLACEHOLDER_BASE_NAMES:
+    if _is_placeholder_name(base_key):
         _add_placeholder_version(era, version, base_key, song_index)
         return
     song_key = _song_match_key(base_key)
@@ -3067,6 +3134,8 @@ def _add_version_to_era(
     song = song_index.get(key)
     if song is not None:
         song.versions.append(version)
+        if _is_placeholder_name(song.base_name):
+            song.base_name = base_key  # the titled row names a song a placeholder row opened
         return
     # Create new song in the last (current) section
     song = Song(base_name=base_key, song_key=song_key, versions=[version])
@@ -3137,7 +3206,7 @@ def _badge_song_index(artist: Artist) -> tuple[dict[tuple[str, str], Song], dict
         for song in (song for section in era.sections for song in section.songs):
             _, song_name = extract_badge(song.base_name)
             song_key = _song_match_key(song_name)
-            if song_name.strip().lower() in _PLACEHOLDER_BASE_NAMES or not song_key:
+            if _is_placeholder_name(song_name) or not song_key:
                 continue
             by_era_and_name.setdefault((era_key, song_key), song)
             by_name.setdefault(song_key, []).append(song)

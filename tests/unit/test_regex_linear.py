@@ -22,7 +22,7 @@ BUDGET_S = 0.1
 
 # Used only with .match() at a known position, never .search(): timing them
 # with .search would measure a call the code never makes.
-ANCHORED = {"_OG_QUOTED_NAME_PATTERN", "_SAMPLE_POSSESSIVE_PATTERN", "BADGE_EMOJI_PATTERN"}
+ANCHORED = {"_OG_QUOTED_NAME_PATTERN", "_SAMPLE_POSSESSIVE_PATTERN"}
 
 
 def _patterns():

@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-from leaksheet.models import BADGE_EMOJI_PATTERN, Artist
+from leaksheet.models import Artist, extract_badge
 
 # M:SS or H:MM:SS. Trackers also write "?:??" and "N/A" for unknown, which are
 # legitimate content rather than parse failures, so they are allowed through.
@@ -207,7 +207,7 @@ def check_name_hygiene(artist: Artist) -> list[str]:
             for song in section.songs:
                 if not song.base_name.strip():
                     out.append(f"{era.name!r}: song with an empty name")
-                if BADGE_EMOJI_PATTERN.match(song.base_name):
+                if extract_badge(song.base_name)[1] != song.base_name.strip():
                     out.append(f"{song.base_name!r}: leading badge emoji left in name")
                 if song.song_key:
                     if song.song_key in keys:

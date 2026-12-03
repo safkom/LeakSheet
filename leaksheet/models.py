@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import re
+import unicodedata
 from enum import Enum
 from functools import partial
 from typing import NamedTuple
@@ -50,16 +51,32 @@ EMOJI_TO_BADGE: dict[str, Badge] = {
     "🏆": Badge.GRAIL,
     "🏅": Badge.WANTED,
     "🥇": Badge.WANTED,
+    "🥈": Badge.WANTED,
+    "🎖️": Badge.WANTED,  # the trackers' legends rank it as Wanted
     "\U0001f949": Badge.WANTED,  # 🥉 Bronze medal — "Wanted" (Lil Uzi Vert)
     "🤖": Badge.AI,
 }
 
-# Decorative non-badge emojis that can precede the badge ("💿🥉 WOD Tape").
-_DECORATIVE_EMOJI = r"[💿🎵🎶🔥]*"
+_BADGE_BY_CHAR = {emoji.rstrip("\ufe0f"): badge for emoji, badge in EMOJI_TO_BADGE.items()}
+_SYMBOL_EXTRAS = "\ufe0f\u200d"
 
-BADGE_EMOJI_PATTERN = re.compile(
-    rf"^\s*+{_DECORATIVE_EMOJI}+\s*+(⭐️|⭐|💎|✨|🗑️|🗑|🏆|🏅|🥇|🥉|🤖)\s*"
-)
+
+def _leading_symbol_len(name: str) -> int:
+    """Length of the leading run of whitespace, emoji and other symbols (with their
+    selectors and joiners); a Unicode-category rule, so a new symbol cannot slip past."""
+    for i, ch in enumerate(name):
+        if not (ch.isspace() or ch in _SYMBOL_EXTRAS or (ord(ch) >= 0x2000 and (
+            ch in "‼⁉" or unicodedata.category(ch) in ("So", "Sk")
+        ))):
+            return i
+    return len(name)
+
+
+def strip_leading_symbols(name: str) -> str:
+    """The name without its leading symbol run; unchanged when nothing else is left."""
+    rest = name[_leading_symbol_len(name):]
+    return rest if rest.strip() else name
+
 
 # Version tags like [V1], [Alt.], [Radio Mix], [MASTER] — form list:
 # docs/decisions.md::models.py::VERSION_TAG_PATTERN
@@ -556,19 +573,17 @@ def _with_excluded(kwargs: dict, field: str) -> dict:
 def extract_badge(name: str) -> tuple[Badge | None, str]:
     """Extract leading badge emoji from a song name.
 
-    Returns (badge, cleaned_name) where cleaned_name has the emoji stripped.
+    Returns (badge, cleaned_name): the whole leading symbol run goes, badge or not.
     """
-    best: Badge | None = None
+    n = _leading_symbol_len(name)
+    found = [_BADGE_BY_CHAR[ch] for ch in name[:n] if ch in _BADGE_BY_CHAR]
+    rest = name[n:].strip()
+    if not found and not rest:
+        return None, name.strip()
     # Stacked emojis ("🏆🥇 Song") all go; the highest-priority badge wins, except that
     # an AI marker is never lost behind another badge: an AI version must not look genuine.
-    ai = False
-    while match := BADGE_EMOJI_PATTERN.match(name):
-        badge = EMOJI_TO_BADGE.get(match.group(1))
-        ai = ai or badge is Badge.AI
-        if badge is not None and (best is None or _BADGE_PRIORITY[badge] < _BADGE_PRIORITY[best]):
-            best = badge
-        name = name[match.end():]
-    return (Badge.AI if ai else best), name.strip()
+    best = min(found, key=_BADGE_PRIORITY.__getitem__, default=None)
+    return (Badge.AI if Badge.AI in found else best), rest
 
 
 def extract_version_tag(name: str) -> tuple[str | None, str]:
