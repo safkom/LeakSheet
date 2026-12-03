@@ -656,9 +656,9 @@ class TestUnclosedCreditBrackets:
         c = self._c("Precious\nWith Child")
         assert (c.collaboration, c.alt_titles) == (None, ["With Child"])
 
-    def test_an_unclosed_bracket_that_is_not_a_credit_stays_a_title(self):
+    def test_an_unclosed_bracket_on_the_last_alias_line_is_closed(self):
         c = self._c("Song\n(Some Alt Title")
-        assert c.alt_titles == ["(Some Alt Title"]
+        assert c.alt_titles == ["Some Alt Title"]
 
     def test_a_closed_group_is_unaffected(self):
         c = self._c("Song\n(Alt Title)")

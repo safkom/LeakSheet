@@ -10,7 +10,7 @@ from leaksheet.models import extract_version_tag, parse_song_credits, slugify, v
 _WORD = st.text(st.characters(blacklist_categories=("Cs", "Cc"), blacklist_characters="[]()"), min_size=1, max_size=8)
 _FRAGMENT = st.one_of(
     _WORD,
-    st.sampled_from(["(feat. ", "(prod. ", "[prod. ", "(with ", "(ref. ", "(dir. ", "(AKA: ", ")", "]", "\n", ", ", " & ", " ", "[V1]", "(", "["]),
+    st.sampled_from(["(feat. ", "(prod. ", "[prod. ", "(with ", "(ref. ", "(dir. ", "(AKA: ", "(add. ", "(engineer. ", "((prod. ", "(ref. / feat. ", " -", ")", "]", "\n", ", ", " & ", " ", "[V1]", "(", "["]),
 )
 _RAW = st.lists(_FRAGMENT, max_size=12).map("".join) | st.text(max_size=30)
 
@@ -22,12 +22,14 @@ def _alnum(text: str) -> str:
 @example("Title\n(feat. A, B & C) (prod. D)\n(AKA: Other)")
 @example("(prod. A,\nB]")
 @example("0(feat. [V1]0")
+@example("\n(feat. 0\n(feat. [V1]")  # two unclosed feat groups once came out reversed and glued
+@example("(prod. A (JPN\n))\n((prod. B\n(add. C; engineer. D) -\nE")
 def test_credits_never_raise_and_invent_no_text(raw):
     # A subsequence of the input's letters and digits, case-insensitively: stripped credit
     # groups glue their neighbours ("0(feat. [V1]0" -> "00") and credits are re-joined with ", ".
     c = parse_song_credits(raw)
     source = _alnum(raw)
-    for out in (c.title, c.featuring, c.producers, c.collaboration, c.refs, c.director, *c.alt_titles):
+    for out in (c.title, c.featuring, c.producers, c.collaboration, c.refs, c.director, c.engineer, *c.alt_titles):
         assert _is_subsequence(_alnum(out or ""), source), (out, raw)
 
 

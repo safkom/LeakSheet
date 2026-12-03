@@ -152,9 +152,9 @@ def test_tracker_stats_singular_and_misspelled_labels():
 # --- credits ---------------------------------------------------------------
 
 
-def test_split_alt_aliases_minimum_part_length_is_three():
+def test_split_alt_aliases_splits_short_parts_too():
     assert _split_alt_aliases("abc, def") == ["abc", "def"]
-    assert _split_alt_aliases("ab, cde") == ["ab, cde"]
+    assert _split_alt_aliases("ab, cde") == ["ab", "cde"]
 
 
 def test_unbracketed_credit_tail_keeps_a_nested_closer_and_trims_separators():

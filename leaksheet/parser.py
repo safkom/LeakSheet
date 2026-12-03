@@ -174,6 +174,11 @@ class _TableExtractor(HTMLParser):
             self._cell_text += data
 
 
+# Invisible format characters; U+200D stays, it joins emoji sequences.
+# See docs/decisions.md::parser.py::_ZERO_WIDTH.
+_ZERO_WIDTH = str.maketrans("", "", "\u200b\u200c\u200e\u200f\u2060\ufeff")
+
+
 class _Cell:
     """A single table cell with text content, extracted links, and images."""
     __slots__ = ("text", "links", "link_lines", "images")
@@ -185,7 +190,10 @@ class _Cell:
         link_lines: list[int] | None = None,
         images: list[str] | None = None,
     ) -> None:
-        self.text = text
+        # Every cell source builds a _Cell, so this one spot covers htmlview and the API.
+        # A removed character can expose edge whitespace; unchanged text is already trimmed.
+        clean = text.translate(_ZERO_WIDTH)
+        self.text = text if clean == text else clean.strip()
         self.links = links or []
         self.link_lines = link_lines or []
         self.images = images or []
@@ -1707,6 +1715,13 @@ def _set_part_keys(parts: Iterable[str], era: Era, target: dict[str, Era]) -> No
             target.setdefault(part_key, era)
 
 
+def _era_alias_parts(alt: str) -> list[str]:
+    """An era's alias list as separate keys, unless a part is under 3 characters: a key
+    like "4" would claim every numeric era cell."""
+    parts = _split_alt_aliases(alt)
+    return parts if all(len(p) >= 3 for p in parts) else [alt]
+
+
 def _register_era_keys(
     era: Era,
     era_name: str,
@@ -1734,7 +1749,7 @@ def _register_era_keys(
     for alt in era.alt_names:
         _set_part_keys([alt], era, era_by_key)
         # Comma alias list → fallback dict — see docs/decisions.md::parser.py::era-key-shadowing
-        parts = _split_alt_aliases(alt)
+        parts = _era_alias_parts(alt)
         if len(parts) > 1:
             _set_part_keys(parts, era, target)
     # Slash-separated: "38 Baby / Ay Ay" → register both parts
@@ -1765,7 +1780,7 @@ def _era_own_keys(era: Era) -> set[str]:
     keys = {_era_match_key(era.name), _normalize_unicode(era.name).lower().strip(), _era_tag_key(era.name)}
     for alt in era.alt_names:
         keys.add(_era_match_key(alt))
-        keys.update(_era_match_key(part) for part in _split_alt_aliases(alt))
+        keys.update(_era_match_key(part) for part in _era_alias_parts(alt))
     if " / " in era.name:
         for part in era.name.split(" / "):
             keys.update((_era_match_key(part), _era_tag_key(part)))
@@ -2602,6 +2617,9 @@ def _reconcile_title_misreads(eras: list[Era]) -> None:
     """
     songs = [song for era in eras for section in era.sections for song in section.songs]
     titles, family_names = _title_index(songs)
+    # An era name with a comma ("Glass Hour, Neon City") is one alias, not two.
+    titles |= {_song_match_key(n) for era in eras for n in (era.name, *(era.alt_names or []))}
+    titles.discard("")
     for song in songs:
         names = family_names.get(song.song_key or _song_match_key(song.base_name), set())
         names.discard("")
@@ -2981,7 +2999,7 @@ def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | 
         featuring=song_credits.featuring,
         producers=producers,
         credited_artists=_opt_col(row, col_map, "credited_artists"),
-        engineer=_opt_col(row, col_map, "engineer"),
+        engineer=song_credits.engineer or _opt_col(row, col_map, "engineer"),
         collaboration=song_credits.collaboration,
         refs=song_credits.refs,
         director=song_credits.director,

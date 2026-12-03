@@ -6,7 +6,6 @@ import itertools
 import re
 import unicodedata
 from enum import Enum
-from functools import partial
 from typing import NamedTuple
 
 from pydantic import BaseModel, Field, PrivateAttr, computed_field
@@ -773,31 +772,25 @@ def parse_tracker_stats(
 # Delimiters: see docs/decisions.md::models.py::parse_song_credits — credit delimiters
 
 
-# A group spans a newline only after ",", "&" or "." — a wrapped credit list: see
-# docs/decisions.md::models.py::_CREDIT_GROUP_RE — wrapped credit lists
 # Collapses any whitespace run, newlines included, unlike _INNER_SPACE_RE.
 _WHITESPACE_RUN_RE = re.compile(r"\s+")
 
-# Must stay linear: line-break spaces are stripped first (parse_song_credits)
-# so each char matches one way, and the possessive scan never retries inner openers.
-_CREDIT_GROUP_RE = re.compile(r"[\(\[]((?:[,&.]\n|[^)\]\n])*+)([\)\]])?")
-# A closed "(X (kw. Y))" becomes "(X; kw. Y)" first. An unclosed outer group never
-# matches, so a typo'd closer keeps its old reading.
-_NESTED_CREDIT_RE = re.compile(r"\(([^()\n]*)\(([^()\n]*)\)\)")
-
 # field name → the keyword that introduces it. Order is the match order, so no
-# entry may be a prefix of a later one.
+# entry may be a prefix of a later one. See docs/decisions.md::models.py::_CREDIT_FIELDS.
 _CREDIT_FIELDS: list[tuple[str, str]] = [
     # "feat. X", "ft. X", glued "feat.Name", "featuring X". The dot-or-space rule
-    # keeps "Feature" and "ftw" out.
-    ("featuring", r"(?:feat|ft)(?:\.\s*|\s+)|featuring\s+"),
+    # keeps "Feature" and "ftw" out. "add./perf./nar./starring" fold in; "add. prod."
+    # stays a producer credit and "add. vocals" a title.
+    ("featuring",
+     r"(?:feat|ft)(?:\.\s*|\s+)|featuring\s+|starring\s+|(?:add|perf|nar)\.(?!\s*(?:prod|vocal))\s*"),
     # "prod. X", "Prod.by X", "produced by X"; "add. prod." / "co-prod." fold into
     # producers. A dot or space must follow "prod", so "Prodigy" cannot match.
     ("producers",
      r"(?:add(?:itional)?\.?\s+|co-?\s*)?prod(?:uced|uction)?(?:\.\s*|\s+)(?:by\b\s*)?"),
-    ("collaboration", r"with\s+|w/\s*"),
-    ("refs", r"ref(?:erence)?\.?\s+"),
+    ("collaboration", r"with\.?\s+|w/\s*"),
+    ("refs", r"ref(?:erence)?\.?(?:\s+|(?=/\s*(?:feat|ft)\b))"),
     ("director", r"dir(?:ected)?\.?(?:\s+by\b)?\s+"),
+    ("engineer", r"eng(?:ineer(?:ed)?)?(?:\.\s*|\s+by\b\s*)"),
 ]
 
 # Anchored at the start of a part (after the opener or a ';'/',' separator), which
@@ -812,17 +805,28 @@ _INNER_SPACE_RE = re.compile(r"[^\S\n]{2,}")
 
 
 def _split_credit_parts(body: str) -> list[str]:
-    """Split a credit-group body at each ';' or ',' that a keyword follows.
+    """Split a credit-group body where a keyword starts a new credit.
 
-    Splitting only there keeps "(prod. A, B)" one credit with two producers,
-    while "(ref. X; feat. Y & Z)" still yields two credits.
+    ';' and ',' split before any keyword; '&' and '/' only before another field's
+    keyword, and not while the part is a bare label ("ref. / feat. X" shares X).
+    So "(prod. A, B)" stays one credit with two producers, "(prod. A & Prod. B)" too,
+    while "(ref. X; feat. Y & Z)" and "(prod. A & eng. B)" yield two.
     """
     parts: list[str] = []
     start = 0
-    for sep in re.finditer(r"[;,]\s*", body):
-        if _CREDIT_PART_RE.match(body, sep.end()):
-            parts.append(body[start:sep.start()])
-            start = sep.end()
+    head = _CREDIT_PART_RE.match(body, _skip_spaces(body, 0))
+    field = head.lastgroup if head else None
+    for sep in re.finditer(r"[;,]\s*|\s[&/]\s*", body):
+        keyword = _CREDIT_PART_RE.match(body, sep.end())
+        if keyword is None:
+            continue
+        if sep.group()[0] not in ";,":
+            own = _CREDIT_PART_RE.match(body, _skip_spaces(body, start))
+            if keyword.lastgroup == field or (own and not body[own.end():sep.start()].strip()):
+                continue
+        parts.append(body[start:sep.start()])
+        start = sep.end()
+        field = keyword.lastgroup
     parts.append(body[start:])
     return [p.strip() for p in parts if p.strip()]
 
@@ -839,6 +843,7 @@ def _strip_alias_label(text: str) -> str:
 
 # Title continuations like "Vol. 2" / "Pt. II" / "Part Two" — a comma before
 # these is part of one title ("Meet The Woo, Vol. 2"), not an alias separator.
+_QUOTE_CHARS = '"\u201c\u201d'
 _ALIAS_CONTINUATION_RE = re.compile(
     r"^(?:vol|pt|part|no)\.?\s*"
     r"(?:\d+|[ivxlc]+|one|two|three|four|five|six|seven|eight|nine|ten)$",
@@ -849,26 +854,30 @@ _ALIAS_CONTINUATION_RE = re.compile(
 def _split_alt_aliases(text: str) -> list[str]:
     """Split a comma-separated alias list into individual aliases.
 
-    Trackers write alt-name lines like "(Mollyworld, Balaclava Era)" meaning
-    two aliases. Returns the parts only when the list looks like genuine
-    aliases: every part >=3 chars and not a title continuation like "Vol. 2",
-    and at least one part contains a letter — otherwise returns [text]
-    unchanged. Keeps "Meet The Woo, Vol. 2" and "10,000 Days" whole while
-    splitting numeric-alias lists like "14*29, 1429, Trippie Redd EP".
+    Trackers write alt-name lines like "(Mollyworld, Balaclava Era)" meaning two
+    aliases. A comma stays inside quotes, between digits ("10,000 Days") and before
+    a title continuation ("Meet The Woo, Vol. 2"); a list with no letter at all
+    ("1, 2, 3") stays whole. See docs/decisions.md::models.py::_split_alt_aliases.
     """
-    if "," not in text:
+    parts: list[str] = []
+    start = 0
+    quoted = False
+    for i, ch in enumerate(text):
+        if ch in _QUOTE_CHARS:
+            quoted = not quoted
+        elif ch == "," and not quoted and not (text[i - 1:i].isdigit() and text[i + 1:i + 2].isdigit()):
+            parts.append(text[start:i])
+            start = i + 1
+    parts.append(text[start:])
+    aliases: list[str] = []
+    for part in (p.strip() for p in parts):
+        if aliases and _ALIAS_CONTINUATION_RE.match(part):
+            aliases[-1] += f", {part}"
+        elif part:
+            aliases.append(part)
+    if len(aliases) < 2 or not any(c.isalpha() for a in aliases for c in a):
         return [text]
-    parts = [p.strip() for p in text.split(",")]
-    if len(parts) < 2:
-        return [text]
-    for p in parts:
-        if len(p) < 3:
-            return [text]
-        if _ALIAS_CONTINUATION_RE.match(p):
-            return [text]
-    if not any(c.isalpha() for p in parts for c in p):
-        return [text]
-    return parts
+    return aliases
 
 
 # "(X) prod. Y": a closed group followed by an unbracketed credit keyword.
@@ -896,11 +905,7 @@ def _route_alt_line(line: str, collected: dict[str, list[str]]) -> str:
     # The tail's own opener was lost, leaving one closer without a partner.
     if tail.count(")") > tail.count("("):
         tail = tail[: tail.rindex(")")]
-    for part in _split_credit_parts(tail):
-        keyword = _CREDIT_PART_RE.match(part)
-        value = _WHITESPACE_RUN_RE.sub(" ", part[keyword.end():]).strip(" ,&") if keyword else ""
-        if value and keyword and keyword.lastgroup:
-            collected.setdefault(keyword.lastgroup, []).append(value)
+    _collect(tail, collected)
     return f"({group.group(1)})"
 
 
@@ -913,75 +918,165 @@ class SongCredits(NamedTuple):
     collaboration: str | None
     refs: str | None
     director: str | None
+    engineer: str | None
     alt_titles: list[str]
 
 
 # Fields safe to harvest from an UNBRACKETED line. Not "collaboration": its
 # keyword "with" is ambiguous bare ("With Or Without You").
-_BARE_CREDIT_FIELDS = frozenset({"featuring", "producers", "refs", "director"})
+_BARE_CREDIT_FIELDS = frozenset({"featuring", "producers", "refs", "director", "engineer"})
+
+# A repeated label after a separator inside one list ("A & Prod. B"), per field.
+_REPEATED_LABEL_RES = {
+    field: re.compile(rf"(?<=[,&/;])(\s*)(?:{pattern})", re.IGNORECASE) for field, pattern in _CREDIT_FIELDS
+}
 
 
-# An opening bracket the line never closes. Maintainers leave these behind
-# constantly — see _harvest_bare_credit.
-_UNCLOSED_OPENER_RE = re.compile(r"^[\(\[]\s*")
+def _credit_pairs(part: str) -> list[tuple[str, str]]:
+    """(field, value) of one credit part. "ref. / feat. X" gives X to both fields."""
+    fields: list[str] = []
+    while keyword := _CREDIT_PART_RE.match(part):
+        fields.append(keyword.lastgroup)
+        part = part[keyword.end():]
+        after = part.lstrip()
+        if not (after.startswith("/") and _CREDIT_PART_RE.match(after[1:].lstrip())):
+            break
+        part = after[1:].lstrip()
+    value = _WHITESPACE_RUN_RE.sub(" ", part).strip(" ,&")
+    return [(f, _REPEATED_LABEL_RES[f].sub(r"\1", value)) for f in fields] if value else []
+
+
+def _collect(text: str, collected: dict[str, list[str]]) -> None:
+    for part in _split_credit_parts(text):
+        for field, value in _credit_pairs(part):
+            collected.setdefault(field, []).append(value)
 
 
 def _harvest_bare_credit(line: str, collected: dict[str, list[str]]) -> bool:
-    """Route a credit line no bracketed group claimed into *collected*.
+    """Route a credit line no bracketed group claimed ("Prod.by X") into *collected*.
 
-    Returns True if it was a credit. Handles bare credit lines ("Prod.by X") and
-    brackets opened but never closed ("(prod. A, B,"). The keyword must OPEN the
-    line; "collaboration" is harvested only after a stripped opener, since a bare
-    "with" is ambiguous.
+    Returns True if it was a credit. The keyword must OPEN the line. "collaboration"
+    is never harvested bare: a bare "with" is ambiguous.
     """
     text = line.strip()
-    opener = _UNCLOSED_OPENER_RE.match(text)
-    bracketed = bool(opener) and not text.endswith((")", "]"))
-    if bracketed:
-        text = text[opener.end():]
     keyword = _CREDIT_PART_RE.match(text)
-    if keyword is None:
+    if keyword is None or keyword.lastgroup not in _BARE_CREDIT_FIELDS:
         return False
-    if not bracketed and keyword.lastgroup not in _BARE_CREDIT_FIELDS:
-        return False
-    # An unclosed list often ends mid-separator ("A, B, MIKE DEAN," / "X &").
-    # That dangling separator is truncation, not a name.
-    value = _WHITESPACE_RUN_RE.sub(" ", text[keyword.end():]).strip().rstrip(")] ,&")
-    if value:
-        collected.setdefault(keyword.lastgroup, []).append(value)
-    # True even with nothing to store: a bare "(prod.by" is still a credit line, and
-    # returned as an alt title it could make the row read as a section label.
+    # The line's own opener was lost, leaving a closer without a partner.
+    for closer, opener in ((")", "("), ("]", "[")):
+        if text.count(closer) > text.count(opener):
+            text = text[: text.rindex(closer)]
+    _collect(text, collected)
     return True
 
 
 _CREDIT_NAME_SPLIT_RE = re.compile(r"[,&]")
+_OPENERS = "(["
+_CLOSERS = ")]"
+# Further lines a credit group may wrap over.
+_MAX_GROUP_LINES = 10
 
 
-def _take_credit_group(collected: dict[str, list[str]], match: "re.Match[str]") -> str:
-    """Harvest one bracketed group's credits; return "" if it was one."""
-    if match.group(2) is None:
-        return match.group(0)
-    parts = _split_credit_parts(match.group(1))
-    # The keyword must open the group, or "(Some Title, prod. X)" would lose its
-    # title half.
-    if not parts or _CREDIT_PART_RE.match(parts[0]) is None:
-        return match.group(0)
-    for part in parts:
-        # Always a match: _split_credit_parts only breaks where a keyword follows,
-        # and parts[0] was just checked.
-        keyword = _CREDIT_PART_RE.match(part)
-        # A wrapped list carries the newline into the value.
-        value = _WHITESPACE_RUN_RE.sub(" ", part[keyword.end():]).strip() if keyword else ""
-        if value and keyword.lastgroup:
-            collected.setdefault(keyword.lastgroup, []).append(value)
-    return ""
+def _bracket_pairs(text: str) -> dict[int, int]:
+    """Opener index → closer index. Either closer ends either opener: hand-typed
+    sheets mix "[prod. X)"."""
+    stack: list[int] = []
+    pairs: dict[int, int] = {}
+    for i, ch in enumerate(text):
+        if ch in _OPENERS:
+            stack.append(i)
+        elif ch in _CLOSERS and stack:
+            pairs[stack.pop()] = i
+    return pairs
 
 
-def _flatten_nested_credit(m: "re.Match[str]") -> str:
-    outer, inner = m.group(1), m.group(2)
-    if _CREDIT_PART_RE.match(outer.strip()) and _CREDIT_PART_RE.match(inner.strip()):
-        return f"({outer.rstrip()}; {inner})"
-    return m.group(0)
+def _skip_spaces(text: str, i: int) -> int:
+    while i < len(text) and text[i].isspace():
+        i += 1
+    return i
+
+
+def _opens_credit(text: str, i: int) -> bool:
+    return _CREDIT_PART_RE.match(text, _skip_spaces(text, i + 1)) is not None
+
+
+def _hoist_nested_credits(body: str) -> str:
+    """"feat. A (prod. B)" → "feat. A ; prod. B": a nested credit group is its own part."""
+    pairs = _bracket_pairs(body)
+    out: list[str] = []
+    i = 0
+    while i < len(body):
+        end = pairs.get(i)
+        if end is not None and _opens_credit(body, i):
+            out.append("; " + body[i + 1:end])
+            i = end + 1
+        else:
+            out.append(body[i])
+            i += 1
+    return "".join(out)
+
+
+def _scan_credit_groups(line: str, collected: dict[str, list[str]]) -> str:
+    """Harvest every credit group of one line and return the line without them.
+
+    See docs/decisions.md::models.py::_scan_credit_groups. A group runs to its matching closer, so "(prod. A (JPN), B)" is one group; an
+    unclosed one runs to the end of the line; a doubled opener ("((prod. X)") loses
+    the outer one. A group that does not open with a keyword is kept whole.
+    """
+    pairs = _bracket_pairs(line)
+    out: list[str] = []
+    skip: set[int] = set()
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if i in skip or ch not in _OPENERS:
+            if i not in skip:
+                out.append(ch)
+            i += 1
+            continue
+        end = pairs.get(i)
+        inner = _skip_spaces(line, i + 1)
+        if _opens_credit(line, i):
+            _collect(_hoist_nested_credits(line[i + 1:] if end is None else line[i + 1:end]), collected)
+            i = len(line) if end is None else end + 1
+        elif inner < len(line) and line[inner] in _OPENERS and _opens_credit(line, inner):
+            if end is not None:
+                skip.add(end)
+            i += 1
+        elif end is not None:
+            out.append(line[i:end + 1])
+            i = end + 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _logical_lines(raw_name: str) -> list[str]:
+    """Stripped physical lines, joined where a credit group or a " -" title wraps."""
+    lines = [ln.strip() for ln in raw_name.split("\n")]
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        cur = lines[i]
+        i += 1
+        while i < len(lines) and (take := 1 if cur.endswith(" -") else _lines_to_close(cur, lines, i)):
+            cur = " ".join([cur, *lines[i:i + take]])
+            i += take
+        out.append(cur)
+    return out
+
+
+def _lines_to_close(cur: str, lines: list[str], i: int) -> int:
+    """How many of lines[i:] close the first credit group *cur* leaves open; 0 if none do."""
+    pairs = _bracket_pairs(cur)
+    pos = next((k for k, ch in enumerate(cur) if ch in _OPENERS and k not in pairs and _opens_credit(cur, k)), None)
+    if pos is None:
+        return 0
+    for take in range(1, min(_MAX_GROUP_LINES, len(lines) - i) + 1):
+        if pos in _bracket_pairs(" ".join([cur, *lines[i:i + take]])):
+            return take
+    return 0
 
 
 def _joined_credit(values: list[str] | None) -> str | None:
@@ -999,15 +1094,21 @@ def _joined_credit(values: list[str] | None) -> str | None:
 
 def _credit_alt_titles(lines: list[str], collected: dict[str, list[str]]) -> list[str]:
     alt_titles: list[str] = []
-    for line in lines:
-        line = _route_alt_line(line.strip(), collected)
+    for n, raw in enumerate(lines, 1):
+        line = _INNER_SPACE_RE.sub(" ", _scan_credit_groups(raw, collected)).strip()
+        line = _route_alt_line(line, collected)
         # Empty, or a stray closer left by a doubled bracket ("Kanye West))").
         if not line.strip("()[] "):
             continue
         # Multi-alias paren splitting — see docs/decisions.md::models.py::_ALIAS_LABEL_RE
         if line.startswith("(") and line.endswith(")"):
             alt_titles.extend(_split_alt_aliases(_strip_alias_label(line[1:-1].strip())))
-        elif not _harvest_bare_credit(line, collected):
+        elif _harvest_bare_credit(line, collected):
+            continue
+        elif n == len(lines) and line.startswith("(") and 0 not in _bracket_pairs(line):
+            # An alias list whose closer was never typed.
+            alt_titles.extend(_split_alt_aliases(_strip_alias_label(line[1:].strip())))
+        else:
             alt_titles.append(_strip_alias_label(line))
     return alt_titles
 
@@ -1024,23 +1125,17 @@ def parse_song_credits(raw_name: str) -> SongCredits:
     anything left over becomes an alt title.
     """
     collected: dict[str, list[str]] = {}
-    # Linear, and equivalent for everything below: every line is stripped
-    # again before it is used, and group values collapse their whitespace.
-    raw_name = "\n".join(line.strip() for line in raw_name.split("\n"))
-    raw_name = _NESTED_CREDIT_RE.sub(_flatten_nested_credit, raw_name)
-    cleaned = _CREDIT_GROUP_RE.sub(partial(_take_credit_group, collected), raw_name)
-    # A removed group leaves a double space behind ("Title (feat. A) Remix").
-    cleaned = _INNER_SPACE_RE.sub(" ", cleaned)
-    # Split by newline: first line = title, rest = alt titles
-    lines = [ln.strip() for ln in cleaned.split("\n")]
+    lines = _logical_lines(raw_name)
+    title = _INNER_SPACE_RE.sub(" ", _scan_credit_groups(lines[0], collected)).strip()
     alt_titles = _credit_alt_titles(lines[1:], collected)
     return SongCredits(
-        title=lines[0].strip(),
+        title=title,
         featuring=_joined_credit(collected.get("featuring")),
         producers=_joined_credit(collected.get("producers")),
         collaboration=_joined_credit(collected.get("collaboration")),
         refs=_joined_credit(collected.get("refs")),
         director=_joined_credit(collected.get("director")),
+        engineer=_joined_credit(collected.get("engineer")),
         alt_titles=alt_titles,
     )
 
@@ -1093,7 +1188,8 @@ def parse_timeline(text: str) -> list[TimelineEvent]:
 
 # OG Filename lead-in — observed forms: docs/decisions.md::models.py::_OG_LEADIN_PATTERN
 _OG_LEADIN_PATTERN = re.compile(
-    r"OG Filenames?(?:\s*\([^)]*\))?\s*(?::\s*|-\s+|\s+)",
+    r"(?:(?P<qualifier>Rumou?red|Potential|Partial)\s+)?"
+    r"OG Filenames?(?:\s*(?:\([^)]*\)|\[[^\]]*\]|\*|#\d+|\d+(?=\s*(?::|-\s))))*\s*(?::\s*|-\s+|\s+)",
     re.IGNORECASE,
 )
 
@@ -1148,7 +1244,10 @@ def _is_og_listing(match: "re.Match[str]", rest: str) -> bool:
 
 
 def _og_block(lines: list[str], i: int) -> tuple[list[str], list[int]] | None:
-    """(filenames, line indices) of the OG listing starting at line *i*, or None."""
+    """(filenames, line indices) of the OG listing starting at line *i*, or None.
+
+    A Rumored/Potential/Partial lead-in stays on every name as a "Rumored: " prefix.
+    """
     stripped = lines[i].strip()
     m = _OG_LEADIN_PATTERN.match(stripped)
     rest = stripped[m.end():].strip() if m else ""
@@ -1169,6 +1268,9 @@ def _og_block(lines: list[str], i: int) -> tuple[list[str], list[int]] | None:
         indices.append(i)
         if nxt:
             names.append(nxt)
+    if qualifier := m.group("qualifier"):
+        label = "Rumored" if qualifier.lower().startswith("rumo") else qualifier.capitalize()
+        names = [f"{label}: {n}" for n in map(_clean_og_name, names) if n]
     return names, indices
 
 

@@ -143,29 +143,59 @@ appears three times on the live Travis tracker), so the closer is not required t
 match the opener. Every pattern is anchored on its keyword, so bracket support
 cannot swallow a version tag like `[V1]` or `[Demo 8]`.
 
-**Multi-line credits stay unparsed on purpose.** A credit whose closer sits on the
-next line (`[prod. A,\nB]`) remains an alt title: letting the pattern span newlines
-would let an unclosed `(prod. ` swallow real alt-title lines, and it buys exactly
-one row across the whole corpus.
+## models.py::_scan_credit_groups — unbalanced, nested and wrapped credit groups
 
-## models.py::_CREDIT_GROUP_RE — wrapped credit lists
+A credit group runs to its **matching** closer (paren depth, either bracket kind closing
+either kind), so `(prod. A (JPN), B)` is one group with the producers `A (JPN), B`. Before
+this the group ended at the first `)`, which cut `Cash (XO) & Money Musik` and left `, B)`
+in an alt title. Around that:
 
-This refines the multi-line rule above. A bracketed group spans a newline only where
-the line ends with a list separator (`,` or `&`) or the keyword's own dot: that is a
-credit list wrapped across `<br>` lines, and an alt title is never preceded by a
-dangling separator inside an open bracket. Refusing newlines outright left 2,422 of
-54,923 alt titles (4.4%) as credit strings whose long producer or feature list had
-wrapped, plus 37 name cells wrapped right after the keyword
-(`(prod. \nLondon On Da Track)`). A continuation line that does not follow a separator
-still ends the group, so an unclosed `(prod. ` cannot swallow the alt titles below it,
-and widening what a group can match is safe because `take_group` hands back untouched
-any group whose first part is not a credit keyword.
+- A nested group that opens with a keyword is its own part: `(feat. A (prod. B))`.
+- An **unclosed** group (`(prod. X` with no closer) runs to the end of its line, title
+  line included. The group is only ever opened by a keyword, so `(Some Title` is not one.
+- A **doubled opener** (`((prod. X)`, `((prod. X))`) drops the outer bracket: 9 raw cells
+  in the cached corpus, each of which turned the credit into an alt title.
+- A group **wrapped over physical lines** (`(prod. A\nB)`, `(prod.\nA)`) is joined when
+  it closes within 10 more lines. This replaces the earlier rule that joined only after a
+  `,`/`&`/`.` and refused the rest: that rule guarded an unclosed `(prod. ` against
+  swallowing the alt-title lines below it, and the guard now is "the group must close":
+  `(prod. A\n(Alias One)` never does, so `Alias One` stays an alias. A line ending in
+  ` -` joins the next one (a ` - ` title split by a line break).
+- A group that does not open with a keyword is kept whole, inner credits included:
+  `(Alias (prod. X))` stays an alias.
 
-The spaces around each line break are stripped before matching (`parse_song_credits`),
-so every character has exactly one way to match. The earlier form allowed spaces on
-both sides of the newline inside the repeat and backtracked exponentially on an
-unclosed `(` followed by many `, <newline>` lines (2,000 characters did not finish in
-15 s, S5852).
+Values are collected in text order, line by line. Two unclosed groups used to come out
+reversed and glued (`"\n(feat. 0\n(feat. [V1]"` gave `[V1, 0`), found by the credit property.
+`_bracket_pairs` is one linear pass, so a line of unclosed openers cannot go quadratic.
+
+## models.py::_CREDIT_FIELDS — credit labels
+
+Defaults chosen with the owner (A7 batch 6). `add.`, `perf.`, `nar.` and `starring` fold
+into `featuring`; `add. prod.` and `add. vocals` are not `add.` credits (the first stays a
+producer, the second a title). `engineer.` / `eng.` / `engineered by` fill the existing
+`engineer` field, which a dedicated column fills only when the name cell has none: no new
+wire field, no `WIRE_VERSION` bump. `with.` reads like `with`. A `;` or `,` before any
+label starts a new credit (`(feat. A; add. B)`), so no value keeps a `; add. B` tail. Counts
+that drove this: `engineer.` 662 alts on one tracker, `add.` ~85, `perf.` 7, `starring` 8.
+
+`&` and `/` start a new credit only before **another** field's label (`(prod. A & eng. B)`),
+never while the part is still a bare label.
+Inside one list a repeated label of the **same** field is dropped (`A & Prod. B` →
+`A & B`), and `ref. / feat. X` gives `X` to both fields. Names are never split on " and ":
+`X and the Y` is one name (about 205 credits on one tracker). `???. Name` alts stay alts on
+placeholder rows (see `_route_alt_line`).
+
+## models.py::_split_alt_aliases — alias lists
+
+A comma splits an alias list except inside quotes, between two digits (`10,000 Days`) and
+before `Vol. N` / `Pt. N` / `Part N` (the continuation joins the part before it, so
+`A, Pt. 1, B` is `A, Pt. 1` and `B`). A list with no letter (`1, 2, 3`) stays whole. The
+earlier rule kept a whole list when any part was under 3 characters, which kept `K9, A, B`
+and `3, A` as one alias (about 79 strings) and split inside quotes. A list whose title
+really contains a comma (`good kid, m.A.A.d city`) is rejoined in
+`parser.py::_reconcile_title_misreads` against song titles **and era names**. Era alias lists keep the old floor (`parser.py::_era_alias_parts`): a part under 3
+characters would register a key like `4` that claims every numeric era cell. On the last
+alias line an unclosed `(` is closed (`(Bad Taste, Law Of Attraction` → two aliases).
 
 ## models.py::_route_alt_line — credit tails on alt lines
 
@@ -199,7 +229,16 @@ Decided with the user, 2026-09-13, after the iOS version picker showed split son
   capitalised, and "(With Eminem)" really is one, so it becomes alt titles only when
   every name matches a title or alt title in the same song family (3 cells across 415
   cached trackers). "(Bitch, Don't Kill My Vibe)" is split by the alias-list rule, so
-  consecutive aliases are rejoined when the joined text is a song title in the tracker.
+  consecutive aliases are rejoined when the joined text is a song title or an era name
+  (with or without its alt names) in the tracker.
+- **A capitalised `(With X)` alone on a later line stays a collaborator** (census, A7
+  batch 6, all 2,766 cached tabs). Distinct strings of that shape: 43, 149 occurrences;
+  about 20 of the 43 are artists (`KAROL G`, `Wiz Khalifa`, `Kylie Minogue`, `Sugababes`)
+  and the rest alt titles (`That`, `The Reds`, `Your Friends`). Lowercase `(with X)` alone
+  on a later line: about 4,470 occurrences, almost all real collaborators. Reading the
+  capitalised line as an alt title would drop about 20 real credits to fix about 23 alt
+  titles, so the rule stays; the 8 review trackers, where 0 of 972 collaborators were
+  capitalised, were not representative. `(With X)` is still undone when X is a title.
 
 ## parser.py::apply_badge_tabs — emoji stripping and per-row badges
 
@@ -742,6 +781,16 @@ Observed forms the regex has to match:
   continues on next line)
 - `"OG Filename KW - Where Are We Ref (1.15.13)"` (no colon)
 - `"OG Filename - Tel Aviv [melody demo 1]"` (dash separator)
+- Markers between the label and the separator are dropped: `OG Filename*:`,
+  `OG Filename [?]:`, `OG Filename[1]:`, `OG Filename #1:`, `OG Filename #2 -` (the
+  numbered form is a list of files, one per line; about 125 versions kept `#1:`, `[?]:`
+  or `*` in the value).
+- **A `Rumored` / `Potential` / `Partial` lead-in keeps its qualifier** (owner decision):
+  those lines go to `og_filenames` as `Rumored: <name>`, `Potential: <name>`,
+  `Partial: <name>` (`Rumoured` is read as `Rumored`; every name of an `&` list gets the
+  prefix). iOS shows each `og_filenames` string verbatim, monospaced, under "OG File(s)"
+  (`SongDescriptionSheet+Body.swift`), so the app never shows a rumored name as certain.
+  The line leaves the notes like any OG line. A bare marker with no name stays in notes.
 
 ## models.py::artist-cleanup — trailing sentence-noise heuristic
 
@@ -1586,3 +1635,10 @@ space in the key (`sci-fi` = `sci fi`); ` - ` stays the prefix separator. Known 
 title holding ` - ` (`Intro - Part 2` beside `Part 2` with a shared producer) can join; producers
 split on `, & ;` only; both sides need producer data, so empty producers never join. A join also
 widens the song family the alias checks of `_reconcile_title_misreads` read, which is intended.
+
+## parser.py::_ZERO_WIDTH — invisible format characters in cell text
+
+`_Cell` removes U+200B, U+200C, U+200E, U+200F, U+2060 and U+FEFF from its text, so the
+htmlview and the Sheets API paths agree. They split one producer page in two on iOS
+(`CreditNames.key` keeps U+200B: about 145 strings, `​starboy` 28 versions vs `starboy` 55).
+U+200D stays: it joins emoji (`👩‍👩‍👧`).
