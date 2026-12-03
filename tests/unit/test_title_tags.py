@@ -186,10 +186,10 @@ def _joined(*rows: str):
 
 
 @pytest.mark.parametrize("rows", [
-    ["Glass House [V2]", "Moon Tape (Glass House) [V3]"],
-    ["Moon Tape (Glass House) [V3]", "Glass House [V2]"],
-    ["Glass House [V2]\nEcho Room", "Moon Tape (Echo Room) [V3]"],
-    ["Moon Tape (Echo Room) [V3]", "Glass House [V2]\nEcho Room"],
+    ["Glass House [V2]\nMoon Tape", "Moon Tape (Glass House) [V3]"],
+    ["Moon Tape (Glass House) [V3]", "Glass House [V2]\nMoon Tape"],
+    ["Glass House [V2]\nEcho Room\nMoon Tape", "Moon Tape (Echo Room) [V3]"],
+    ["Moon Tape (Echo Room) [V3]", "Glass House [V2]\nEcho Room\nMoon Tape"],
 ])
 def test_an_alias_before_the_tag_joins_the_sibling(rows):
     songs = _joined(*rows)
@@ -203,6 +203,16 @@ def test_a_parenthesis_only_title_joins_the_sibling_alias():
     assert len(songs) == 1 and len(songs[0].versions) == 2
 
 
+def test_a_placeholder_head_still_joins_the_named_sibling():
+    songs = _joined("Glass House [V2]", "??? (Glass House) [V3]")
+    assert len(songs) == 1 and len(songs[0].versions) == 2
+
+
+def test_an_artist_prefixed_head_joins_when_the_sibling_alias_lacks_the_prefix():
+    songs = _joined("Glass House [V2]\nMoon Tape", "Nova Vale - Moon Tape (Glass House) [V3]")
+    assert len(songs) == 1 and len(songs[0].versions) == 2
+
+
 @pytest.mark.parametrize("rows", [
     ["Moon Tape (Glass House) [V3]"],
     ["Glass House", "Glass House (Nova Remix)", "Glass House (Live)"],
@@ -210,6 +220,12 @@ def test_a_parenthesis_only_title_joins_the_sibling_alias():
     ["Instrumental", "Moon Tape (Instrumental)", "Glass House (Instrumental)"],
     ["Interlude", "Moon Tape (Interlude)", "Glass House (Interlude)"],
     ["Freestyle", "Moon Tape (Freestyle)"],
+    # The paren names the sibling but the head is unrelated to it: a generic target, not an alias.
+    ["Intro", "Nova Tape (Intro)"],
+    ["Outro", "Nova Tape (Outro)", "Glass House (Outro)"],
+    ["Glass House [V2]", "Moon Tape (Glass House) [V3]"],
+    ["Glass House [V2]\nEcho Room", "Moon Tape (Echo Room) [V3]"],
+    ["Moon Tape (Echo Room) [V3]", "Glass House [V2]\nEcho Room"],
     ["Glass House\nNova Remix", "Moon Tape (Nova Remix)"],
     ["Glass House\nNova Remix", "Moon Tape (Nova Remix) [V2]"],
     ["Nova Live", "Moon Tape (Nova Live)"],

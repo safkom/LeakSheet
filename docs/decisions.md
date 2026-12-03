@@ -707,7 +707,8 @@ seen across trackers:
 - `OG, File 2, Tagged, Pre-Master` — file labels; `Demos, Demos 2-5, Demo 3 - Piano, Demo 3 / Piano`
 - Descriptive tags, owner decision 2026-12 (`DESCRIPTIVE_TAGS` in models.py): `Music Video, Tour
   Version, Tour Mix, Rehearsal, Promotional Demo, Sample Clearance Version, EDM Remix` and the
-  style tags `Jersey Club, Rock Style, Deep Voice, Freestyle`. They fill `version_tag` and leave
+  style tags `Jersey Club, Rock Style, Deep Voice, Freestyle` (`Freestyle` is not on the owner's list: it
+  joined the class because bracket lines such as `[Freestyle]` name a cut, not an alias). They fill `version_tag` and leave
   the version's `name`, but stay in the song identity: `song_key` and `base_name` keep them
   (`X [Music Video]`), so the row never joins `X` and a Music Videos section keeps its rows
   (iOS `Song.id` is the base name, so two songs named `X` would collide). Rows with the same
@@ -1568,7 +1569,9 @@ different song with `*` and `[Song 2]`: the `*` stays in the key, so it never me
 ## parser.py::_join_aliased_songs — "Title (Alias)" joins the song "Alias"
 
 Within one era a song named `Title (Alias)` (also a paren-only name) joins the song whose key
-or alt title is `Alias`; the paren text moves to the version's `alt_titles`. Other `X (Y)` names
+or alt title is `Alias` and whose own name or alt titles include `Title` (an `artist - ` prefix
+and a placeholder `???` head are ignored); the paren text moves to the version's `alt_titles`.
+Without that, `X (Intro)` would join any generic `Intro` song. Other `X (Y)` names
 stay (remixes, live versions): a tag-like or remix-like paren (`Instrumental`, `Nova Remix`)
 never counts, and when several different titles share one alias it is a descriptor, so none
 joins. The 2026-12 corpus joins 211 songs, mostly Ye trackers (`Glass House (Vex)`).

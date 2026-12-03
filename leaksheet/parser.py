@@ -3140,8 +3140,14 @@ _PAREN_ALIAS_RE = re.compile(r"\(([^()]+)\)\Z")
 _VARIANT_WORD_RE = re.compile(r"\b(?:remix|bootleg|mix|edit|version|live|cover|flip|rework)\b", re.IGNORECASE)
 
 
+def _unprefixed(key: str) -> str:
+    """A song key without its "artist - " prefix."""
+    return key.partition(" - ")[2] or key
+
+
 def _join_aliased_songs(era: Era) -> None:
-    """Join "Title (Alias)" into the song keyed or aliased "Alias" when the era has one.
+    """Join "Title (Alias)" into the song keyed or aliased "Alias" when the era has one and
+    Title is that song's name or alias too.
 
     See docs/decisions.md::parser.py::_join_aliased_songs.
     """
@@ -3160,10 +3166,15 @@ def _join_aliased_songs(era: Era) -> None:
         if extract_version_tag(f"[{m.group(1).strip()}]")[0] or _VARIANT_WORD_RE.search(m.group(1)):
             continue
         head = base[:m.start()].strip()
+        # The head must be the target's own name or alias, or the paren is just a generic song's name.
+        names = {target.song_key, *(_song_match_key(a) for v in target.versions for a in _grouping_alts(v))}
+        names |= {_unprefixed(n) for n in names}
+        if head and not _is_placeholder_name(head) and _unprefixed(_song_match_key(head)) not in names:
+            continue
         found.setdefault(id(target), []).append((song, target, head, m.group(1).strip()))
     for group in found.values():
         # An alias names one song: several different titles sharing it means a descriptor.
-        heads = {_song_match_key(head).partition(" - ")[2] or _song_match_key(head) for _, _, head, _ in group}
+        heads = {_unprefixed(_song_match_key(head)) for _, _, head, _ in group}
         if len(heads) > 1:
             continue
         for song, target, head, alias in group:
