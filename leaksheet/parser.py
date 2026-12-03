@@ -36,6 +36,7 @@ from leaksheet.models import (
     SourceRef,
     TrackerEntry,
     TrackerStats,
+    VERSION_TAG_JOIN,
     VERSION_TAG_PATTERN,
     _CREDIT_PART_RE,
     _split_alt_aliases,
@@ -2517,6 +2518,7 @@ def parse_sheet(
     for era in eras:
         _consolidate_group_labels(era)
         _join_prefixed_songs(era)
+        _join_aliased_songs(era)
         _sort_era_versions(era)
     _reconcile_title_misreads(eras)
 
@@ -2799,22 +2801,33 @@ def _opt_col(row: list[_Cell], col_map: dict[str, int], key: str) -> str | None:
 
 def _song_title(after_badge: str, title: str, alt_titles: list[str]) -> tuple[str, str | None, list[str]] | None:
     """(title, version tag, alt titles) of a name cell, or None when nothing names the song."""
-    # "(unfinished)"/"[unfinished]" is a status tag, not an alt name: move it from
-    # alt_titles to version_tag (only if no tag was found).
-    found_unfinished = any(_UNFINISHED_RE.fullmatch(t.strip()) for t in alt_titles)
-    if found_unfinished:
-        alt_titles = [t for t in alt_titles if not _UNFINISHED_RE.fullmatch(t.strip())]
+    # A bracket-only line ("[Song 2]", "[Unfinished] [Jersey Club]") is more tags, not an alias;
+    # "(unfinished)" is a status tag too. See docs/decisions.md::parser.py::_song_title.
+    tags: list[str] = []
+    kept: list[str] = []
+    for alt in alt_titles:
+        line_tag, rest = extract_version_tag(alt)
+        if line_tag and not rest:
+            tags.append(line_tag)
+        elif _UNFINISHED_RE.fullmatch(alt.strip()):
+            tags.append("Unfinished")
+        else:
+            kept.append(alt)
+    alt_titles = kept
     # Base name (tag stripped), so the UI doesn't show the tag twice.
-    version_tag, title = extract_version_tag(title)
+    title_tag, title = extract_version_tag(title)
     # A credit-only name cell leaves no title: borrow an alt title or the raw line.
     if not title:
         raw_line = next((ln.strip() for ln in after_badge.split("\n") if ln.strip()), "")
         title = alt_titles.pop(0) if alt_titles else raw_line
         if not title:
             return None
-    if found_unfinished and not version_tag:
-        version_tag = "Unfinished"
-    return title, version_tag, alt_titles
+    # Title tags first, then line tags; a repeated tag is kept once.
+    all_tags = list(dict.fromkeys(
+        "Unfinished" if t.lower() == "unfinished" else t
+        for tag in (title_tag, *tags) if tag for t in tag.split(VERSION_TAG_JOIN)
+    ))
+    return title, VERSION_TAG_JOIN.join(all_tags) or None, alt_titles
 
 
 def _song_notes(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell) -> tuple[str | None, list[str], list]:
@@ -3106,6 +3119,47 @@ def _join_prefixed_songs(era: Era) -> None:
             continue
         if _producer_names(song) & _producer_names(twin):
             twin.versions.extend(song.versions)
+            song.versions = []
+    for sec in era.sections:
+        sec.songs = [s for s in sec.songs if s.versions]
+
+
+_PAREN_ALIAS_RE = re.compile(r"\(([^()]+)\)\Z")
+_VARIANT_WORD_RE = re.compile(r"\b(?:remix|bootleg|mix|edit|version|live|cover|flip|rework)\b", re.IGNORECASE)
+
+
+def _join_aliased_songs(era: Era) -> None:
+    """Join "Title (Alias)" into the song keyed or aliased "Alias" when the era has one.
+
+    See docs/decisions.md::parser.py::_join_aliased_songs.
+    """
+    songs = [s for sec in era.sections for s in sec.songs]
+    by_key = {s.song_key: s for s in songs if s.song_key}
+    by_alias = {_song_match_key(a): s for s in songs for v in s.versions for a in _grouping_alts(v)}
+    found: dict[int, list[tuple[Song, Song, str, str]]] = {}
+    for song in songs:
+        base = song.base_name.strip()
+        m = _PAREN_ALIAS_RE.search(base)
+        alias_key = _song_match_key(m.group(1)) if m else ""
+        target = by_key.get(alias_key) or by_alias.get(alias_key)
+        # A tag-like or remix-like paren ("(Instrumental)", "(Nova Remix)") describes a variant; it names no song.
+        if not m or not alias_key or target is None or target is song or not song.versions or not target.versions:
+            continue
+        if extract_version_tag(f"[{m.group(1).strip()}]")[0] or _VARIANT_WORD_RE.search(m.group(1)):
+            continue
+        head = base[:m.start()].strip()
+        found.setdefault(id(target), []).append((song, target, head, m.group(1).strip()))
+    for group in found.values():
+        # An alias names one song: several different titles sharing it means a descriptor.
+        heads = {_song_match_key(head).partition(" - ")[2] or _song_match_key(head) for _, _, head, _ in group}
+        if len(heads) > 1:
+            continue
+        for song, target, head, alias in group:
+            for v in song.versions:
+                v.name = head or alias
+                if head and alias not in v.alt_titles:
+                    v.alt_titles.append(alias)
+            target.versions.extend(song.versions)
             song.versions = []
     for sec in era.sections:
         sec.songs = [s for s in sec.songs if s.versions]

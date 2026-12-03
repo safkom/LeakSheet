@@ -78,12 +78,17 @@ def strip_leading_symbols(name: str) -> str:
     return name[_leading_symbol_len(name):]
 
 
+# Several tags on one row are stored joined by this separator; no tag contains a comma.
+VERSION_TAG_JOIN = ", "
+
 # Version tags like [V1], [Alt.], [Radio Mix], [MASTER] — form list:
 # docs/decisions.md::models.py::VERSION_TAG_PATTERN
 VERSION_TAG_PATTERN = re.compile(
     r"\[("
-    r"[Vv]\d+(?:-[Vv]?\d+|-[Vv]?\?+)?"  # V1, V1-V3, V2-V25, V1-V?, V2-V??, V5-??
-    r"|[Vv]\?"                           # V?
+    r"[Vv]\d+\?*(?:-[Vv]?(?:\d+\?*|\?+))?"  # V1, V3?, V1-V3, V2-25, V1-V?, V5-??, V3-V5?
+    r"|[Vv]\?+(?:-[Vv]?\d+)?"          # V?, V??, V?-V4
+    r"|OG"
+    r"|File \d+|Tagged|Pre-Master"
     r"|Alt\.?"                           # Alt, Alt.
     r"|Radio Mix"
     r"|Unfinished"
@@ -97,7 +102,12 @@ VERSION_TAG_PATTERN = re.compile(
     r"|Song \d+"                         # Song 1, Song 2
     # Without these families the tag stays in the title, and since versions group on
     # the tag-stripped name, "X [Demo 8]" and "X [Demo 9]" would become two songs.
-    r"|Demo(?:\s+\d+)?"                  # Demo, Demo 1 … Demo 45
+    # Demo, Demo 1, Demos, Demos 2-5, Demo 3 - Piano, Demo 3 / Piano
+    r"|Demos?(?:\s+\d+(?:\s*-\s*\d+)?)?(?:\s*[-/]\s*[^\[\]\s][^\[\]]*)?"
+    r"|Promotional Demo"
+    # Descriptive tags (owner decision): they name a version of the song, not an alias.
+    r"|Music Video|Tour Version|Tour Mix|Rehearsal|Sample Clearance Version|EDM Remix"
+    r"|Jersey Club|Rock Style|Deep Voice|Freestyle"
     r"|OG File"
     r"|Instrumental"
     r"|Rough Mix"
@@ -128,12 +138,12 @@ def version_sort_key(version_tag: str | None, index: int) -> tuple[int, int, int
     """Sort key for one version of a song: (family, number, sheet order)."""
     if not version_tag:
         return (_VERSION_FAMILY_FALLBACK, 0, index)
-    tag = version_tag.strip()
-    for name, pattern in _VERSION_FAMILY_ORDER:
-        m = pattern.match(tag)
-        if m:
-            number = int(m.group(1)) if m.lastindex and m.group(1) else 0
-            return (_VERSION_FAMILY_RANK[name], number, index)
+    for tag in version_tag.split(VERSION_TAG_JOIN):
+        for name, pattern in _VERSION_FAMILY_ORDER:
+            m = pattern.match(tag.strip())
+            if m:
+                number = int(m.group(1)) if m.lastindex and m.group(1) else 0
+                return (_VERSION_FAMILY_RANK[name], number, index)
     return (_VERSION_FAMILY_FALLBACK, 0, index)
 
 
@@ -588,19 +598,17 @@ def extract_badge(name: str) -> tuple[Badge | None, str]:
 
 
 def extract_version_tag(name: str) -> tuple[str | None, str]:
-    """Extract version tag from a song name.
+    """Extract the version tags from a song name.
 
-    Returns (version_tag, base_name) where base_name has the tag stripped.
+    Returns (version_tag, base_name): every tag in sheet order joined by
+    VERSION_TAG_JOIN, and the name with the tags removed
+    (docs/decisions.md::models.py::VERSION_TAG_PATTERN).
     """
-    match = VERSION_TAG_PATTERN.search(name)
-    if match:
-        tag = match.group(1)
-        # Remove the [Vx] portion to get the base name
-        before = name[:match.start()].strip()
-        after = name[match.end():].strip()
-        base = (before + " " + after).strip() if before and after else (before or after)
-        return tag, base
-    return None, name.strip()
+    tags = VERSION_TAG_PATTERN.findall(name)
+    if not tags:
+        return None, name.strip()
+    pieces = (piece.strip() for piece in VERSION_TAG_PATTERN.split(name)[::2])
+    return VERSION_TAG_JOIN.join(tags), " ".join(p for p in pieces if p)
 
 
 def slugify(text: str) -> str:

@@ -180,11 +180,11 @@ def test_a_name_cell_of_only_a_badge_names_no_song():
     assert _parse_song_row([_cell("⭐")], {"name": 0}) is None
 
 
-def test_an_unfinished_alias_becomes_the_version_tag_unless_one_exists():
+def test_an_unfinished_alias_is_added_to_the_version_tags():
     v = _parse_song_row([_cell("Song\n[unfinished]")], {"name": 0})
     assert (v.name, v.version_tag, v.alt_titles) == ("Song", "Unfinished", [])
     v = _parse_song_row([_cell("Song [V2]\n(Unfinished)")], {"name": 0})
-    assert (v.version_tag, v.alt_titles) == ("V2", [])
+    assert (v.version_tag, v.alt_titles) == ("V2, Unfinished", [])
     assert _parse_song_row([_cell("Song\n(Alias)")], {"name": 0}).version_tag is None
 
 

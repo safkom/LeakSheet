@@ -703,6 +703,17 @@ seen across trackers:
 - `MASTER, CD VERSION` — recording format versions (Carti tracker)
 - `Album, Clean` — release variant versions
 - `Song 1, Song 2` — ordered song variants (Carti tracker)
+- `V3?, V??, V?-V4, V3-V5?` — uncertain version numbers
+- `OG, File 2, Tagged, Pre-Master` — file labels; `Demos, Demos 2-5, Demo 3 - Piano, Demo 3 / Piano`
+- Descriptive tags, owner decision 2026-12: `Music Video, Tour Version, Tour Mix, Rehearsal,
+  Promotional Demo, Sample Clearance Version, EDM Remix` and the style tags `Jersey Club,
+  Rock Style, Deep Voice, Freestyle`. They name a version of the song, so rows differing only by
+  one group under one song (a music video joins its audio song, even across sections). Bracketed
+  aliases (`[AKA: …]`, `[Mixed: …]`, `[X cover]`) are not tags and stay in the title.
+
+Several tags on one row (`H [V77] [Clean]`, or a bracket-only line under the title) are all read:
+`version_tag` holds them in sheet order joined by `", "` (`"V77, Clean"`); no tag contains a
+comma. `version_sort_key` orders by the first tag it recognises. Clients show the string as is.
 
 ## models.py::_ALIAS_LABEL_RE — stripping the redundant "AKA:" label
 
@@ -1541,6 +1552,22 @@ The whole leading run of emoji and other symbols (Unicode So/Sk above U+2000, pl
 U+200D and whitespace) leaves the title and the key, so no new symbol reopens the split from
 a bare sibling. 🥈 and 🎖️ are Wanted: the trackers' legends say so. The trailing `*` stays
 in the key: a starred title marks a different song with the same title.
+
+## parser.py::_song_title — bracket-only lines are tags
+
+A line under the title made only of bracket tags (`[Song 2]`, `[Freestyle]`,
+`[Unfinished] [Jersey Club]`) is more version tags, not an alias; `[Unfinished]` and
+`(unfinished)` add the tag `Unfinished` even when the row has another tag. Carti marks a second,
+different song with `*` and `[Song 2]`: the `*` stays in the key, so it never merges with
+`[Song 1]`. Bracketed text that is no tag (`[Mixed: …]`) stays an alt title.
+
+## parser.py::_join_aliased_songs — "Title (Alias)" joins the song "Alias"
+
+Within one era a song named `Title (Alias)` (also a paren-only name) joins the song whose key
+or alt title is `Alias`; the paren text moves to the version's `alt_titles`. Other `X (Y)` names
+stay (remixes, live versions): a tag-like or remix-like paren (`Instrumental`, `Nova Remix`)
+never counts, and when several different titles share one alias it is a descriptor, so none
+joins. The 2026-12 corpus joins 211 songs, mostly Ye trackers (`Glass House (Vex)`).
 
 ## parser.py::_join_prefixed_songs — "artist - title" joins "title"
 
