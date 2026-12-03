@@ -3301,6 +3301,8 @@ def _misc_header(rows: list[list[_Cell]]) -> tuple[int, dict[str, int]]:
         candidate: dict[str, int] = {}
         for c_idx, cell in enumerate(row):
             canonical = _MISC_COLUMN_ALIASES.get(_misc_header_key(cell.text))
+            if canonical == "links" and canonical in candidate:
+                canonical = "alt_links"  # a second link column is read, not dropped
             if canonical and canonical not in candidate:
                 candidate[canonical] = c_idx
         # A name column plus any second content signal qualifies — "date"
@@ -3352,6 +3354,14 @@ def _misc_optional(field: str, val: str) -> str | None:
     if field == "length" and not (_looks_like_date(val) or (val and len(val) <= 5)):
         return None
     return val or None
+
+
+def _plausible_available(val: str | None) -> str | None:
+    """An availability value is short and not a URL or an "(August 5, 2014) ..." blurb:
+    an era banner's description sits in the same column."""
+    if val and len(val) <= _MAX_DATE_LEN + 20 and not val.startswith(("http", "(")):
+        return val
+    return None
 
 
 class _MiscWalk:
@@ -3423,7 +3433,7 @@ class _MiscWalk:
         # Structural-row detection — see docs/decisions.md::parser.py::badge-tab-structural-rows
         has_track_data = any((
             entry.date, entry.length,
-            entry.available, entry.quality, entry.links,
+            _plausible_available(entry.available), entry.quality, entry.links,
         )) or entry.streaming is not None
         # Two more era-header shapes — see docs/decisions.md::parser.py::badge-tab-structural-rows
         stats_era = bool(_STATS_LIKE_ERA_RE.match(era_text))

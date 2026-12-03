@@ -93,3 +93,20 @@ def test_content_tab_link_headers_fill_links():
     (e,) = parse_misc_tab(_table(rows), "stems", ["Moon Tape"])
     assert e.links == ["https://pillows.su/f/aaa", "https://pillows.su/f/bbb"]
     assert (e.available, e.date) == ("Full", "Jan 5, 2020")
+
+
+def test_era_banner_availability_blurb_is_not_an_entry():
+    blurb = "(August 5, 2014) " + "The era began with a long run of sessions. " * 3
+    rows = [["Era", "Name", "Availability"],
+            ["", "Moon Tape", blurb],
+            ["Moon Tape", "Nova Stem", "Full"]]
+    entries = parse_misc_tab(_table(rows), "stems", ["Moon Tape"])
+    assert [(e.name, e.available) for e in entries] == [("Nova Stem", "Full")]
+
+
+def test_second_link_column_is_alt_links():
+    a = lambda u: f"<a href='{u}'>x</a>"  # noqa: E731
+    rows = [["Era", "Name", "Main Links", "Download Links"],
+            ["Moon Tape", "Nova Stem", a("https://pillows.su/f/aaa"), a("https://pillows.su/f/bbb")]]
+    (e,) = parse_misc_tab(_table(rows), "stems", ["Moon Tape"])
+    assert e.links == ["https://pillows.su/f/aaa", "https://pillows.su/f/bbb"]
