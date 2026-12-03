@@ -1530,6 +1530,10 @@ surrounding `[]`, an `Artist - ` prefix, or a missing title (`Artist -`). The se
 `song_key`, or the key of a usable alt title: not a credit (`prod. X`, `engineer. X`), not
 itself a placeholder, a key of 3+ characters. The Song is indexed under that real key too, so
 `??? (Alt)` and a titled `Alt` row end as one Song in either order, and the titled row names it.
+A title left with nothing after the symbols (`★`, `⁉️`, also with a version tag) is a placeholder
+too, but keeps the sheet's name. Known limits: `Title - Unknown` and `Title - TBA` count as
+placeholders (the part after the last ` - ` is tested); two placeholders with different artist
+prefixes and one alt list are one Song (the alt is the identity).
 
 ## models.py::extract_badge — a leading symbol run is decoration
 
@@ -1544,4 +1548,7 @@ Owner decision, 2026-12: within one era a song keyed `artist - title` joins the 
 `title` only when both exist there and share at least one producer. Features with no bare
 twin stay as they are, and groups with different producers stay split (19 in the 2026-11
 corpus census, a few of them one song with a typo'd producer). Intra-word hyphens fold to a
-space in the key (`sci-fi` = `sci fi`); ` - ` stays the prefix separator.
+space in the key (`sci-fi` = `sci fi`); ` - ` stays the prefix separator. Known limits: a real
+title holding ` - ` (`Intro - Part 2` beside `Part 2` with a shared producer) can join; producers
+split on `, & ;` only; both sides need producer data, so empty producers never join. A join also
+widens the song family the alias checks of `_reconcile_title_misreads` read, which is intended.

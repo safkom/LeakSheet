@@ -3010,6 +3010,8 @@ def _is_placeholder_name(name: str) -> bool:
     """True for an unknown track once decoration is gone: leading symbols, an
     "Artist - " prefix, a trailing "*", surrounding "[]" (see docs/decisions.md)."""
     named = strip_leading_symbols(name).strip()
+    if not named and name.strip():  # nothing but symbols
+        return True
     if named.endswith(" -"):  # "Artist -": the title never made it into the cell
         return True
     core = named.rpartition(" - ")[2].strip().rstrip("*").strip()

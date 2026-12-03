@@ -157,7 +157,7 @@ def test_invariants_over_synthetic_fixtures():
 
 _NAMES = st.sampled_from(
     ["Glass House", "glass house*", "🥈 Glass House", "✨️ Glass House", "Nova - Glass House", "???",
-     "🎖️ ???", "Nova - ???", "Untitled*", "[Unknown]", "Unknown [Moon Collaborations]", "Sci-Fi", "Sci Fi"]
+     "🎖️ ???", "Nova - ???", "Untitled*", "[Unknown]", "Unknown [Moon Collaborations]", "Sci-Fi", "Sci Fi", "★", "⁉\ufe0f"]
 )
 _ALTS = st.lists(st.sampled_from(["Glass House", "Sci-Fi", "prod. Kilo", "GO", "Moon Bird"]), max_size=2)
 
@@ -173,3 +173,98 @@ def test_generated_eras_keep_identity_invariants(rows):
         )
     _join_prefixed_songs(era)
     _assert_identity_invariants([era])
+
+
+# --- fix round 1 ---
+
+SYMBOL_ONLY = ["✦", "★", "⁉️", "💿", "✂️"]
+
+
+@pytest.mark.parametrize("symbol", [e for e in EMOJI_TO_BADGE])
+def test_badge_emoji_alone_on_the_first_line_still_sets_the_badge(symbol):
+    badge, title = extract_badge(f"{symbol}\nMy Song 4 | Starz")
+    assert badge is not None and title == "My Song 4 | Starz"
+
+
+@pytest.mark.parametrize("symbol", SYMBOL_ONLY)
+def test_non_badge_symbol_alone_on_the_first_line_stays_the_title(symbol):
+    assert extract_badge(f"{symbol}\nMy Song 4 | Starz") == (None, f"{symbol}\nMy Song 4 | Starz")
+
+
+@pytest.mark.parametrize("symbol", SYMBOL_ONLY)
+def test_symbol_only_title_has_an_empty_key_and_never_merges(symbol):
+    assert _song_match_key(symbol) == ""
+    songs = _songs({"name": symbol, "producers": "A"}, {"name": symbol, "producers": "A"})
+    assert len(songs) == 2 and all(s.song_key == "" for s in songs)
+    assert songs[0].base_name == symbol
+
+
+_SYMBOLS = st.characters(whitelist_categories=("So", "Sk"), min_codepoint=0x2000)
+
+
+@given(st.lists(_SYMBOLS, min_size=1, max_size=3), st.booleans(), st.sampled_from(["Glass House", "Sci-Fi [V2]"]))
+def test_any_leading_symbols_leave_the_bare_title(symbols, selector, title):
+    lead = "".join(c + ("️" if selector else "") for c in symbols)
+    assert extract_badge(f"{lead} {title}")[1] == title
+    assert _song_match_key(f"{lead} {title}") == _song_match_key(title)
+
+
+def test_two_placeholders_with_different_prefixes_and_one_alt_list_are_one_song():
+    songs = _songs(
+        {"name": "Nova Vale - ???", "alt_titles": ["Glass House"]},
+        {"name": "Kilo Ray - ???", "alt_titles": ["Glass House"]},
+    )
+    assert len(songs) == 1
+
+
+def test_prefix_join_needs_a_producer_on_both_sides():
+    era = Era(name="E", sections=[Section()])
+    index: dict = {}
+    for kw in ({"name": "Glass House"}, {"name": "Nova Vale - Glass House"}):
+        _add_version_to_era(era, SongVersion(**kw), index)
+    _join_prefixed_songs(era)
+    assert len(era.sections[0].songs) == 2
+
+
+@pytest.mark.parametrize("symbol", SYMBOL_ONLY)
+def test_symbol_title_with_a_version_tag_keeps_the_symbol_as_its_title(symbol):
+    cell = f"{symbol} [V1]\n(prod. Kilo)\n(Glass House)"
+    assert extract_badge(cell) == (None, cell)
+
+
+@pytest.mark.parametrize("symbol", SYMBOL_ONLY)
+def test_symbol_title_row_keeps_its_name_and_alt_title(symbol):
+    html = (
+        "<table><tr><td>Era</td><td>Name</td><td>Notes</td><td>Links</td></tr>"
+        "<tr><td>1 Full</td><td>Moon Tape</td><td></td><td></td></tr>"
+        f"<tr><td>Moon Tape</td><td>{symbol} [V1]<br>(prod. Kilo)<br>(Glass House)</td><td>n</td><td></td></tr></table>"
+    )
+    version = parse_sheet(html, "Test").eras[0].songs[0].versions[0]
+    assert version.name == symbol and version.alt_titles == ["Glass House"]
+
+
+def test_a_split_alias_rejoins_against_a_symbol_decorated_title():
+    from leaksheet.models import Song
+    from leaksheet.parser import _reconcile_title_misreads
+
+    named = Song(base_name="✂️ Hail, Snow & Co", song_key="hail snow & co", versions=[SongVersion(name="x")])
+    row = SongVersion(name="Rain [V1]", alt_titles=["The Rain", "Hail", "Snow & Co"])
+    other = Song(base_name="Rain", song_key="rain", versions=[row])
+    _reconcile_title_misreads([Era(name="E", sections=[Section(songs=[named, other])])])
+    assert row.alt_titles == ["The Rain", "Hail, Snow & Co"]
+
+
+def test_a_prefix_join_lets_a_misread_alias_collab_be_undone_against_the_joined_family():
+    from leaksheet.parser import _reconcile_title_misreads
+
+    era = Era(name="E", sections=[Section()])
+    index: dict = {}
+    for kw in (
+        {"name": "Glass House", "producers": "Kilo", "alt_titles": ["With Moon", "Bird"]},
+        {"name": "Nova Vale - Glass House [V2]", "producers": "Kilo", "collaboration": "Moon, Bird"},
+    ):
+        _add_version_to_era(era, SongVersion(**kw), index)
+    _join_prefixed_songs(era)
+    _reconcile_title_misreads([era])
+    row = era.sections[0].songs[0].versions[1]
+    assert row.collaboration is None and row.alt_titles == ["With Moon", "Bird"]

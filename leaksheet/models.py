@@ -62,10 +62,11 @@ _SYMBOL_EXTRAS = "\ufe0f\u200d"
 
 
 def _leading_symbol_len(name: str) -> int:
-    """Length of the leading run of whitespace, emoji and other symbols (with their
-    selectors and joiners); a Unicode-category rule, so a new symbol cannot slip past."""
+    """Length of the leading run of spaces, emoji and other symbols (with their
+    selectors and joiners); a Unicode-category rule, so a new symbol cannot slip past.
+    A line break ends the run: the first line alone is the title."""
     for i, ch in enumerate(name):
-        if not (ch.isspace() or ch in _SYMBOL_EXTRAS or (ord(ch) >= 0x2000 and (
+        if ch == "\n" or not (ch.isspace() or ch in _SYMBOL_EXTRAS or (ord(ch) >= 0x2000 and (
             ch in "‼⁉" or unicodedata.category(ch) in ("So", "Sk")
         ))):
             return i
@@ -73,9 +74,8 @@ def _leading_symbol_len(name: str) -> int:
 
 
 def strip_leading_symbols(name: str) -> str:
-    """The name without its leading symbol run; unchanged when nothing else is left."""
-    rest = name[_leading_symbol_len(name):]
-    return rest if rest.strip() else name
+    """The name without its leading symbol run; empty for a symbol-only title."""
+    return name[_leading_symbol_len(name):]
 
 
 # Version tags like [V1], [Alt.], [Radio Mix], [MASTER] — form list:
@@ -578,8 +578,9 @@ def extract_badge(name: str) -> tuple[Badge | None, str]:
     n = _leading_symbol_len(name)
     found = [_BADGE_BY_CHAR[ch] for ch in name[:n] if ch in _BADGE_BY_CHAR]
     rest = name[n:].strip()
-    if not found and not rest:
-        return None, name.strip()
+    first = name[n:].split("\n", 1)[0]
+    if not found and not VERSION_TAG_PATTERN.sub("", first).strip():
+        return None, name.strip()  # symbols (and a tag) alone on the first line are the title
     # Stacked emojis ("🏆🥇 Song") all go; the highest-priority badge wins, except that
     # an AI marker is never lost behind another badge: an AI version must not look genuine.
     best = min(found, key=_BADGE_PRIORITY.__getitem__, default=None)
