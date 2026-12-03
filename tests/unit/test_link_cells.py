@@ -149,8 +149,8 @@ def test_an_audio_row_ignores_a_hyperlink_in_another_cell():
     assert v.links == [] and v.sources == []
 
 
-YT = "dQw4w9WgXcQ"
-SP_ID = "4uLU6hMCjMI75M1A2tKUQC"
+YT = "mN0pQ1rS2tU"
+SP_ID = "Zy9Xw8Vu7Ts6Rq5Po4Nm3L"
 HEX = "0123456789abcdef0123456789abcdef"
 
 # (href, typed text) naming the same file in another form: the typed URL adds nothing.
@@ -217,13 +217,50 @@ def test_a_typed_url_is_checked_against_the_hrefs_of_the_whole_row():
     assert links == [f"https://pillows.su/f/{HEX}"]
 
 
-def test_a_typed_soundcloud_slug_one_edit_from_the_href_is_not_a_second_link():
-    href = "https://soundcloud.com/nova-vale/moon-tape-prod-nova"
-    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, href + "d")]
-    assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
-
-
 def test_twitter_and_x_hosts_name_the_same_post():
     href = "https://x.com/nova_vale/status/1234567890123"
     row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, href.replace("x.com", "twitter.com"))]
     assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
+
+
+def _song_links(*cells: _Cell) -> list[str]:
+    return _parse_song_row([_Cell(text="Moon Tape"), _Cell(), *cells], {"name": 0, "notes": 1, "links": 2}).links
+
+
+def test_two_krakenfiles_files_both_stay():
+    one, two = "https://krakenfiles.com/view/abcdef1234/file.html", "https://krakenfiles.com/view/zyxwvu9876/file.html"
+    assert _song_links(_link_cell(one, two)) == [one, two]
+    assert _song_links(_link_cell(one, one.replace("krakenfiles.com", "www.krakenfiles.com"))) == [one]
+
+
+def test_a_parent_page_typed_next_to_a_track_href_stays():
+    track, artist = "https://soundcloud.com/nova-vale/moon-tape", "https://soundcloud.com/nova-vale"
+    assert _song_links(_link_cell(track, artist)) == [track, artist]
+
+
+def test_a_truncated_channel_id_folds_but_a_neighbouring_page_does_not():
+    href = "https://youtube.com/channel/UCmoonvale12345abc"
+    assert _song_links(_link_cell(href, "https://youtube.com/channel/UCmoonvale")) == [href]
+    page, other = "https://site.example/album/moon-tape-1", "https://site.example/album/moon-tape-2"
+    assert _song_links(_link_cell(page, other)) == [page, other]
+
+
+def test_pixeldrain_api_and_u_forms_are_one_file():
+    href = "https://pixeldrain.com/u/Ab3dE5gH"
+    assert _song_links(_link_cell(href, "https://pixeldrain.com/api/file/Ab3dE5gH")) == [href]
+
+
+@pytest.mark.parametrize("uid", ["Ab3dE5g", "Ab3dE5gH"])
+def test_imgur_ids_of_seven_or_eight_characters_are_kept_whole(uid):
+    url = f"https://imgur.gg/f/{uid}"
+    assert _song_links(_Cell(text=url)) == [url]
+
+
+def test_a_pillows_href_with_a_stray_trailing_character_is_still_that_file():
+    href, typed = f"https://pillows.su/f/{HEX}6", f"https://pillows.su/f/{HEX}"
+    assert _song_links(_link_cell(href, typed)) == [href]
+
+
+def test_a_post_url_with_tracking_query_is_the_same_post():
+    href = "https://x.com/nova_vale/status/1234567890123"
+    assert _song_links(_link_cell(href, href.replace("x.com", "twitter.com") + "?s=20&t=abc")) == [href]

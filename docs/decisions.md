@@ -108,8 +108,10 @@ same file. A typed URL is skipped when any href of the row repeats it, extends i
 display) or has an id within two edits (at least 8 characters): hand-typed text carries typos
 while the href is right. On the stream hosts a typed URL must carry the host's id shape
 (pillows 32 hex, imgur.gg 7, pixeldrain 8): a split or truncated id is a broken file, so it
-is dropped and a word glued after a full id is cut. The notes cell is not read this way:
-its text mentions URLs as prose.
+is dropped and a word glued after a full id is cut. Near-copy and truncation folding
+applies only to families with a fixed id shape (stream hosts, YouTube, Spotify): on other
+sites `…/moon-tape-1` and `…/moon-tape-2` are different pages, and a parent page next to a
+child page is a second link. The notes cell is not read this way: its text mentions URLs as prose.
 
 ## parser.py::sources-as-links — listen links versus evidence
 

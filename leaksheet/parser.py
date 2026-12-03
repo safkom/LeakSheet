@@ -1553,41 +1553,46 @@ _MAX_ID_LEN = 128
 _HEX32_RE = re.compile(r"[0-9a-f]{32}", re.I)
 _YT_HOSTS = frozenset({"youtube.com", "m.youtube.com", "music.youtube.com"})
 _YT_PATH_ID = frozenset({"shorts", "embed", "live", "v"})
-# A typed URL on these hosts must carry the host's own id shape (measured on trackers): a
-# split or truncated id is a different, broken file. The match ends at the id.
+# A typed URL on these hosts must carry the host's own id shape: a split or truncated id
+# is a different, broken file. The match ends at the id.
 _STRICT_ID_RE = re.compile(
     r"https?://(?:www\.)?(?:(?:pillows\.su|pillowcase\.su|plwcse\.top)/f/[0-9a-f]{32}"
-    r"|(?:temp\.)?imgur\.gg/f/[a-z0-9]{7}|pixeldrain\.com/u/[a-z0-9]{8}"
+    r"|(?:temp\.)?imgur\.gg/f/[a-z0-9]{7,8}|pixeldrain\.com/(?:u|api/file)/[a-z0-9]{8}"
     r"|music\.froste\.lol/song/[0-9a-f]{32}|krakenfiles\.com/view/[a-z0-9]{6,16}/file\.html)",
     re.I | re.A,
 )
 _STRICT_HOST_RE = re.compile(
-    r"https?://(?:www\.)?(?:pillows\.su|pillowcase\.su|plwcse\.top|(?:temp\.)?imgur\.gg|pixeldrain\.com"
-    r"|music\.froste\.lol|krakenfiles\.com)/",
+    r"https?://(?:www\.)?(?:(?:pillows\.su|pillowcase\.su|plwcse\.top|(?:temp\.)?imgur\.gg)/f/"
+    r"|pixeldrain\.com/(?:u|api/file)/|music\.froste\.lol/song/|krakenfiles\.com/view/)",
     re.I | re.A,
 )
+# Families whose ids have a fixed shape: only these fold near-copies and truncations.
+_ID_FAMILIES = frozenset({"play", "f32", "yt", "ytch", "spotify"})
 
 
-def _link_key(url: str) -> tuple[str, str, str, str, str]:
-    """(family, scope, id, canonical form, host+path): one key per file whatever the URL form.
+def _link_key(url: str) -> tuple[str, str, str, str]:
+    """(family, scope, id, canonical form): one key per file, whatever the URL form.
 
-    Stream hosts key on what /stream resolves them to; i.imgur.gg/<id>-<name> is the file
-    imgur.gg/f/<id> (the id leads the name).
+    Rationale: docs/decisions.md::parser.py::_text_links.
     """
     parts = urlsplit(url)
     host = (parts.hostname or "").lower().removeprefix("www.")
     host = "x.com" if host in {"twitter.com", "mobile.twitter.com"} else host
     segs = [x for x in parts.path.split("/") if x]
-    raw = f"{host}{parts.path.rstrip('/')}".lower()
     if host == "i.imgur.gg" and segs:
         uid = segs[0].partition("-")[0].partition(".")[0]
-        return "play", "", uid, f"https://imgur.gg/api/file/{uid}", raw
-    # Mirror hosts of the pillows file store (pillows.zip, onlyfiles.io, ...) share its /f/<hex32> ids.
-    if len(segs) == 2 and segs[0] == "f" and _HEX32_RE.fullmatch(segs[1]):
-        return "f32", "", segs[1].lower(), f"f32:{segs[1].lower()}", raw
+        return "play", "", uid, f"https://imgur.gg/api/file/{uid}"
+    if host == "pixeldrain.com" and len(segs) >= 2 and segs[0] in {"u", "api"} and (segs[0] == "u" or segs[1] == "file"):
+        uid = segs[1] if segs[0] == "u" else (segs[2] if len(segs) > 2 else "")
+        return "play", "", uid, f"https://pixeldrain.com/api/file/{uid}"
+    if len(segs) >= 2 and segs[0] == "f" and len(segs[1]) <= 34 and _HEX32_RE.match(segs[1]):
+        uid = segs[1][:32].lower()  # a stray character after the id is still that file
+        return "f32", "", uid, f"f32:{uid}"
     stream = resolve_stream_url(url)
     if stream:
-        return "play", "", stream.rpartition("/")[2].rpartition("=")[2], stream, raw
+        tail = stream.split("/")
+        uid = tail[-2] if tail[-1] == "file.html" else tail[-1].rpartition("=")[2]
+        return "play", "", uid, stream
     yt = ""
     if host == "youtu.be" and segs:
         yt = segs[0]
@@ -1595,16 +1600,17 @@ def _link_key(url: str) -> tuple[str, str, str, str, str]:
         yt = (parse_qs(parts.query).get("v") or [""])[0] if segs[:1] == ["watch"] else (
             segs[1] if len(segs) > 1 and segs[0] in _YT_PATH_ID else "")
     if yt:
-        return "yt", "", yt, f"yt:{yt}", raw
+        return "yt", "", yt, f"yt:{yt}"
+    if host in _YT_HOSTS and len(segs) >= 2 and segs[0] == "channel":
+        return "ytch", "", segs[1], f"ytch:{segs[1]}"
     if host == "soundcloud.com":
-        return "sc", segs[0].lower() if segs else "", segs[-1].lower() if segs else "", f"sc:{parts.path.lower().rstrip('/')}", raw
+        return "sc", "", "", f"sc:{parts.path.lower().rstrip('/')}"
     if host == "open.spotify.com":
         segs = [x for x in segs if not x.startswith("intl-")]
         if len(segs) >= 2:
-            return "spotify", segs[0], segs[1], f"spotify:{segs[0]}/{segs[1]}", raw
-    drive_id = (parse_qs(parts.query).get("id") or [""])[0]
-    uid = drive_id or (segs[-1] if segs else "")
-    return "url", host, uid, f"{host}{parts.path.rstrip('/')}?{parts.query}", raw
+            return "spotify", segs[0], segs[1], f"spotify:{segs[0]}/{segs[1]}"
+    query = "" if host == "x.com" else parts.query  # tracking only on a post URL
+    return "url", host, "", f"{host}{parts.path.rstrip('/')}?{query}"
 
 
 def _within_two_edits(a: str, b: str) -> bool:
@@ -1625,11 +1631,11 @@ def _within_two_edits(a: str, b: str) -> bool:
 def _is_kept_copy(key: tuple[str, ...], kept: Iterable[tuple[str, ...]]) -> bool:
     """Whether *key* is the same file as, a truncation of, or a typo of a key in *kept*
     (docs/decisions.md::parser.py::_text_links)."""
-    family, scope, uid, canon, raw = key
-    for o_family, o_scope, o_id, o_canon, o_raw in kept:
-        if o_canon == canon or ("/" in raw and o_raw.startswith(raw)):
+    family, scope, uid, canon = key
+    for o_family, o_scope, o_id, o_canon in kept:
+        if o_canon == canon:
             return True
-        if (o_family, o_scope) != (family, scope):
+        if family not in _ID_FAMILIES or (o_family, o_scope) != (family, scope):
             continue
         if min(len(uid), len(o_id)) < _MIN_ID_LEN or max(len(uid), len(o_id)) > _MAX_ID_LEN:
             continue
