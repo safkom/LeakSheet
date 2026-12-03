@@ -1642,3 +1642,91 @@ widens the song family the alias checks of `_reconcile_title_misreads` read, whi
 htmlview and the Sheets API paths agree. They split one producer page in two on iOS
 (`CreditNames.key` keeps U+200B: about 145 strings, `​starboy` 28 versions vs `starboy` 55).
 U+200D stays: it joins emoji (`👩‍👩‍👧`).
+
+## models.py::extract_badge — the AI marker wins a stacked badge
+
+A stacked run such as `⭐🤖 Song` or `🏆🤖 Song` yields `Badge.AI`, not the better-ranked
+Special or Grail badge. Owner decision (commit 90bc2a2, pinned by
+`test_ai_marker_survives_a_stacked_better_badge`, `test_ai_marker_wins_over_grail_when_stacked`
+and the grouped-version test in `test_song_row_edge.py`): an AI version must never look
+genuine, and a badge a tracker stacks on top is decoration. Every other stack keeps the
+highest-priority badge.
+
+## parser.py::_add_version_to_era — a later version stays in the song's first section
+
+`_add_version_to_era` appends a version to the song with its key wherever that song sits, so a
+row the sheet files under a later label (`OG / Uncut Files`, `Features`) joins the song listed
+first, in an earlier section. The review corpus holds 2,215 such versions (Ye and Travis most),
+nearly all later versions of a song whose first row is in the era's default section. Splitting
+the song per section would show one song several times in the era and break the version picker,
+so the rule stays. Consequences: a label whose rows are all such versions ends up songless (see
+`_consolidate_group_labels`), and `V._sec` of a row is its song's first section, not the label
+above it.
+
+## parser.py::_era_header_names — credit lines and paren groups
+
+Lines under an era name in the header cell are alt names, with two exceptions. A line that opens
+with `℗`, `©`, `exec. prod`/`executive prod`, `Collaboration with` or `Album by`, or a
+parenthesised `(with X)`, is a credit and leaves `alt_names` and so the era match keys (86
+values in the review corpus, and `(Collaboration with X)` once registered as the key a song row
+could name). Comma alt names stay one value: clients join `alt_names` for display and matching
+already splits commas into fallback keys. A line made only of paren groups, `(A) (B)` or
+`(A), (B)`, holds one alt name per group (`paren_groups`), where cutting the outer parens used
+to leave `A) (B`. A parenthesised line that is not a clean run of groups keeps the old reading
+(outer parens off). `prod.` and `feat.` lines (about 300 values) are left alone: they are not in
+the owner's list and can be a title.
+
+## parser.py::_sub_heading_of_current — an era-less header inside the open era
+
+A name-column row with several lines and an empty Era cell opened an era when it sat below a
+populated one (an artist's `Paper Moon\n(with …)`, `Night Walk`, `Pine Cabin 4`), leaving an
+empty era card while its songs stayed in the era above. The row is a sub-heading when all four
+hold: the open era was opened by a header row (an era created from a song's Era cell has no header
+to sit under: the `Sub-Era` template tabs name a placeholder there), it has songs, the heading
+carries no version tag (`Moon Tape [V2]` heads a sibling era), and the first Era-column value
+below it names the open era. It becomes a named section of that era with the row's timeline as
+`notes`, and a later label turns it into a group. An era a tracker lists itself with zero songs
+(stats `0 Full`, a "cannot be placed" note) is still an era: it comes from a stats header, which
+this rule never touches. A header whose rows name a different era (Travis's stub eras) still opens one.
+
+## parser.py::_is_known_label — an era-cell row that is only a label
+
+A row with an Era cell and a Name and no song data (no links, quality, dates or credits) is a
+section label when its name is a label the tab already used on an era-less single-line row
+(`label_names`), or one of `SECTION_SEPARATORS`. Travis repeats `OG / Uncut Files` once without an
+Era cell and again with one, and the second form became a song. The notes column of such a row
+may be long (a description in parens), which `_is_section_label_version` rejects, so the known
+name decides. Rows with data are songs whatever their name.
+
+## parser.py::_consolidate_group_labels — fed labels, and the label's notes
+
+A songless non-standard section is a group label, except when rows were filed under it that
+only joined songs listed above it (`fed_sections`, recorded in `_SheetWalk._add`): that label has
+songs, held in the first section by the rule above, so it is a section and is dropped when empty
+like any standard label. Travis's `OG / Uncut Files` grouped `Production`, `Other Media` and the
+rest by mistake. A tab-wide list of section names was tried first and cost real groups (a name
+that is a section in one era and a group in another). The label's own `notes` (its sub-era
+timeline) go to the first section of its group, ahead of that section's own notes: `Section`
+has no field for group notes and the wire only grows through existing fields. A label that a
+second label replaces before any section follows loses its notes.
+
+## parser.py::_meta_banner — a lone linked cell above the first era
+
+A row of one filled cell with a link, before any era exists, is a notice (kind `info`, the first
+link on it), not an era. An artist's `New Lounge - Old Room Closed` became a zero-song era, and
+`Want to contribute? …` hit a footer keyword and swallowed every row of its tab (0 eras). A lone
+unlinked cell is still the banner only when it says `last updated`, `hover over` or `how to use`.
+
+## parser.py::_HOST_LINE_RE — host sub-lines of a header cell
+
+A line under a column label that is only a host (`pillows.su`, `(pillows.su) + socials`) says where
+that column's links live: no notice. The line must also pass `_is_contact_line` (a known contact
+TLD): the shape alone matches era names such as `Moon.Tape`. A sentence that names a host stays a notice.
+
+## models.py::parse_timeline — open-ended and grouped events
+
+A last line `(Ongoing)` (any case) is an event with date `Ongoing` and an empty `event`, so a
+client can show the era as still running; mid-text it stays dropped. A line made only of an
+even run of four or more paren groups is split into `(date) (event)` pairs; an odd run keeps
+the old reading (the rest is one event). `parse_era_stats` maps `N Partials` and
+`N Partials / Cut` like the singular forms.

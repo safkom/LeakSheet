@@ -50,6 +50,7 @@ from leaksheet.models import (
     parse_era_stats,
     parse_highlighted_producers,
     parse_song_credits,
+    paren_groups,
     parse_timeline,
     parse_tracker_stats,
     slugify,
@@ -666,7 +667,8 @@ def _extract_header_notices(
         links = _line_links(cell)
         for line_idx, line in enumerate(cell.text.strip().split("\n")):
             stripped = line.strip()
-            if stripped and not _is_column_label(stripped):
+            # A host line under a column label names where its links live, not a notice.
+            if stripped and not _is_column_label(stripped) and not (_HOST_LINE_RE.match(stripped) and _is_contact_line(stripped)):
                 collector.add(stripped, links.get(line_idx))
     artist_lower = artist_name.lower() if artist_name else ""
     for cell in (c for row in pre_header_rows for c in row):
@@ -929,6 +931,11 @@ _NON_ERA_SUBSTRINGS = (
 _CONTACT_TLDS = (".icu", ".su", ".gg", ".com", ".net", ".org", ".io")
 
 
+# Host sub-lines: docs/decisions.md::parser.py::_HOST_LINE_RE
+# A bare host, optionally in parens and trailed by "+ socials": "(pillows.su) + socials".
+_HOST_LINE_RE = re.compile(r"^\(?\s*[\w-]+(?:\.[\w-]+)+\s*\)?(?:\s*\+\s*socials?)?$", re.IGNORECASE)
+
+
 def _is_contact_line(line: str) -> bool:
     """A person/service with a handle ("symex (@symex.b) [vaulted.icu]") or a domain
     ("pillows.su"), judged on the text before its parenthetical is stripped."""
@@ -1007,6 +1014,15 @@ def _is_section_separator(row: list[_Cell]) -> bool:
     return False
 
 
+def _carries_song_data(version: "SongVersion") -> bool:
+    """Links, quality or dates, or credits: what a label row never holds."""
+    return bool(
+        version.links or version.quality or version.track_length or version.file_date
+        or version.leak_date or version.available_length
+        or version.featuring or version.producers or version.collaboration
+    )
+
+
 def _is_section_label_version(
     version: "SongVersion", row: list[_Cell], era_col: int
 ) -> bool:
@@ -1022,13 +1038,7 @@ def _is_section_label_version(
     - No song-specific data: no links, no quality/date metadata, no credits
     - Only the era cell + the label cell are non-empty in the row
     """
-    if version.links:
-        return False
-    if version.quality or version.track_length or version.file_date:
-        return False
-    if version.leak_date or version.available_length:
-        return False
-    if version.featuring or version.producers or version.collaboration:
+    if _carries_song_data(version):
         return False
     # Substantive notes → real song entry (e.g. "Unknown date, rumoured leak")
     if version.notes and len(version.notes.strip()) > 20:
@@ -1217,15 +1227,19 @@ def _merge_empty_stub_eras(eras: list[Era]) -> list[Era]:
     return _merge_tagged_stubs(_merge_stubs_forward(eras))
 
 
-def _consolidate_group_labels(era: Era) -> None:
+def _consolidate_group_labels(era: Era, fed: frozenset[int] = frozenset()) -> None:
     """Convert 0-song non-standard sections into group labels for following sections.
+
+    Fed labels and group notes: docs/decisions.md::parser.py::_consolidate_group_labels.
 
     Some trackers use a nested structure where an era has a top-level label
     (e.g. 'Die Lit 2', 'Kanye West - Donda') that acts as a group header for
     the standard sub-sections (Surfaced, Features, OG Files, etc.) beneath it.
     The parser creates these as flat sections with 0 songs.  This function:
-      1. Identifies 0-song non-standard sections as group labels.
-      2. Propagates the group name to all following sections until the next label.
+      1. Identifies 0-song non-standard sections as group labels; a section whose rows
+         only joined songs listed above (*fed*: ids) is a standard section, not a label.
+      2. Propagates the group name to all following sections until the next label,
+         and hands the label's notes to the first of them.
       3. Removes those group-label placeholder sections from the list.
       4. Removes empty standard sections (e.g. 'Unsurfaced' with 0 songs).
       5. Removes unnamed sections with 0 songs (default section placeholders).
@@ -1235,6 +1249,7 @@ def _consolidate_group_labels(era: Era) -> None:
         return
 
     current_group: str | None = None
+    group_notes: str | None = None
     result: list[Section] = []
 
     for sec in sections:
@@ -1245,15 +1260,18 @@ def _consolidate_group_labels(era: Era) -> None:
             continue
 
         if sec.name and not sec.songs:
-            if sec_name_lower not in SECTION_SEPARATORS:
+            if sec_name_lower not in SECTION_SEPARATORS and id(sec) not in fed:
                 # Non-standard named section with 0 songs → group label.
-                current_group = sec.name
+                current_group, group_notes = sec.name, sec.notes
                 continue  # Folded into group attribute; not kept as a section.
             else:
                 # Standard section (Surfaced, Unavailable, etc.) with 0 songs → drop.
                 continue
 
         sec.group = current_group
+        if group_notes:
+            sec.notes = f"{group_notes}\n{sec.notes}" if sec.notes else group_notes
+            group_notes = None
         result.append(sec)
 
     era.sections = result
@@ -1864,6 +1882,23 @@ def _is_parenthesised(text: str) -> bool:
     return text.startswith("(") and text.endswith(")")
 
 
+# Credit lines under an era name, not names of the era: docs/decisions.md::parser.py::_era_header_names
+_ERA_CREDIT_LINE_RE = re.compile(r"^(?:[℗©]|exec(?:utive|\.)?\s*prod|collaboration with\b|album by\b)", re.IGNORECASE)
+_ERA_WITH_LINE_RE = re.compile(r"^with\s", re.IGNORECASE)
+
+
+def _header_line_alts(line: str) -> list[str]:
+    """The alt names one header line holds: each parenthesised group on its own, credits out."""
+    groups = paren_groups(line, ",;")
+    parenthesised = groups is not None
+    if groups is None:
+        groups = [line[1:-1].strip() if _is_parenthesised(line) else line]
+    return [
+        g for g in groups
+        if g and not _ERA_CREDIT_LINE_RE.match(g) and not (parenthesised and _ERA_WITH_LINE_RE.match(g))
+    ]
+
+
 def _era_header_names(era_name_full: str) -> tuple[str, list[str], bool]:
     """(name, alt names, needs backfill). Alt names follow on their own lines, in parens.
 
@@ -1871,12 +1906,7 @@ def _era_header_names(era_name_full: str) -> tuple[str, list[str], bool]:
     the real name is backfilled from the first song row."""
     name_lines = era_name_full.split("\n") if era_name_full else [""]
     era_name = name_lines[0].strip()
-    alt_names: list[str] = []
-    for line in name_lines[1:]:
-        line = line.strip()
-        line = line[1:-1].strip() if _is_parenthesised(line) else line
-        if line:
-            alt_names.append(line)
+    alt_names = [alt for line in name_lines[1:] for alt in _header_line_alts(line.strip())]
     if era_name and not _is_parenthesised(era_name):
         return era_name, alt_names, False
     inner = era_name[1:-1].strip() if era_name else ""
@@ -2077,9 +2107,9 @@ def _resolve_row_era(
     return _fuzzy_row_era(norm, stripped, current_era, era_by_key, era_by_key_fallback)
 
 
-def _lookahead_era_tag(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
-    """The tag key of the first Era-column value below a heading row, or None when an era
-    header or a long row comes first."""
+def _first_era_value_below(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
+    """The first Era-column value below a heading row, or None when an era header or a
+    long row comes first."""
     for row in rows[row_idx + 1 : row_idx + 1 + _TAGGED_HEADING_LOOKAHEAD]:
         if _is_empty_row(row) or _is_section_separator(row):
             continue
@@ -2087,10 +2117,16 @@ def _lookahead_era_tag(rows: list[list[_Cell]], row_idx: int, era_col: int) -> s
             return None
         row_era = _get_cell_text(row, era_col)
         if row_era:
-            return _era_tag_key(row_era)
+            return row_era
         if sum(1 for c in row if c.text.strip()) > 3:
             return None
     return None
+
+
+def _lookahead_era_tag(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
+    """The tag key of the first Era-column value below a heading row, or None."""
+    row_era = _first_era_value_below(rows, row_idx, era_col)
+    return _era_tag_key(row_era) if row_era else None
 
 
 def _heads_tagged_era(
@@ -2177,6 +2213,12 @@ class _SheetWalk:
         self.declared_upto = 0
         # (id(era), song base name) → Song, for O(1) version grouping
         self.song_index: dict[tuple[int, str], Song] = {}
+        # Lowercased names of the era-less single-line label rows seen so far.
+        self.label_names: set[str] = set()
+        # id(era) of the eras a header row opened, as opposed to a song row's Era cell.
+        self.header_eras: set[int] = set()
+        # id(section) of the named sections that only received versions of songs listed above them.
+        self.fed_sections: set[int] = set()
         self.in_footer = False
         self.song_rows = 0
         self.skipped_rows = 0
@@ -2190,6 +2232,10 @@ class _SheetWalk:
     def _add(self, era: Era, version: SongVersion) -> None:
         _add_version_to_era(era, version, self.song_index)
         self.song_rows += 1
+        last = era.sections[-1]
+        # A named section the row left songless took a version of a song listed above.
+        if last.name and not last.songs:
+            self.fed_sections.add(id(last))
 
     def _open_era(self, era: Era, key_text: str, primary: dict[str, Era] | None = None) -> None:
         self.eras.append(era)
@@ -2236,17 +2282,17 @@ class _SheetWalk:
         """A meta banner between the header and the first era (Travis Scott:
         '| Last Updated: … | Hover over the headers … |') becomes a notice."""
         filled = [c for c in row if c.text.strip()]
-        if not (
-            len(filled) == 1
-            and not filled[0].links
-            and re.search(r"last updated|hover over|how to use", filled[0].text, re.IGNORECASE)
-        ):
+        if len(filled) != 1:
             return False
-        text = filled[0].text.strip().strip("|").strip()
+        cell = filled[0]
+        # A lone linked cell above the first era is an invite banner: docs/decisions.md::parser.py::_meta_banner
+        if not (cell.links or re.search(r"last updated|hover over|how to use", cell.text, re.IGNORECASE)):
+            return False
+        text = cell.text.strip().strip("|").strip()
         # Dedupe against header notices and repeated banner rows (this append site
         # bypasses _extract_header_notices' own seen-set).
         if text.lower() not in {n.text.lower() for n in self.notices}:
-            self.notices.append(Notice(text=text, link=None, kind="info"))
+            self.notices.append(Notice(text=text, link=(_clean_link(cell.links[0]) or None) if cell.links else None, kind="info"))
         return True
 
     def _era_header(self, row: list[_Cell]) -> bool:
@@ -2255,6 +2301,7 @@ class _SheetWalk:
         self.in_footer = False
         era, needs_backfill = _parse_era_header_row(row, self.col_map)
         self._open_era(era, era.name)
+        self.header_eras.add(id(era))
         if needs_backfill:
             self.needs_name_backfill.add(id(era))
         return True
@@ -2306,7 +2353,7 @@ class _SheetWalk:
             if not sibling:
                 self.current_era = matched_era
             version = _parse_song_row(row, self.col_map)
-            if version and _is_section_label_version(version, row, era_col):
+            if version and (_is_section_label_version(version, row, era_col) or self._is_known_label(version)):
                 matched_era.sections.append(Section(name=version.name, notes=version.notes))
             elif version:
                 self._add(matched_era, version)
@@ -2314,6 +2361,11 @@ class _SheetWalk:
             self._unknown_era_under_current(row, row_era, self.current_era)
         else:
             self._unknown_era_first(row_idx, row, row_era)
+
+    def _is_known_label(self, version: SongVersion) -> bool:
+        """A data-free row naming a label the tab already uses on era-less rows (docs/decisions.md::parser.py::_is_known_label)."""
+        name = version.name.strip().lower()
+        return not _carries_song_data(version) and (name in self.label_names or name in SECTION_SEPARATORS)
 
     def _era_like(self, row_era: str) -> bool:
         # A bare number the column repeats is an album title ("21"), not a count or a date.
@@ -2395,19 +2447,36 @@ class _SheetWalk:
             self.current_era is not None and not has_multiline_name
             and self._heads_tagged(name_first_line, row_idx)
         )
-        if heads_tagged or (has_multiline_name and _looks_like_era_name(name_first_line)):
+        opens_era = has_multiline_name and _looks_like_era_name(name_first_line)
+        if opens_era and self._sub_heading_of_current(name_first_line, row_idx):
+            opens_era = False
+        if heads_tagged or opens_era:
             self._stats_less_header(row, name_val, name_first_line, heads_tagged)
         elif self.current_era is not None:
             # Single-line section label ("Other Media", "OG / Uncut Files"): a named section
             # of the current era; later song rows auto-create eras if needed.
             notes = _get_cell_text(row, self.col_map["notes"]).strip() if "notes" in self.col_map else ""
             self.current_era.sections.append(Section(name=name_first_line, notes=notes or None))
+            self.label_names.add(name_first_line.lower())
             # Section-label-as-alias — see docs/decisions.md::parser.py::section-label-alias
             _register_era_keys(self.current_era, name_first_line, self.era_by_key_fallback)
         else:
             # No current era — create one from the name column (Yung Lean style trackers).
             self._open_era(Era(name=name_first_line, sections=[Section()]), name_val)
         return True
+
+    def _sub_heading_of_current(self, heading: str, row_idx: int) -> bool:
+        """Whether an era-less header row sits inside the open era: the rows below it still
+        name that era (docs/decisions.md::parser.py::_sub_heading_of_current)."""
+        era = self.current_era
+        # A version-tagged heading is a sibling era's header, whatever the rows below name.
+        if era is None or id(era) not in self.header_eras or not _era_song_count(era) or _era_tag_key(heading):
+            return False
+        below = _first_era_value_below(self.rows, row_idx, self.col_map.get("era", 0))
+        if not below:
+            return False
+        keys = {_era_match_key(below), _normalize_unicode(below).lower().strip(), _era_tag_key(below)}
+        return bool(keys & _era_own_keys(era))
 
     def _heads_tagged(self, name_first_line: str, row_idx: int) -> bool:
         for era in self.eras[self.declared_upto:]:
@@ -2432,6 +2501,7 @@ class _SheetWalk:
         # matches e.g. "The Graduates". A tagged heading only aliases, so a later
         # untagged "Album" era keeps its own key.
         self._open_era(new_era, name_val, self.era_by_key_fallback if heads_tagged else None)
+        self.header_eras.add(id(new_era))
 
     def _section_or_spill(self, row: list[_Cell]) -> bool:
         """Short single-line text in a non-era cell may be a section label (Carti's
@@ -2544,8 +2614,9 @@ def parse_sheet(
         _absolutize_era_art(eras, source_url)
 
     # Step 3c: consolidate group labels within each era's sections
+    fed = frozenset(walk.fed_sections)
     for era in eras:
-        _consolidate_group_labels(era)
+        _consolidate_group_labels(era, fed)
         _join_prefixed_songs(era)
         _join_aliased_songs(era)
         _sort_era_versions(era)
@@ -3219,8 +3290,8 @@ def _add_version_to_era(
 ) -> None:
     """Add a version to the appropriate Song in the era, creating it if needed.
 
-    Versions group by ``song_key`` (version tags, case and punctuation ignored),
-    even across sections: see docs/decisions.md::parser.py::_reconcile_title_misreads.
+    Versions group by ``song_key`` (version tags, case and punctuation ignored), even
+    across sections: docs/decisions.md::parser.py::_add_version_to_era — a later version stays in the song's first section.
     New songs are added to the last (current) section. ``song_index`` maps
     (id(era), key) → Song for O(1) grouping.
 

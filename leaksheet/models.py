@@ -602,8 +602,8 @@ def extract_badge(name: str) -> tuple[Badge | None, str]:
     first = name[n:].split("\n", 1)[0]
     if not found and not VERSION_TAG_PATTERN.sub("", first).strip():
         return None, name.strip()  # symbols (and a tag) alone on the first line are the title
-    # Stacked emojis ("🏆🥇 Song") all go; the highest-priority badge wins, except that
-    # an AI marker is never lost behind another badge: an AI version must not look genuine.
+    # Stacked emojis ("🏆🥇 Song") all go; the highest-priority badge wins, except the AI marker:
+    # docs/decisions.md::models.py::extract_badge — the AI marker wins a stacked badge
     best = min(found, key=_BADGE_PRIORITY.__getitem__, default=None)
     return (Badge.AI if Badge.AI in found else best), rest
 
@@ -680,7 +680,7 @@ def _extract_stat_pairs(raw: str) -> dict[str, int]:
 # count, kept verbatim in EraStats.release_types so new wording isn't dropped.
 _LEAK_STATUS_LABELS = frozenset({
     _OG_FILE, _OG_FILES, "full", _TOTAL_FULL, "tagged",
-    "partial", "partial / cut", "snippet", "snippets",
+    "partial", "partials", "partial / cut", "partials / cut", "snippet", "snippets",
     _STEM_BOUNCE, _STEM_BOUNCES, "unavailable", "total",
 })
 
@@ -695,7 +695,7 @@ def parse_era_stats(raw: str) -> EraStats:
         full=pairs.get("full", 0),
         total_full=pairs.get(_TOTAL_FULL, 0),
         tagged=pairs.get("tagged", 0),
-        partial=_match_stat(pairs, ["partial", "partial / cut"]),
+        partial=_match_stat(pairs, ["partial", "partials", "partial / cut", "partials / cut"]),
         snippets=pairs.get("snippet", pairs.get("snippets", 0)),
         stem_bounces=pairs.get(_STEM_BOUNCE, pairs.get(_STEM_BOUNCES, 0)),
         unavailable=pairs.get("unavailable", 0),
@@ -1165,6 +1165,8 @@ def parse_song_credits(raw_name: str) -> SongCredits:
 
 # Matches a line starting with (date) followed by optional (event) or event text
 _TIMELINE_LINE_PATTERN = re.compile(r"^\(([^)]+)\)\s*(.*)", re.MULTILINE)
+_MIN_GROUPED_PAIR = 4
+_ONGOING = "ongoing"
 
 
 def _one_paren_group(text: str) -> bool:
@@ -1179,6 +1181,52 @@ def _one_paren_group(text: str) -> bool:
     return False
 
 
+# Open-ended and grouped events: docs/decisions.md::models.py::parse_timeline
+def paren_groups(text: str, separators: str = "") -> list[str] | None:
+    """Inner texts of the parenthesised groups that make up all of *text*, else None.
+
+    Only whitespace and *separators* may sit between groups: "(a) (b (c))" -> ["a", "b (c)"];
+    "(a) and (b)" and unbalanced text -> None.
+    """
+    groups: list[str] = []
+    depth, start = 0, 0
+    for i, ch in enumerate(text):
+        if depth == 0:
+            if ch == "(":
+                depth, start = 1, i + 1
+            elif not (ch.isspace() or ch in separators):
+                return None
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                groups.append(text[start:i].strip())
+    return groups if groups and depth == 0 else None
+
+
+def _timeline_events(line: str, *, last: bool) -> list[TimelineEvent]:
+    groups = paren_groups(line)
+    # shortcut: an even run of 4+ groups pairs up as (date) (event); an odd run keeps the old reading.
+    if groups and len(groups) >= _MIN_GROUPED_PAIR and len(groups) % 2 == 0:
+        return [
+            TimelineEvent(date=date, event=event)
+            for date, event in zip(groups[::2], groups[1::2], strict=True) if date and event
+        ]
+    m = _TIMELINE_LINE_PATTERN.match(line)
+    if not m:
+        return []
+    date = m.group(1).strip()
+    rest = m.group(2).strip()
+    event = rest[1:-1].strip() if _one_paren_group(rest) else rest
+    if date and event:
+        return [TimelineEvent(date=date, event=event)]
+    # A closing "(Ongoing)" says the last event is still running.
+    if last and not rest and date.lower() == _ONGOING:
+        return [TimelineEvent(date=date, event="")]
+    return []
+
+
 def parse_timeline(text: str) -> list[TimelineEvent]:
     """Parse timeline text into a list of TimelineEvent objects.
 
@@ -1186,19 +1234,8 @@ def parse_timeline(text: str) -> list[TimelineEvent]:
       - Ye/Kendrick: (06/08/1977) (Ye is born in Atlanta)
       - Keem/Carti:  (2016) Baby Keem releases "Come Thru" to soundcloud.
     """
-    events: list[TimelineEvent] = []
-    for line in text.split("\n"):
-        line = line.strip()
-        if not line:
-            continue
-        m = _TIMELINE_LINE_PATTERN.match(line)
-        if m:
-            date = m.group(1).strip()
-            rest = m.group(2).strip()
-            event = rest[1:-1].strip() if _one_paren_group(rest) else rest
-            if date and event:
-                events.append(TimelineEvent(date=date, event=event))
-    return events
+    lines = [ln.strip() for ln in text.split("\n") if ln.strip()]
+    return [ev for i, line in enumerate(lines) for ev in _timeline_events(line, last=i == len(lines) - 1)]
 
 
 # ---------------------------------------------------------------------------
