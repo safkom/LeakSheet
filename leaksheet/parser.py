@@ -869,6 +869,7 @@ _COVER_RE = re.compile(r"\bcover\b", re.IGNORECASE)
 # Punctuation and whitespace normalization for era matching keys
 _PUNCT_STRIP_RE = re.compile(r"[,.:;!?'\"]+")
 # "sci-fi" and "sci fi" are one title; " - " (the artist-prefix separator) stays.
+_VARIATION_SELECTOR_RE = re.compile("[\ufe00-\ufe0f]")
 _INTRA_HYPHEN_RE = re.compile(r"(?<=\w)-(?=\w)")
 _WHITESPACE_COLLAPSE_RE = re.compile(r"\s+")
 # Typographic quotes and dashes fold to ASCII so "Don’t" and "Don't" share a key.
@@ -1376,7 +1377,12 @@ def _song_match_key(name: str) -> str:
     in WAR and "This One Here" in DONDA 2 share one key. Exposed to clients
     as ``Song.song_key``.
     """
-    key = _normalize_unicode(strip_leading_symbols(name)).translate(_TYPOGRAPHIC_FOLD)
+    tagless = VERSION_TAG_PATTERN.sub("", name)
+    if not strip_leading_symbols(tagless).strip():
+        # A title of only symbols is a real title: key it by them (NFKD would turn "⁉" into "!?").
+        return _WHITESPACE_COLLAPSE_RE.sub(" ", _VARIATION_SELECTOR_RE.sub("", tagless)).strip()
+    bare = strip_leading_symbols(name)
+    key = _normalize_unicode(bare).translate(_TYPOGRAPHIC_FOLD)
     key = VERSION_TAG_PATTERN.sub("", key)
     key = key.lower()
     key = _PUNCT_STRIP_RE.sub(" ", key)
@@ -3010,8 +3016,6 @@ def _is_placeholder_name(name: str) -> bool:
     """True for an unknown track once decoration is gone: leading symbols, an
     "Artist - " prefix, a trailing "*", surrounding "[]" (see docs/decisions.md)."""
     named = strip_leading_symbols(name).strip()
-    if not named and name.strip():  # nothing but symbols
-        return True
     if named.endswith(" -"):  # "Artist -": the title never made it into the cell
         return True
     core = named.rpartition(" - ")[2].strip().rstrip("*").strip()

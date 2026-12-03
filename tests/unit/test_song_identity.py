@@ -5,7 +5,6 @@ All names are invented.
 
 from __future__ import annotations
 
-import unicodedata
 
 import pytest
 from hypothesis import given
@@ -143,11 +142,15 @@ class TestPrefixJoin:
 
 def _assert_identity_invariants(eras):
     for era in eras:
-        keys = [s.song_key for sec in era.sections for s in sec.songs if s.song_key]
+        songs = [s for sec in era.sections for s in sec.songs]
+        keys = [s.song_key for s in songs if s.song_key]
         assert len(keys) == len(set(keys)), f"{era.name}: shared song_key"
         for key in keys:
             assert not key.endswith(" -")
-            assert not all(unicodedata.category(c) in ("So", "Sk", "Mn", "Cf", "Zs") for c in key)
+            assert key.strip("\ufe0f\u200d ")
+        for song in songs:
+            # An empty key is for placeholders only; residue like "🎖️" from "🎖️ ???" never keys a song.
+            assert song.song_key or parser._is_placeholder_name(song.base_name) or not song.base_name.strip()
 
 
 def test_invariants_over_synthetic_fixtures():
@@ -191,12 +194,18 @@ def test_non_badge_symbol_alone_on_the_first_line_stays_the_title(symbol):
     assert extract_badge(f"{symbol}\nMy Song 4 | Starz") == (None, f"{symbol}\nMy Song 4 | Starz")
 
 
-@pytest.mark.parametrize("symbol", SYMBOL_ONLY)
-def test_symbol_only_title_has_an_empty_key_and_never_merges(symbol):
-    assert _song_match_key(symbol) == ""
-    songs = _songs({"name": symbol, "producers": "A"}, {"name": symbol, "producers": "A"})
-    assert len(songs) == 2 and all(s.song_key == "" for s in songs)
-    assert songs[0].base_name == symbol
+@pytest.mark.parametrize(
+    "title,key", [("☤", "☤"), ("⁉️", "⁉"), ("😐✌️✌️", "😐✌✌"), ("★", "★"), ("👩\u200d🎤", "👩\u200d🎤")]
+)
+def test_symbol_only_title_keys_by_its_symbols_without_selectors(title, key):
+    assert _song_match_key(title) == key
+    assert _song_match_key(f"{title} [V2]") == key
+
+
+def test_symbol_only_versions_group_like_any_identical_title():
+    songs = _songs({"name": "☤", "version_tag": "V1"}, {"name": "☤", "version_tag": "V2"}, {"name": "★"})
+    assert [(s.song_key, len(s.versions)) for s in songs] == [("☤", 2), ("★", 1)]
+    assert songs[0].base_name == "☤"
 
 
 _SYMBOLS = st.characters(whitelist_categories=("So", "Sk"), min_codepoint=0x2000)

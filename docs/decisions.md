@@ -1530,8 +1530,8 @@ surrounding `[]`, an `Artist - ` prefix, or a missing title (`Artist -`). The se
 `song_key`, or the key of a usable alt title: not a credit (`prod. X`, `engineer. X`), not
 itself a placeholder, a key of 3+ characters. The Song is indexed under that real key too, so
 `??? (Alt)` and a titled `Alt` row end as one Song in either order, and the titled row names it.
-A title left with nothing after the symbols (`★`, `⁉️`, also with a version tag) is a placeholder
-too, but keeps the sheet's name. Known limits: `Title - Unknown` and `Title - TBA` count as
+A title made only of symbols (`☤`, `⁉️`) is a real title, not a placeholder: it keys by those symbols with
+variation selectors removed (U+200D stays inside a sequence). Known limits: `Title - Unknown` and `Title - TBA` count as
 placeholders (the part after the last ` - ` is tested); two placeholders with different artist
 prefixes and one alt list are one Song (the alt is the identity).
 
