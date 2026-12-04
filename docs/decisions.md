@@ -1667,9 +1667,10 @@ above it.
 
 Lines under an era name in the header cell are alt names, with two exceptions. A line that opens
 with `℗`, `©`, `exec. prod`/`executive prod`, `Collaboration with` or `Album by`, or a
-parenthesised `(with X)`, is a credit and leaves `alt_names` and so the era match keys (86
-values in the review corpus, and `(Collaboration with X)` once registered as the key a song row
-could name). Comma alt names stay one value: clients join `alt_names` for display and matching
+parenthesised `(with X)`, is a credit and leaves the displayed `alt_names` (86 values in the review corpus), but stays a
+match key (`Era._credit_names`): Young Thug's song rows name `Collaboration with X` in their Era cell, and
+without the key they fell to a prefix sibling. Fuzzy era matching ignores a leading credit prefix
+(`_CREDIT_PREFIX_RE`), so two eras sharing only `Collaboration with` / `Album by` / `exec. prod.` never match each other. Comma alt names stay one value: clients join `alt_names` for display and matching
 already splits commas into fallback keys. A line made only of paren groups, `(A) (B)` or
 `(A), (B)`, holds one alt name per group (`paren_groups`), where cutting the outer parens used
 to leave `A) (B`. A parenthesised line that is not a clean run of groups keeps the old reading

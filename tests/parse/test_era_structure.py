@@ -221,7 +221,7 @@ def test_era_header_alt_names(cell, alts):
     assert _era_header_names(cell) == ("Neon", alts, False)
 
 
-def test_credit_lines_leave_the_era_keys():
+def test_credit_lines_leave_alt_names_but_stay_match_keys():
     html = _table(
         _row("2 Full", "Neon Nights<br>(Collaboration with Nova Vale)", "(2020) (Neon Nights begins)"),
         _song("Neon Nights", "Glass City"),
@@ -230,7 +230,7 @@ def test_credit_lines_leave_the_era_keys():
     )
     neon, moon = parse_sheet(html, "SynthWave").eras
     assert neon.alt_names == []
-    assert ([s.base_name for s in neon.songs], [s.base_name for s in moon.songs]) == (["Glass City"], ["Low Orbit"])
+    assert ([s.base_name for s in neon.songs], [s.base_name for s in moon.songs]) == (["Glass City", "Low Orbit"], [])
 
 
 @pytest.mark.parametrize(("raw", "partial", "release_types"), [
@@ -335,3 +335,33 @@ def test_a_group_label_with_notes_and_nothing_after_it_stays_a_section():
     )
     era = parse_sheet(html, "SynthWave").eras[0]
     assert [(s.name, s.notes) for s in era.sections][-1] == ("Prism Sessions", "(Jan 1, 2020) (Prism begins)")
+
+
+class TestCreditLinesStillNameTheEra:
+    @pytest.mark.parametrize(("prior", "credit"), [
+        ("Collaboration with Kilo Band", "Collaboration with Nova Vale"),
+        ("Album by Kilo Band", "Album by Nova Vale"),
+        ("exec. prod. Kilo Band", "exec. prod. Nova Vale"),
+    ])
+    def test_rows_naming_a_header_credit_land_in_that_era_not_a_prefix_sibling(self, prior, credit):
+        html = _table(
+            _row("1 Full", prior, "(2019) (Start)"),
+            _song(prior, "Glass City"),
+            _row("2 Full", f"Moon Tape<br>({credit})", "(2020) (Start)"),
+            _song(credit, "Low Orbit"),
+            _song(credit, "Static Dreams"),
+        )
+        kilo, moon = parse_sheet(html, "SynthWave").eras
+        assert ([s.base_name for s in kilo.songs], [s.base_name for s in moon.songs]) == (
+            ["Glass City"], ["Low Orbit", "Static Dreams"])
+        assert moon.alt_names == []
+
+    @pytest.mark.parametrize("key", [
+        "collaboration with nova vale", "album by nova vale", "exec. prod. nova vale", "feat. nova vale",
+    ])
+    def test_a_shared_credit_prefix_is_not_a_fuzzy_match(self, key):
+        from leaksheet.models import Era
+        from leaksheet.parser import _fuzzy_era_match
+
+        other = key.replace("nova vale", "kilo band")
+        assert _fuzzy_era_match(key, {other: Era(name=other)}) is None

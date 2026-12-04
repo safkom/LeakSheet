@@ -1181,6 +1181,7 @@ def _transfer_era_metadata(source: Era, target: Era) -> None:
     if source.stats_raw and not target.stats_raw:
         target.stats_raw = source.stats_raw
         target.stats = source.stats
+    target._credit_names.extend(c for c in source._credit_names if c not in target._credit_names)
     # Merge alt_names
     for alt in source.alt_names:
         if alt not in target.alt_names:
@@ -1466,6 +1467,12 @@ def _best_word_overlap(key_words: set[str], era_by_key: dict[str, Era]) -> Era |
     return best_match if best_score >= 0.5 else None
 
 
+# The credit prefix every "Collaboration with X" / "exec. prod. X" era shares: matching on it names no era.
+_CREDIT_PREFIX_RE = re.compile(
+    r"^(?:collaboration with|album by|exec(?:utive|\.)?\s*prod(?:uced|\.)?(?:\s+by)?|prod(?:uced by|\.)|feat(?:uring|\.)?)\s+"
+)
+
+
 def _fuzzy_era_match(key: str, era_by_key: dict[str, Era]) -> Era | None:
     """Fuzzy match a row's era key against known era keys.
 
@@ -1492,8 +1499,8 @@ def _fuzzy_era_match(key: str, era_by_key: dict[str, Era]) -> Era | None:
 # big tracker) over heavily repeating keys, hence the cache.
 @lru_cache(maxsize=8192)
 def _significant_words(era_key: str) -> frozenset[str]:
-    """Words long enough to carry meaning in overlap scoring."""
-    return frozenset(w for w in era_key.split() if len(w) > 2)
+    """Words long enough to carry meaning in overlap scoring, a leading credit prefix aside."""
+    return frozenset(w for w in _CREDIT_PREFIX_RE.sub("", era_key).split() if len(w) > 2)
 
 
 @lru_cache(maxsize=8192)
@@ -1793,6 +1800,7 @@ def _register_era_keys(
         parts = _era_alias_parts(alt)
         if len(parts) > 1:
             _set_part_keys(parts, era, target)
+    _set_part_keys(era._credit_names, era, era_by_key)
     # Slash-separated: "38 Baby / Ay Ay" → register both parts
     if " / " in era_name:
         _set_part_keys(era_name.split(" / "), era, target)
@@ -1831,6 +1839,8 @@ def _era_own_keys(era: Era) -> set[str]:
     for alt in era.alt_names:
         keys.add(_era_match_key(alt))
         keys.update(_era_match_key(part) for part in _era_alias_parts(alt))
+    for credit in era._credit_names:
+        keys.update((_era_match_key(credit), _normalize_unicode(credit).lower().strip()))
     if " / " in era.name:
         for part in era.name.split(" / "):
             keys.update((_era_match_key(part), _era_tag_key(part)))
@@ -1917,16 +1927,21 @@ _ERA_CREDIT_LINE_RE = re.compile(r"^(?:[℗©]|exec(?:utive|\.)?\s*prod|prod\.|f
 _ERA_WITH_LINE_RE = re.compile(r"^with\s", re.IGNORECASE)
 
 
-def _header_line_alts(line: str) -> list[str]:
-    """The alt names one header line holds: each parenthesised group on its own, credits out."""
+def _header_line_groups(line: str) -> list[tuple[str, bool]]:
+    """(text, is credit) for each name one header line holds: each parenthesised group on its own."""
     groups = paren_groups(line, ",;")
     parenthesised = groups is not None
     if groups is None:
         groups = [line[1:-1].strip() if _is_parenthesised(line) else line]
     return [
-        g for g in groups
-        if g and not _ERA_CREDIT_LINE_RE.match(g) and not (parenthesised and _ERA_WITH_LINE_RE.match(g))
+        (g, bool(_ERA_CREDIT_LINE_RE.match(g) or (parenthesised and _ERA_WITH_LINE_RE.match(g))))
+        for g in groups if g
     ]
+
+
+def _header_lines(era_name_full: str, credits: bool) -> list[str]:
+    lines = era_name_full.split("\n")[1:] if era_name_full else []
+    return [g for line in lines for g, is_credit in _header_line_groups(line.strip()) if is_credit is credits]
 
 
 def _era_header_names(era_name_full: str) -> tuple[str, list[str], bool]:
@@ -1936,13 +1951,18 @@ def _era_header_names(era_name_full: str) -> tuple[str, list[str], bool]:
     the real name is backfilled from the first song row."""
     name_lines = era_name_full.split("\n") if era_name_full else [""]
     era_name = name_lines[0].strip()
-    alt_names = [alt for line in name_lines[1:] for alt in _header_line_alts(line.strip())]
+    alt_names = _header_lines(era_name_full, credits=False)
     if era_name and not _is_parenthesised(era_name):
         return era_name, alt_names, False
     inner = era_name[1:-1].strip() if era_name else ""
     if inner and inner not in alt_names:
         alt_names.insert(0, inner)
     return "", alt_names, True
+
+
+def _era_header_credits(era_name_full: str) -> list[str]:
+    """The credit lines of a header cell: kept as names a song row's Era cell may use."""
+    return _header_lines(era_name_full, credits=True)
 
 
 def _parse_era_header_row(
@@ -1983,6 +2003,7 @@ def _parse_era_header_row(
         highlighted_producers=highlighted_producers,
         sections=[Section()],  # default unnamed section
     )
+    era._credit_names = _era_header_credits(_get_cell_text(row, era_name_col))
     return era, needs_backfill
 
 

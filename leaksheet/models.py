@@ -384,6 +384,8 @@ class Era(BaseModel):
     title_art_url: str | None = Field(None, description="Wide title logo shown whole in place of the era name")
     highlighted_producers: list[str] = Field(default_factory=list, description="Notable producers for this era")
     sections: list[Section] = Field(default_factory=list)
+    # Header credit lines ("Collaboration with X"): no alt name, but a row may name the era by one.
+    _credit_names: list[str] = PrivateAttr(default_factory=list)
 
     @property
     def songs(self) -> list[Song]:
