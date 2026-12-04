@@ -65,6 +65,17 @@ class TestSubHeadingUnderPopulatedEra:
         )
         assert [e.name for e in parse_sheet(html, "SynthWave").eras] == expected
 
+    def test_a_paren_heading_over_rows_naming_the_plain_era_is_a_sub_heading(self):
+        html = _table(
+            _row("2 Full", "Moon Tape", "(2020) (Start)"),
+            _song("Moon Tape", "Glass City"),
+            _row("", "Moon Tape (Prism)<br>(2021)", "(2021) (Next)"),
+            _song("Moon Tape", "Static Dreams"),
+        )
+        era = parse_sheet(html, "SynthWave").eras
+        assert [e.name for e in era] == ["Moon Tape"]
+        assert [s.name for s in era[0].sections] == ["", "Moon Tape (Prism)"]
+
     @pytest.mark.parametrize("heading", ["Moon Tape V2", "Moon Tape v10"])
     def test_a_bare_version_heading_is_an_era_even_when_its_rows_name_the_plain_era(self, heading):
         html = _table(
@@ -264,11 +275,15 @@ class TestContactSubLinesOfAHeaderCell:
     def test_a_line_of_hosts_invites_and_social_words_is_no_notice(self, line):
         assert self._notices(f"Links\n{line}") == []
 
-    @pytest.mark.parametrize("line", [
-        "Join the Discord (invite.gg/abc)", "Mirror at pillows.su/f/abc123 today", "socials", "B.M.W", "v2.0",
-    ])
+    @pytest.mark.parametrize("line", ["Join the Discord (invite.gg/abc)", "Mirror at pillows.su/f/abc123 today", "socials"])
     def test_anything_else_stays_a_notice(self, line):
         assert self._notices(f"Links\n{line}") == ([line] if len(line) >= 10 else [])
+
+    @pytest.mark.parametrize("line", ["B.M.W", "v2.0", "Moon.Tape", "M.T.N", "1.5"])
+    def test_a_name_is_no_contact_line(self, line):
+        from leaksheet.parser import _is_header_contact_line
+
+        assert _is_header_contact_line(line) is False
 
 
 @pytest.mark.parametrize("name", ["Moon.Tape", "M.T.N", "Nova.Vale", "1.5", "v2.0"])
@@ -292,6 +307,20 @@ class TestBannerAboveTheFirstEraNeverFooter:
         assert [e.name for e in artist.eras] == ["Moon Tape"]
         assert len(artist.eras[0].songs) == 1
         assert any("contribute" in n.text or "Changelog" in n.text for n in artist.notices)
+
+    @pytest.mark.parametrize("cells", [("2025", "Changelog"), ("12 Full", "Changelog"), ("12 Full\n3 Snippet(s)", "Changelog")])
+    def test_a_number_or_stats_beside_the_keyword_does_not_hide_the_rows_below(self, cells):
+        banner = "<tr>" + "".join(f"<td>{c.replace(chr(10), '<br>')}</td>" for c in cells) + "</tr>"
+        artist = parse_sheet(_table(banner, *self.BELOW), "SynthWave")
+        assert [e.name for e in artist.eras] == ["Moon Tape"]
+        assert len(artist.eras[0].songs) == 1
+        assert [n.text for n in artist.notices] == ["Changelog"]
+
+    def test_a_real_stats_header_with_a_footer_word_in_its_notes_still_opens_its_era(self):
+        header = _row("12 Full", "Moon Tape", "(2022) (Moon Tape begins)", "", "", "", "", "See the changelog page")
+        artist = parse_sheet(_table(header, _song("Moon Tape", "Low Orbit")), "SynthWave")
+        assert [e.name for e in artist.eras] == ["Moon Tape"]
+        assert artist.eras[0].stats is not None
 
     def test_a_footer_after_an_era_is_still_a_footer(self):
         html = _table(*self.BELOW, "<tr><td></td><td>Changelog</td></tr>", _song("Moon Tape", "After Footer"))

@@ -2312,9 +2312,11 @@ class _SheetWalk:
         """Nothing above the first era is a footer: a keyword banner there is a notice."""
         if not _is_tracker_footer(row):
             return False
-        cells = [c for c in row if c.text.strip()]
-        if any(_is_stats_only_cell(c.text) or re.match(r"\W*\d", c.text) for c in cells):
+        name_cell = row[self.col_map.get("name", 1)] if len(row) > self.col_map.get("name", 1) else None
+        # A real first-era header with a footer word in some other cell is still a header.
+        if _is_era_header(row) and not (name_cell is not None and _is_tracker_footer([name_cell])):
             return False
+        cells = [c for c in row if c.text.strip() and not (era_stats_match(c.text) or c.text.strip().isdigit())]
         seen = {n.text.lower() for n in self.notices}
         for c in cells:
             text = c.text.strip()
