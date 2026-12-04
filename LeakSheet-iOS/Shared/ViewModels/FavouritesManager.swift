@@ -155,9 +155,16 @@ final class FavouritesManager {
         return "\(base)::\(discriminator)"
     }
 
-    /// What tells two rows with the same placeholder name apart.
+    /// What tells two rows with the same placeholder name apart: the file link, else (for a
+    /// link-less row) its OG filename or notes: DECISIONS.md::FavouritesManager.swift::linkless-discriminator.
     static func discriminator(for version: SongVersion?) -> String? {
-        version?.links?.first
+        guard let version else { return nil }
+        if let link = version.links?.first, !link.isEmpty { return link }
+        if let og = version.allOgFilenames.first { return "og:" + og }
+        if let notes = version.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            return "notes:" + notes
+        }
+        return nil
     }
 
     // MARK: - Queries

@@ -158,6 +158,11 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return SongVersion.nonAudioExtensions.contains(where: lower.hasSuffix)
     }
 
+    /// Links exist but none is on a host the app plays: the row says so instead of showing nothing.
+    var hasOnlyUnplayableLinks: Bool {
+        !(links ?? []).isEmpty && !isStreamable
+    }
+
     var isStreamable: Bool {
         if allOgFilenames.contains(where: Self.pathHasNonAudioExtension) { return false }
         guard let link = streamableLink else { return false }
@@ -173,21 +178,29 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return links.first { StreamResolver.isStreamableURL($0) }
     }
 
-    /// Base song name with the version tag stripped — matches the parser's
-    /// `Song.base_name` so favourites keyed from a bare version (player,
-    /// description sheet) agree with keys written from song rows. Tolerates
-    /// trailing whitespace and tag-case differences.
+    /// Tags that name a different cut and so stay in the song's name. Mirrors the backend's
+    /// `DESCRIPTIVE_TAGS`; Fixtures/base_names.json pins the list.
+    nonisolated static let descriptiveTags = [
+        "Music Video", "Tour Version", "Tour Mix", "Rehearsal", "Promotional Demo", "Sample Clearance Version",
+        "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice", "Freestyle"
+    ]
+
+    /// The parser's `Song.base_name` for this version, so favourites keyed from a bare version
+    /// (player, description sheet) agree with song rows: the name without its version tags, plus
+    /// the descriptive ones: DECISIONS.md::SongVersion.swift::derivedBaseName.
     var derivedBaseName: String {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard let tag = versionTag else { return trimmed }
-        let suffix = " [\(tag)]"
-        if trimmed.hasSuffix(suffix) {
-            return String(trimmed.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+        let tags = (versionTag ?? "").components(separatedBy: ", ").filter { !$0.isEmpty }
+        var base = name.trimmingCharacters(in: .whitespaces)
+        for tag in tags {
+            base = base.replacingOccurrences(of: "[\(tag)]", with: " ", options: .caseInsensitive)
         }
-        if trimmed.lowercased().hasSuffix(suffix.lowercased()) {
-            return String(trimmed.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+        base = base.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if Song.isPlaceholderName(base) { return base }
+        var found: [String: String] = [:]  // lower-case key → tag as written
+        for tag in tags where Self.descriptiveTags.contains(where: { $0.lowercased() == tag.lowercased() }) {
+            found[tag.lowercased()] = found[tag.lowercased()] ?? tag
         }
-        return trimmed
+        return ([base] + found.keys.sorted().map { "[\(found[$0] ?? $0)]" }).joined(separator: " ")
     }
 
     /// All OG filenames — prefers the plural field, falls back to the legacy

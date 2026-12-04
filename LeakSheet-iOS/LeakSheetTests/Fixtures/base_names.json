@@ -1,0 +1,212 @@
+{
+  "descriptive_tags": [
+    "Music Video",
+    "Tour Version",
+    "Tour Mix",
+    "Rehearsal",
+    "Promotional Demo",
+    "Sample Clearance Version",
+    "EDM Remix",
+    "Jersey Club",
+    "Rock Style",
+    "Deep Voice",
+    "Freestyle"
+  ],
+  "vectors": [
+    {
+      "name": "Moon Tape",
+      "version_tag": null,
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape [V2]",
+      "version_tag": "V2",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape [v2]",
+      "version_tag": "V2",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape [V2] ",
+      "version_tag": "V2",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "V2",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "V9",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape [Alt.]",
+      "version_tag": "Alt.",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "V2, Alt.",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape [V2] [Alt.]",
+      "version_tag": "V2, Alt.",
+      "base_name": "Moon Tape"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Music Video",
+      "base_name": "Moon Tape [Music Video]"
+    },
+    {
+      "name": "Moon Tape [Music Video]",
+      "version_tag": "Music Video",
+      "base_name": "Moon Tape [Music Video]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "V2, Music Video",
+      "base_name": "Moon Tape [Music Video]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Music Video, V2",
+      "base_name": "Moon Tape [Music Video]"
+    },
+    {
+      "name": "Moon Tape [V2]",
+      "version_tag": "V2, Music Video",
+      "base_name": "Moon Tape [Music Video]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Tour Mix, Rehearsal",
+      "base_name": "Moon Tape [Rehearsal] [Tour Mix]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Rehearsal, Tour Mix, Alt.",
+      "base_name": "Moon Tape [Rehearsal] [Tour Mix]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Music Video, Music Video",
+      "base_name": "Moon Tape [Music Video]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Music Video",
+      "base_name": "Moon Tape [Music Video]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Tour Version",
+      "base_name": "Moon Tape [Tour Version]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Tour Mix",
+      "base_name": "Moon Tape [Tour Mix]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Rehearsal",
+      "base_name": "Moon Tape [Rehearsal]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Promotional Demo",
+      "base_name": "Moon Tape [Promotional Demo]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Sample Clearance Version",
+      "base_name": "Moon Tape [Sample Clearance Version]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "EDM Remix",
+      "base_name": "Moon Tape [EDM Remix]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Jersey Club",
+      "base_name": "Moon Tape [Jersey Club]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Rock Style",
+      "base_name": "Moon Tape [Rock Style]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Deep Voice",
+      "base_name": "Moon Tape [Deep Voice]"
+    },
+    {
+      "name": "Moon Tape",
+      "version_tag": "Freestyle",
+      "base_name": "Moon Tape [Freestyle]"
+    },
+    {
+      "name": "Moon [Tape]",
+      "version_tag": null,
+      "base_name": "Moon [Tape]"
+    },
+    {
+      "name": "Moon [Tape]",
+      "version_tag": "V2",
+      "base_name": "Moon [Tape]"
+    },
+    {
+      "name": "???",
+      "version_tag": null,
+      "base_name": "???"
+    },
+    {
+      "name": "??? [V2]",
+      "version_tag": "V2",
+      "base_name": "???"
+    },
+    {
+      "name": "???",
+      "version_tag": "V2, Music Video",
+      "base_name": "???"
+    },
+    {
+      "name": "Unknown",
+      "version_tag": "Music Video",
+      "base_name": "Unknown"
+    },
+    {
+      "name": "Nova Vale - ???",
+      "version_tag": "Music Video",
+      "base_name": "Nova Vale - ???"
+    },
+    {
+      "name": "✨ ???",
+      "version_tag": null,
+      "base_name": "✨ ???"
+    },
+    {
+      "name": "Untitled*",
+      "version_tag": "V2",
+      "base_name": "Untitled*"
+    },
+    {
+      "name": "💿",
+      "version_tag": null,
+      "base_name": "💿"
+    },
+    {
+      "name": "💿",
+      "version_tag": "Music Video",
+      "base_name": "💿 [Music Video]"
+    }
+  ]
+}

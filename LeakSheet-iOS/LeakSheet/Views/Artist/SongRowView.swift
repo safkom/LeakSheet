@@ -72,6 +72,7 @@ struct SongRowView: View {
                 canStream: canStream,
                 title: song.baseName,
                 link: version?.streamableLink,
+                noPlayableLink: version?.hasOnlyUnplayableLinks ?? false,
                 play: play
             )
 
@@ -260,6 +261,8 @@ struct SongPlayControl: View {
     let title: String
     /// The link Play streams, so a host the backend reports down shows dimmed.
     var link: String? = nil
+    /// Links exist but none is playable: DECISIONS.md::SongRowView.swift::SongPlayControl.
+    var noPlayableLink = false
     let play: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -291,6 +294,11 @@ struct SongPlayControl: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(downHost.map { "Play \(title). \($0) is down" } ?? "Play \(title)")
+            } else if noPlayableLink {
+                Image(systemName: "play.slash")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("No playable link for \(title)")
             } else {
                 Color.clear
             }

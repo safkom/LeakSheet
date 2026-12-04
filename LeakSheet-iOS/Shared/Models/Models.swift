@@ -164,7 +164,7 @@ nonisolated struct Song: Codable, Identifiable, Hashable, Sendable {
     /// Names the fanbase uses for an unidentified track. Mirrors the backend's
     /// `_PLACEHOLDER_BASE_NAMES`: such rows are distinct tracks, sent with an empty `songKey`.
     static let placeholderBaseNames: Set<String> = [
-        "???", "??", "?", "unknown", "untitled", "tba", "n/a"
+        "???", "??", "?", "unknown", "untitled", "tba", "n/a", "multiple unknown"
     ]
 
     /// True when this song's title identifies nothing — see above.
@@ -172,10 +172,32 @@ nonisolated struct Song: Codable, Identifiable, Hashable, Sendable {
         Self.isPlaceholderName(baseName)
     }
 
-    static func isPlaceholderName(_ name: String) -> Bool {
-        placeholderBaseNames.contains(
-            name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        )
+    /// Mirrors the backend's `_is_placeholder_name`: DECISIONS.md::Models.swift::placeholder-mirror.
+    nonisolated static func isPlaceholderName(_ name: String) -> Bool {
+        let named = String(name.unicodeScalars.drop(while: isLeadingSymbol)).trimmingCharacters(in: .whitespacesAndNewlines)
+        if named.hasSuffix(" -") { return true }
+        var core = named.components(separatedBy: " - ").last ?? named
+        core = core.trimmingCharacters(in: .whitespacesAndNewlines)
+        while core.hasSuffix("*") { core.removeLast() }
+        core = core.trimmingCharacters(in: .whitespacesAndNewlines)
+        if core.hasPrefix("["), core.hasSuffix("]"), core.count >= 2 {
+            core = String(core.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if placeholderBaseNames.contains(core.lowercased()) { return true }
+        if !core.isEmpty, core.allSatisfy({ $0 == "?" }) { return true }
+        return core.lowercased().hasPrefix("unknown") && core.wholeMatch(of: /(?i)unknown\s+\[[^\]]+\]/) != nil
+    }
+
+    /// A space, emoji or other symbol (with its selector and joiner) in front of a title.
+    private nonisolated static func isLeadingSymbol(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar == "\n" { return false }
+        if scalar.properties.isWhitespace || scalar == "\u{FE0F}" || scalar == "\u{200D}" { return true }
+        guard scalar.value >= 0x2000 else { return false }
+        if scalar == "\u{203C}" || scalar == "\u{2049}" { return true }
+        switch scalar.properties.generalCategory {
+        case .otherSymbol, .modifierSymbol: return true
+        default: return false
+        }
     }
 
     var computedBadge: Badge? {
@@ -267,7 +289,10 @@ extension Song {
     /// lowercased text, so it can still be searched for.
     /// See docs/decisions.md::parser.py::_reconcile_title_misreads.
     nonisolated static func nameKey(_ name: String) -> String {
-        let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        // Zero-width and other format characters are invisible: one name, one key. Dropped as
+        // scalars, since a joiner clusters with the letter before it.
+        let visible = String(String.UnicodeScalarView(name.unicodeScalars.filter { $0.properties.generalCategory != .format }))
+        let folded = visible.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         var key = ""
         var pendingSpace = false
         for character in folded {

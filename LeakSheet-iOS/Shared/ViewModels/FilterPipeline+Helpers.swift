@@ -42,7 +42,7 @@ extension ArtistViewModel {
             let isStreamable = streamable(item)
             if isStreamable { availableCount += 1 }
             if availableKey.contains("snippet") { snippets += 1 }
-            if availableKey.contains("confirmed") && !isStreamable { confirmed += 1 }
+            if availableKey.contains("confirmed") && !availableKey.contains("unconfirmed") && !isStreamable { confirmed += 1 }
             let isFull = availableKey.contains("full") || availableKey.contains("near full")
                 || availableKey.contains("og file")
             let isHQ = qualityKey.contains("hq") || qualityKey.contains("high") || qualityKey.contains("cd")
@@ -228,7 +228,8 @@ extension ArtistViewModel {
     }
 
     // Internal (not private) so LeakSheetTests can pin the accepted formats.
-    nonisolated static func parseLeakDate(_ dateStr: String) -> TimeInterval {
+    nonisolated static func parseLeakDate(_ raw: String) -> TimeInterval {
+        let dateStr = leadingDate(raw)
         if let time = exactDate(dateStr) { return time }
         // Irregular spellings keep day precision instead of collapsing to the year.
         let normalized = normalizedDate(dateStr)
@@ -239,6 +240,20 @@ extension ArtistViewModel {
             return date.timeIntervalSince1970
         }
         return 0
+    }
+
+    /// The one date a free-text cell leads with: the `O:` date of "O: … C: …", the first day of
+    /// a range, no bound or "c." prefix, no trailing "?" (DECISIONS.md::FilterPipeline.swift::lead-date).
+    nonisolated static func leadingDate(_ raw: String) -> String {
+        let lines = raw.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        let line = lines.first { $0.hasPrefix("O:") } ?? lines.first ?? ""
+        var text = line.replacing(/^[OC]:\s*/, with: "")
+        text = text.replacing(/^(?:[<>~≈]+|(?i:circa|ca?\.))\s*/, with: "")
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "?*").union(.whitespaces))
+        text = text.replacing(/^([A-Za-z]{3,9}\.?),\s*(\d{4})$/) { "\($0.output.1) \($0.output.2)" }
+        return text.replacing(
+            /^([A-Za-z]{3,9}\.?\s+\d{1,2})(?:st|nd|rd|th)?\s*(?:[\/&–—-]|and)\s*\d{1,2}(?:st|nd|rd|th)?(,?\s*\d{4})$/
+        ) { "\($0.output.1)\($0.output.2)" }
     }
 
     private nonisolated static func exactDate(_ dateStr: String) -> TimeInterval? {

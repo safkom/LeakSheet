@@ -1,0 +1,85 @@
+"""Song base-name vectors shared with the Swift tests, so `derivedBaseName` cannot drift.
+
+The expected `base_name` of each (name, version_tag) comes from the real grouping code
+(`_add_version_to_era`) over invented names; the Swift suite replays the committed file
+(LeakSheetTests/Fixtures/base_names.json). Regenerate it after an intended rule change with:
+uv run python -m tests.parse.test_base_name_contract
+"""
+
+from __future__ import annotations
+
+import json
+
+from leaksheet.config import ROOT_DIR
+from leaksheet.models import DESCRIPTIVE_TAGS, Era, SongVersion
+from leaksheet.parser import _add_version_to_era
+
+FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "base_names.json"
+
+# (name, version_tag) as the wire carries them: the name is the bare title.
+CASES: list[tuple[str, str | None]] = [
+    ("Moon Tape", None),
+    ("Moon Tape [V2]", "V2"),
+    ("Moon Tape [v2]", "V2"),
+    ("Moon Tape [V2] ", "V2"),
+    ("Moon Tape", "V2"),
+    ("Moon Tape", "V9"),
+    ("Moon Tape [Alt.]", "Alt."),
+    ("Moon Tape", "V2, Alt."),
+    ("Moon Tape [V2] [Alt.]", "V2, Alt."),
+    ("Moon Tape", "Music Video"),
+    ("Moon Tape [Music Video]", "Music Video"),
+    ("Moon Tape", "V2, Music Video"),
+    ("Moon Tape", "Music Video, V2"),
+    ("Moon Tape [V2]", "V2, Music Video"),
+    ("Moon Tape", "Tour Mix, Rehearsal"),
+    ("Moon Tape", "Rehearsal, Tour Mix, Alt."),
+    ("Moon Tape", "Music Video, Music Video"),
+    *[("Moon Tape", tag) for tag in DESCRIPTIVE_TAGS],
+    ("Moon [Tape]", None),
+    ("Moon [Tape]", "V2"),
+    ("???", None),
+    ("??? [V2]", "V2"),
+    ("???", "V2, Music Video"),
+    ("Unknown", "Music Video"),
+    ("Nova Vale - ???", "Music Video"),
+    ("✨ ???", None),
+    ("Untitled*", "V2"),
+    ("\U0001f4bf", None),
+    ("\U0001f4bf", "Music Video"),
+]
+
+
+def base_name(name: str, tag: str | None) -> str:
+    era = Era(name="Era")
+    _add_version_to_era(era, SongVersion(name=name, version_tag=tag), {})
+    return era.sections[0].songs[0].base_name
+
+
+def contract_payload() -> dict:
+    return {
+        "descriptive_tags": list(DESCRIPTIVE_TAGS),
+        "vectors": [{"name": n, "version_tag": t, "base_name": base_name(n, t)} for n, t in CASES],
+    }
+
+
+def test_the_shared_fixture_matches_the_grouping_code():
+    assert FIXTURE.exists()
+    assert json.loads(FIXTURE.read_text()) == contract_payload(), (
+        "regenerate with: uv run python -m tests.parse.test_base_name_contract"
+    )
+
+
+def test_the_vectors_cover_each_tag_class():
+    by_key = {(v["name"], v["version_tag"]): v["base_name"] for v in contract_payload()["vectors"]}
+    assert by_key[("Moon Tape", "Music Video")] == "Moon Tape [Music Video]"
+    assert by_key[("Moon Tape", "Music Video, V2")] == "Moon Tape [Music Video]"
+    assert by_key[("Moon Tape", "V2, Alt.")] == "Moon Tape"
+    assert by_key[("???", "V2, Music Video")] == "???"
+    assert by_key[("\U0001f4bf", "Music Video")] == "\U0001f4bf [Music Video]"
+
+
+if __name__ == "__main__":
+    FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    FIXTURE.write_text(json.dumps(contract_payload(), ensure_ascii=False, indent=2) + "\n")
+    print(f"wrote {FIXTURE}")

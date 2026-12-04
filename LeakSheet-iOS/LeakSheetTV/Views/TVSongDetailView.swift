@@ -185,7 +185,7 @@ struct TVSongDetailView: View {
             ("File date", selected.fileDate),
             ("Type", selected.type)
         ].compactMap { label, value in
-            guard let value, !value.isEmpty else { return nil }
+            guard let value = DisplayValue.known(value) else { return nil }
             return (label, value)
         }
 

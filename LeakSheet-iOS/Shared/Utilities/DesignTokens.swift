@@ -176,7 +176,7 @@ func qualityVariant(_ quality: String?) -> BadgeVariant {
     if qual.contains("cd") { return .cdQuality }
     if qual.contains("high") { return .highQuality }
     if qual.contains("low") { return .lowQuality }
-    if qual.contains("recording") { return .rec }
+    if qual.contains("recording") || qual.contains("performance") || qual.contains("inaudible") { return .rec }
     if qual.contains("beat") { return .beatonly }
     // Short forms are whole words only; Russian-language trackers name the tiers too.
     if qual.contains(/\bhq\b/) || qual.contains("высок") { return .highQuality }
@@ -186,15 +186,18 @@ func qualityVariant(_ quality: String?) -> BadgeVariant {
 
 /// Availability wording → variant, first match wins.
 private nonisolated let availabilityRules: [(matches: @Sendable (String) -> Bool, variant: BadgeVariant)] = [
-    ({ $0.contains("og file") || $0.contains("original file") }, .ogfile),
+    // Before "confirmed", which "unconfirmed" contains: DECISIONS.md::DesignTokens.swift::availability-vocabulary.
+    ({ $0.contains("unconfirmed") || $0.contains("questionable") }, .rumored),
+    ({ $0.contains("unrecorded") }, .unavailable),
+    ({ $0.contains("og file") || $0.contains("original file") || $0.contains("master file") }, .ogfile),
     ({ $0 == "full" }, .full),
     ({ $0.contains("tagged") }, .tagged),
-    ({ $0.contains("stem") }, .stem),
-    ({ $0.contains("beat") }, .beatonly),
-    ({ $0.contains("partial") || $0.contains("cut") }, .partial),
+    ({ $0.contains("stem") || $0.contains("self-bounce") || $0.contains("vocals only") }, .stem),
+    ({ $0.contains("beat") || $0.contains("instrumental") }, .beatonly),
+    ({ $0.contains("partial") || $0.contains("cut") || $0.contains("incomplete") }, .partial),
     ({ $0.contains("snippet") }, .snippet),
     ({ $0.contains("rumo") }, .rumored),  // rumored + British "rumoured"
-    ({ $0.contains("conflicting") }, .conflicting),
+    ({ $0.contains("conflicting") || $0 == "multiple" }, .conflicting),
     ({ $0.contains("confirmed") }, .confirmed),
     ({ $0.contains("unavailable") || $0.contains(/\blost\b/) }, .unavailable),
     // Compound values ("Full Lossless") land here; without this they'd paint neutral

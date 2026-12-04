@@ -13,14 +13,14 @@ extension CreditPageView {
             eraName: credited.eraName
         )
         let detail = [credited.version.trackLength, credited.version.leakDate]
-            .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && $0 != "?:??" }
+            .compactMap(DisplayValue.line)
             .joined(separator: " · ")
         return HStack(spacing: 10) {
             SongPlayControl(
                 isCurrent: isCurrent, isLoading: player.loading, isPlaying: player.isPlaying,
                 canStream: credited.version.isStreamable, title: credited.version.name,
                 link: credited.version.streamableLink,
+                noPlayableLink: credited.version.hasOnlyUnplayableLinks,
                 play: { play(credited.version, in: profile.streamable) }
             )
             VStack(alignment: .leading, spacing: 4) {
