@@ -113,6 +113,10 @@ applies only to families with a fixed id shape (stream hosts, YouTube, Spotify):
 sites `…/moon-tape-1` and `…/moon-tape-2` are different pages, and a parent page next to a
 child page is a second link. The notes cell is not read this way: its text mentions URLs as prose.
 
+The held links are indexed by canon and by (family, scope), so a typed URL meets only the keys it can
+match. One cell spends at most `_MAX_FUZZY_PER_CELL` edit-distance checks (400 typed URLs against 800
+hrefs took 10 s unbounded); past it only exact and prefix matches dedupe.
+
 ## parser.py::sources-as-links — listen links versus evidence
 
 A column's header does not settle what its URLs are, so two rules route them:
@@ -239,6 +243,14 @@ Decided with the user, 2026-09-13, after the iOS version picker showed split son
   capitalised line as an alt title would drop about 20 real credits to fix about 23 alt
   titles, so the rule stays; the 8 review trackers, where 0 of 972 collaborators were
   capitalised, were not representative. `(With X)` is still undone when X is a title.
+
+## parser.py::_badge_target — which version a highlight row names
+
+A song's `version_tag` is its tags joined in sheet order, so a row tag matches as a set of parts: the
+exact set first, else the first version holding all its parts ("V2" lands on "V2, Unfinished",
+"V2, Music Video" on "Music Video, V2"). A row title also narrows the versions to those named like it,
+and the song index answers to each version's own name, so "Nova Vale - Moon Tape" still finds the song
+a prefix join folded into "Moon Tape".
 
 ## parser.py::apply_badge_tabs — emoji stripping and per-row badges
 
@@ -1637,6 +1649,8 @@ space in the key (`sci-fi` = `sci fi`); ` - ` stays the prefix separator. Known 
 title holding ` - ` (`Intro - Part 2` beside `Part 2` with a shared producer) can join; producers
 split on `, & ;` only; both sides need producer data, so empty producers never join. A join also
 widens the song family the alias checks of `_reconcile_title_misreads` read, which is intended.
+A twin a placeholder row opened (`???` with an alt title) is renamed to the joined title, the way
+`_add_version_to_era` renames it.
 
 ## parser.py::_ZERO_WIDTH — invisible format characters in cell text
 

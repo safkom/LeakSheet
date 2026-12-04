@@ -33,7 +33,7 @@ def _patterns():
     for mod_name in MODULES:
         mod = importlib.import_module(mod_name)
         for name, value in vars(mod).items():
-            items = value if isinstance(value, (list, tuple)) else [value]
+            items = list(value.values()) if isinstance(value, dict) else value if isinstance(value, (list, tuple)) else [value]
             for item in items:
                 for pat in (item if isinstance(item, tuple) else (item,)):
                     if isinstance(pat, re.Pattern):
@@ -54,8 +54,18 @@ def test_pattern_is_linear(name, pattern):
             assert elapsed < BUDGET_S, f"{name} took {elapsed:.2f}s on {unit!r} x {SIZE}"
 
 
+def _link_cell(hrefs=800, typed=400):
+    from leaksheet.parser import _Cell
+
+    def hexid(n):
+        return f"{n * 2654435761 % 2**128:032x}"
+    links = [f"https://pillows.su/f/{hexid(n)}" for n in range(hrefs)]
+    text = " ".join(f"https://pillows.su/f/{hexid(hrefs + n)}" for n in range(typed))
+    return _Cell(text, links=links)
+
+
 def _hot_calls():
-    from leaksheet import fetcher, models
+    from leaksheet import fetcher, models, parser
 
     return [
         ("extract_samples", models.extract_samples, "Samples a's 'x " * 2200),
@@ -65,6 +75,8 @@ def _hot_calls():
         ("parse_era_stats", models.parse_era_stats, "1" * SIZE),
         ("infer_artist_name", fetcher._infer_artist_name, "a" + " " * SIZE + "x"),
         ("clean_tab_name", fetcher._clean_tab_name, "a" + " " * SIZE + "x"),
+        ("cell_links", parser._cell_links, _link_cell()),
+        ("text_links", lambda cell: parser._text_links(cell, cell.links), _link_cell()),
     ]
 
 

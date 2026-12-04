@@ -378,3 +378,17 @@ def test_a_row_without_a_name_column_uses_the_second_cell_for_an_invisible_name(
     row = [_Cell("x"), _Cell("\u200e"), _Cell("04:11")]
     version = _parse_song_row(row, {"track_length": 2})
     assert version is not None and version.name == "???"
+
+
+def test_kept_copy_stops_fuzzy_matching_past_the_cell_budget_but_keeps_exact_and_prefix():
+    from leaksheet import parser
+
+    def key(uid):
+        return ("play", "", uid, f"play:{uid}")
+    held = parser._KeptKeys(key(f"{n:032x}") for n in range(parser._MAX_FUZZY_PER_CELL + 5))
+    typo = f"{0:032x}"[:-1] + "z"
+    for n in range(parser._MAX_FUZZY_PER_CELL):
+        held.holds(key(f"q{n:031x}"))
+    assert not held.holds(key(typo))  # a typo of the first held id, no budget left
+    assert held.holds(key(f"{3:032x}"[:20]))  # a truncation still matches
+    assert held.holds(key(f"{3:032x}"))  # so does the exact id

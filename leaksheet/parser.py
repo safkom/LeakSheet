@@ -1708,20 +1708,47 @@ def _within_two_edits(a: str, b: str) -> bool:
     return prev[-1] <= 2
 
 
+# Edit-distance checks one cell may spend; past it only exact and prefix matches dedupe
+# (docs/decisions.md::parser.py::_text_links).
+_MAX_FUZZY_PER_CELL = 1000
+
+
+class _KeptKeys:
+    """Link keys already held, indexed by canon and by (family, scope) so a lookup skips
+    the keys it cannot match."""
+
+    def __init__(self, kept: Iterable[tuple[str, ...]]) -> None:
+        self._canons: set[str] = set()
+        self._ids: dict[tuple[str, str], list[str]] = {}
+        self._fuzzy_left = _MAX_FUZZY_PER_CELL
+        for family, scope, uid, canon in kept:
+            self._canons.add(canon)
+            if family in _ID_FAMILIES:
+                self._ids.setdefault((family, scope), []).append(uid)
+
+    def holds(self, key: tuple[str, ...]) -> bool:
+        """Whether *key* is the same file as, a truncation of, or a typo of a held key."""
+        family, scope, uid, canon = key
+        if canon in self._canons:
+            return True
+        if family not in _ID_FAMILIES or not _MIN_ID_LEN <= len(uid) <= _MAX_ID_LEN:
+            return False
+        for o_id in self._ids.get((family, scope), ()):
+            if min(len(uid), len(o_id)) < _MIN_ID_LEN or max(len(uid), len(o_id)) > _MAX_ID_LEN:
+                continue
+            if o_id.startswith(uid):
+                return True
+            if self._fuzzy_left > 0 and abs(len(uid) - len(o_id)) <= 2:
+                self._fuzzy_left -= 1
+                if _within_two_edits(uid, o_id):
+                    return True
+        return False
+
+
 def _is_kept_copy(key: tuple[str, ...], kept: Iterable[tuple[str, ...]]) -> bool:
     """Whether *key* is the same file as, a truncation of, or a typo of a key in *kept*
     (docs/decisions.md::parser.py::_text_links)."""
-    family, scope, uid, canon = key
-    for o_family, o_scope, o_id, o_canon in kept:
-        if o_canon == canon:
-            return True
-        if family not in _ID_FAMILIES or (o_family, o_scope) != (family, scope):
-            continue
-        if min(len(uid), len(o_id)) < _MIN_ID_LEN or max(len(uid), len(o_id)) > _MAX_ID_LEN:
-            continue
-        if o_id.startswith(uid) or _within_two_edits(uid, o_id):
-            return True
-    return False
+    return _KeptKeys(kept).holds(key)
 
 
 def _typed_url(raw: str) -> str:
@@ -1736,14 +1763,14 @@ def _typed_url(raw: str) -> str:
 
 def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
     """(url, line) of each URL typed in the cell text that *kept* does not already hold."""
-    held = [_link_key(u) for u in kept]
+    held = _KeptKeys(_link_key(u) for u in kept)
     seen: set[str] = set()
     found: list[tuple[str, int]] = []
     for line_num, line in enumerate(cell.text.split("\n")):
         for m in _TEXT_URL_RE.finditer(line):
             for url in _split_links(_typed_url(m.group())):
                 key = _link_key(url)
-                if key[3] not in seen and not _is_kept_copy(key, held):
+                if key[3] not in seen and not held.holds(key):
                     seen.add(key[3])
                     found.append((url, line_num))
     return found
@@ -3287,6 +3314,9 @@ def _producer_names(song: Song) -> set[str]:
     }
 
 
+_PREFIX_SEP_RE = re.compile(r"\s[-\u2010-\u2015]\s")
+
+
 def _join_prefixed_songs(era: Era) -> None:
     """Join "artist - title" into "title" when the era has both and they share a producer.
 
@@ -3302,6 +3332,8 @@ def _join_prefixed_songs(era: Era) -> None:
         if _producer_names(song) & _producer_names(twin):
             twin.versions.extend(song.versions)
             song.versions = []
+            if _is_placeholder_name(twin.base_name):
+                twin.base_name = _PREFIX_SEP_RE.split(song.base_name.strip(), maxsplit=1)[-1]
     for sec in era.sections:
         sec.songs = [s for s in sec.songs if s.versions]
 
@@ -3437,18 +3469,31 @@ def _badge_for_entry(entry: MiscEntry, tab_default: Badge) -> Badge:
     return tab_default
 
 
-def _badge_target(song: Song, entry_tag: str | None) -> SongVersion:
+def _tag_parts(tag: str | None) -> frozenset[str]:
+    return frozenset(p.strip().lower() for p in (tag or "").split(VERSION_TAG_JOIN) if p.strip())
+
+
+def _version_key(version: SongVersion) -> str:
+    """The key a version's own name gives, prefix and descriptive tags included."""
+    name_tag, base = extract_version_tag(version.name)
+    return _song_match_key(_identity_name(base, version.version_tag, name_tag))
+
+
+def _badge_target(song: Song, entry_tag: str | None, entry_key: str = "") -> SongVersion:
     """The version a highlight-tab row is talking about.
 
-    Highlight tabs name a specific take ("⭐ Gotta Pose [V1]"), so match the tag;
-    fall back to the first version when the row has no tag, or one this song lacks.
+    Highlight tabs name a specific take ("⭐ Gotta Pose [V1]"): narrow to the versions named
+    like the row, then match the tag as a set of parts (the exact set, else one holding all
+    its parts); fall back to the first of them. See docs/decisions.md::parser.py::_badge_target.
     """
-    if entry_tag:
-        wanted = entry_tag.strip().lower()
-        for version in song.versions:
-            if (version.version_tag or "").strip().lower() == wanted:
-                return version
-    return song.versions[0]
+    pool = [v for v in song.versions if entry_key and _version_key(v) == entry_key] or song.versions
+    wanted = _tag_parts(entry_tag)
+    if wanted:
+        exact = next((v for v in pool if _tag_parts(v.version_tag) == wanted), None)
+        found = exact or next((v for v in pool if wanted <= _tag_parts(v.version_tag)), None)
+        if found is not None:
+            return found
+    return pool[0]
 
 
 def _badge_song_index(artist: Artist) -> tuple[dict[tuple[str, str], Song], dict[str, list[Song]]]:
@@ -3462,15 +3507,18 @@ def _badge_song_index(artist: Artist) -> tuple[dict[tuple[str, str], Song], dict
             song_key = _song_match_key(song_name)
             if _is_placeholder_name(song_name) or not song_key:
                 continue
-            by_era_and_name.setdefault((era_key, song_key), song)
-            by_name.setdefault(song_key, []).append(song)
+            # A prefix-joined song also answers to the "artist - title" names of its versions.
+            for key in dict.fromkeys([song_key, *(_version_key(v) for v in song.versions)]):
+                if key:
+                    by_era_and_name.setdefault((era_key, key), song)
+                    by_name.setdefault(key, []).append(song)
     return by_era_and_name, by_name
 
 
 def _badge_entry_target(
     entry: MiscEntry, by_era_and_name: dict[tuple[str, str], Song], by_name: dict[str, list[Song]]
-) -> tuple[Song, str | None] | None:
-    """The unbadged song a highlight entry names, with the entry's version tag."""
+) -> tuple[Song, str | None, str] | None:
+    """The unbadged song a highlight entry names, with the entry's version tag and title key."""
     _, entry_name = extract_badge(entry.name)
     entry_tag, base_name = extract_version_tag(entry_name)
     song_key = _song_match_key(_identity_name(base_name, entry_tag))
@@ -3482,7 +3530,7 @@ def _badge_entry_target(
         song = candidates[0]
     if song is None or not song.versions or any(v.badge is not None for v in song.versions):
         return None
-    return song, entry_tag
+    return song, entry_tag, song_key
 
 
 def apply_badge_tabs(
@@ -3504,8 +3552,8 @@ def apply_badge_tabs(
         for entry in entries if tab_default is not None else ():
             target = _badge_entry_target(entry, by_era_and_name, by_name)
             if target is not None:
-                song, entry_tag = target
-                _badge_target(song, entry_tag).badge = _badge_for_entry(entry, tab_default)
+                song, entry_tag, entry_key = target
+                _badge_target(song, entry_tag, entry_key).badge = _badge_for_entry(entry, tab_default)
                 applied += 1
     return applied
 
