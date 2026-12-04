@@ -291,7 +291,9 @@ extension AudioEngine {
     // MARK: - Duration Parsing
 
     static func parseDuration(_ str: String?) -> TimeInterval {
-        guard let str, !str.isEmpty else { return 0 }
+        // "~3:00", "≈7:00", "2:21*", "2:30+": the estimate marks are not part of the length.
+        let marks = CharacterSet(charactersIn: "~≈≥≤<>*+?").union(.whitespacesAndNewlines)
+        guard let str = str?.trimmingCharacters(in: marks), !str.isEmpty else { return 0 }
         let parts = str.split(separator: ":")
         let nums = parts.compactMap { Double($0) }
         guard nums.count == parts.count else { return 0 }

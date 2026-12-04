@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.models import Era, TimelineEvent
-from src.parser import _derived_era_name, parse_sheet
+from leaksheet.models import Era, TimelineEvent
+from leaksheet.parser import _derived_era_name, parse_sheet
 
 HEADER = (
     "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Track Length</td><td>Type</td>"
@@ -167,6 +167,11 @@ class TestImageOnlyEraNames:
     ("Neon 2.0 is the first official studio album.", [], "Neon 2.0"),
     (None, [("2001", "Prism begins recording"), ("2002", "Prism Is Released")], "Prism"),
     (None, [("2019", "'Fine Glass' is released"), ("2021", "'Neon Hearts' is released")], "Neon Hearts"),
+    ("\"'Glass Garden'\" is the debut studio album by SynthWave.", [], "Glass Garden"),
+    (None, [("2019", "\"'Fine Glass'\" is released")], "Fine Glass"),
+    ("The Orchard is the second album by SynthWave.", [], "The Orchard"),
+    ("The 2nd Chapter is the debut album.", [], "The 2nd Chapter"),
+    ("The is the debut album.", [], None),
     (None, [("2001", "Untold Static releases")], "Untold Static"),
     (None, [("2001", "Glass Garden officially releases")], "Glass Garden"),
     (None, [("2001", "Glass Garden is officially released")], "Glass Garden"),

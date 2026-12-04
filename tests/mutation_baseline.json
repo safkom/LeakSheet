@@ -1,0 +1,42 @@
+{
+  "api": {
+    "caught": 2044,
+    "score": 74.5,
+    "scored": 2744
+  },
+  "config": {
+    "caught": 59,
+    "score": 100.0,
+    "scored": 59
+  },
+  "fetcher": {
+    "caught": 2187,
+    "score": 85.1,
+    "scored": 2571
+  },
+  "host_health": {
+    "caught": 281,
+    "score": 97.6,
+    "scored": 288
+  },
+  "models": {
+    "caught": 1159,
+    "score": 97.3,
+    "scored": 1191
+  },
+  "parser": {
+    "caught": 4403,
+    "score": 96.4,
+    "scored": 4566
+  },
+  "sheets_api": {
+    "caught": 217,
+    "score": 93.9,
+    "scored": 231
+  },
+  "streaming": {
+    "caught": 740,
+    "score": 97.4,
+    "scored": 760
+  }
+}

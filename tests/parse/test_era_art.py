@@ -11,8 +11,8 @@ from urllib.parse import urlparse
 
 import pytest
 
-from src.api import _image_host_allowed
-from src.parser import parse_sheet
+from leaksheet.api import _image_host_allowed
+from leaksheet.parser import parse_sheet
 
 RELATIVE_ART_TAB = """
 <html><head><title>Selfhost Tracker</title></head><body>
@@ -65,7 +65,7 @@ class TestImageProxyHosts:
     def test_feed_registered_host_is_not_enough(self, monkeypatch):
         """The ArtistGrid feed is third-party. It may widen what /sheet fetches,
         but not what this endpoint — which answers any origin — hands back."""
-        import src.config as config
+        import leaksheet.config as config
         monkeypatch.setattr(config, "_tracker_hosts", set())
         monkeypatch.delenv("LEAKSHEET_EXTRA_SHEET_HOSTS", raising=False)
         url = "https://selfhosttracker.net/assets/deadbeef.jpg"
@@ -99,22 +99,22 @@ class TestArtTabRelativeArt:
     SOURCE = "https://selfhosttracker.net/preview/sheet/1"
 
     def test_relative_art_tab_image_is_resolved(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         art = parse_art_tab(self.ART_TAB, self.SOURCE)
         assert list(art.values()) == ["https://selfhosttracker.net/assets/cafebabe.jpg"]
 
     def test_without_source_url_value_is_unchanged(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         assert list(parse_art_tab(self.ART_TAB).values()) == ["/assets/cafebabe.jpg"]
 
     def test_absolute_art_tab_image_is_left_alone(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         tab = self.ART_TAB.replace("/assets/cafebabe.jpg", "https://docs.google.com/x/Y")
         assert list(parse_art_tab(tab, self.SOURCE).values()) == ["https://docs.google.com/x/Y"]
 
     def test_art_tab_candidates_are_absolute(self):
         """End to end: an Art-tab candidate cannot reintroduce a relative URL."""
-        from src.parser import art_tab_candidates, parse_art_tab, parse_sheet
+        from leaksheet.parser import art_tab_candidates, parse_art_tab, parse_sheet
         artist = parse_sheet(RELATIVE_ART_TAB, "Selfhost", SOURCE)
         for url in art_tab_candidates(artist, parse_art_tab(self.ART_TAB, self.SOURCE)).values():
             assert urlparse(url).netloc
@@ -145,23 +145,23 @@ class TestArtTabColumnAndVersionKeys:
         """"Art Type" holds the medium (Digital/Scan), so it can never say
         "cover". Binding to it silently disabled the cover preference for every
         era on the tracker and each one fell back to its first-listed artwork."""
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         art = parse_art_tab(VERSIONED_ART_TAB)
         assert art["donda [v1]"] == "https://cdn/v1-cover.jpg", "must skip the Promo Art row"
 
     def test_each_version_keeps_its_own_cover(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         art = parse_art_tab(VERSIONED_ART_TAB)
         assert art["donda [v1]"] == "https://cdn/v1-cover.jpg"
         assert art["donda [v2]"] == "https://cdn/v2-cover.jpg"
 
     def test_parenthetical_discriminator_is_kept(self):
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         assert parse_art_tab(VERSIONED_ART_TAB)["good ass job (2018)"] == "https://cdn/gaj-2018.jpg"
 
     def test_untagged_era_still_resolves_through_the_base_key(self):
         """An Art tab that tags its rows must still serve an era that doesn't."""
-        from src.parser import parse_art_tab
+        from leaksheet.parser import parse_art_tab
         assert parse_art_tab(VERSIONED_ART_TAB)["donda"] == "https://cdn/v1-cover.jpg"
 
     def test_a_sibling_version_is_never_a_candidate(self):
@@ -170,8 +170,8 @@ class TestArtTabColumnAndVersionKeys:
         The version-stripped alias names ONE version's cover; offering it to a sibling
         replaced [V1]'s correct main-tab artwork with [V2]'s.
         """
-        from src.models import Artist, Era
-        from src.parser import art_tab_candidates, parse_art_tab
+        from leaksheet.models import Artist, Era
+        from leaksheet.parser import art_tab_candidates, parse_art_tab
         tab = """
         <html><body><table>
         <tr><td>Era</td><td>Name</td><td>Project Type</td><td>Image</td></tr>
@@ -189,14 +189,14 @@ class TestArtTabColumnAndVersionKeys:
 
     def test_an_era_without_a_main_tab_cover_gets_no_candidate(self):
         """Nothing to compare against, so nothing proves the Art tab's image is its cover."""
-        from src.models import Artist, Era
-        from src.parser import art_tab_candidates, parse_art_tab
+        from leaksheet.models import Artist, Era
+        from leaksheet.parser import art_tab_candidates, parse_art_tab
         artist = Artist(name="Ye", slug="ye", eras=[Era(name="Donda [V1]")])
         assert art_tab_candidates(artist, parse_art_tab(VERSIONED_ART_TAB)) == {}
 
     def test_untagged_eras_still_take_the_alias(self):
-        from src.models import Artist, Era
-        from src.parser import art_tab_candidates, parse_art_tab
+        from leaksheet.models import Artist, Era
+        from leaksheet.parser import art_tab_candidates, parse_art_tab
         artist = Artist(name="Ye", slug="ye",
                         eras=[Era(name="Donda", art_url="https://cdn/inline.jpg")])
         assert art_tab_candidates(artist, parse_art_tab(VERSIONED_ART_TAB)) == {
@@ -204,8 +204,8 @@ class TestArtTabColumnAndVersionKeys:
         }
 
     def test_each_version_is_offered_its_own_art(self):
-        from src.models import Artist, Era
-        from src.parser import art_tab_candidates, parse_art_tab
+        from leaksheet.models import Artist, Era
+        from leaksheet.parser import art_tab_candidates, parse_art_tab
         artist = Artist(name="Ye", slug="ye", eras=[
             Era(name=f"Donda [V{n}]", art_url=f"https://cdn/inline-v{n}.jpg") for n in (1, 2, 3)
         ])

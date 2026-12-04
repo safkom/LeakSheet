@@ -10,14 +10,14 @@ import time
 
 import pytest
 
-from src.fetcher import _clean_tab_name, _infer_artist_name
+from leaksheet.fetcher import _clean_tab_name, _infer_artist_name
 
 _OLD_PAREN_STRIP = re.compile(r"\s*[\(\[][^)\]]*[\)\]]\s*$")
 _NEW_PAREN_STRIP = re.compile(r"\s*[\(\[][^()\[\]]*[\)\]]\s*$")
 
 
 def _old_clean_tab_name(name: str) -> str:
-    from src.fetcher import _EMOJI_RE
+    from leaksheet.fetcher import _EMOJI_RE
 
     clean = _EMOJI_RE.sub(" ", name).strip().lower()
     clean = re.sub(r"[\(\[][^)\]]*[\)\]]\s*$", "", clean).strip()

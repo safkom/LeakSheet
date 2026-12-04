@@ -12,11 +12,9 @@ struct CreditNamesTests {
         #expect(CreditNames.split("A; B") == ["A", "B"])
     }
 
-    @Test func `credit split breaks on whole-word x and and`() {
+    @Test func `credit split breaks on whole-word x`() {
         #expect(CreditNames.split("A x B") == ["A", "B"])
         #expect(CreditNames.split("A X B") == ["A", "B"])
-        #expect(CreditNames.split("A and B") == ["A", "B"])
-        #expect(CreditNames.split("A AND B") == ["A", "B"])
     }
 
     @Test func `credit split leaves names containing x and or ft unbroken`() {

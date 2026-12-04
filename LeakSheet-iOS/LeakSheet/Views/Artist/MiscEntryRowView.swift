@@ -68,13 +68,7 @@ struct MiscEntryRowView: View {
     /// Date, length and streaming state on one secondary line, in the slot (and
     /// style) the song row gives its "also known as" line.
     private var metaLine: String? {
-        var parts: [String] = []
-        if let date = entry.date, !date.isEmpty, date.lowercased() != "n/a" {
-            parts.append(date)
-        }
-        if let length = entry.length, !length.isEmpty, length.lowercased() != "n/a" {
-            parts.append(length)
-        }
+        var parts = [entry.date, entry.length].compactMap(DisplayValue.line)
         if entry.streaming == true { parts.append("Streaming") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

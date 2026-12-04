@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import json
 
-from src.config import ROOT_DIR
-from src.fetcher import serialize_artist
-from src.models import Artist, Era, MiscEntry, Section, Song, TabSection
-from src.parser import parse_misc_tab, parse_sheet
+from leaksheet.config import ROOT_DIR
+from leaksheet.fetcher import serialize_artist
+from leaksheet.models import Artist, Era, MiscEntry, Section, Song, TabSection
+from leaksheet.parser import parse_misc_tab, parse_sheet
 from tests.quality.invariants import ios_contract_violations
 
 FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "contract.json"
@@ -103,6 +103,13 @@ def test_the_edge_fixture_matches_the_serializer():
     assert json.loads(EDGE_FIXTURE.read_text()) == edge_payload(), (
         "Regenerate the Swift fixtures: uv run python -m tests.parse.test_wire_contract"
     )
+
+
+def test_non_ascii_text_is_served_as_utf8_not_escaped():
+    artist = Artist(name="Zoë Ångström", slug="zoe", eras=[])
+    body, _etag = serialize_artist(artist)
+    assert "Zoë Ångström".encode() in body
+    assert b"\\u" not in body
 
 
 if __name__ == "__main__":

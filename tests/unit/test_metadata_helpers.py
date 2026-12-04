@@ -1,8 +1,8 @@
 """Unit tests for /metadata parsing helpers and the in-memory TTL cache."""
 
-from src.streaming import TTLCache
+from leaksheet.streaming import TTLCache
 
-from src.api import (
+from leaksheet.api import (
     _derive_media_kind,
     _media_kind_from_mime,
     _parse_froste_metadata,
@@ -164,7 +164,7 @@ class TestTTLCache:
 
     def test_expiry(self, monkeypatch):
         now = [1000.0]
-        monkeypatch.setattr("src.api.time.monotonic", lambda: now[0])
+        monkeypatch.setattr("leaksheet.api.time.monotonic", lambda: now[0])
         cache = TTLCache(ttl=10, max_entries=10)
         cache.set("a", "1")
         now[0] += 5
@@ -174,7 +174,7 @@ class TestTTLCache:
 
     def test_cap_evicts_oldest(self, monkeypatch):
         now = [1000.0]
-        monkeypatch.setattr("src.api.time.monotonic", lambda: now[0])
+        monkeypatch.setattr("leaksheet.api.time.monotonic", lambda: now[0])
         cache = TTLCache(ttl=1000, max_entries=3)
         for i, key in enumerate(["a", "b", "c"]):
             now[0] += 1
@@ -187,7 +187,7 @@ class TestTTLCache:
 
     def test_overwrite_does_not_evict(self, monkeypatch):
         now = [1000.0]
-        monkeypatch.setattr("src.api.time.monotonic", lambda: now[0])
+        monkeypatch.setattr("leaksheet.api.time.monotonic", lambda: now[0])
         cache = TTLCache(ttl=1000, max_entries=2)
         cache.set("a", "1")
         now[0] += 1

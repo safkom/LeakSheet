@@ -26,9 +26,9 @@ from dataclasses import dataclass
 
 import re
 
-from src.models import Artist
-from src.parser import _PLACEHOLDER_BASE_NAMES
-from src.streaming import resolve_stream_url
+from leaksheet.models import Artist
+from leaksheet.parser import _PLACEHOLDER_BASE_NAMES
+from leaksheet.streaming import resolve_stream_url
 
 # Era names that are template scaffolding rather than real eras — sheets built
 # from shared templates carry these with dummy stats blocks ("TBA", "Album
@@ -68,7 +68,7 @@ def iter_songs(artist: Artist):
 def is_streamable(url: str) -> bool:
     """Whether the backend ``/stream`` proxy can serve this link.
 
-    Uses the *real* production resolver (``src.streaming.resolve_stream_url``)
+    Uses the *real* production resolver (``leaksheet.streaming.resolve_stream_url``)
     rather than a hand-maintained host set — the drift that ``census.py`` warned
     about in a code comment ("mirror of api.py allowlist, kept in sync manually").
     """

@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-import src.api as api
-from src.api import (
+import leaksheet.api as api
+from leaksheet.api import (
     _image_cache_key,
     _read_image_cache,
     _resize_image_bytes,
@@ -392,7 +392,7 @@ class TestImageProxyEndpoint:
     def test_referer_decision_uses_the_hostname_not_a_substring(self):
         """The Google Referer went out to anything whose URL merely CONTAINED
         a Google domain, because the check was `h in url` over the whole URL."""
-        from src.api import _GOOGLE_IMAGE_DOMAINS, _is_allowed_domain
+        from leaksheet.api import _GOOGLE_IMAGE_DOMAINS, _is_allowed_domain
 
         def is_google(u):
             return _is_allowed_domain(u, set(), _GOOGLE_IMAGE_DOMAINS)
@@ -439,5 +439,5 @@ class TestCoverAlreadySmallEnough:
     "https://i.postimg.cc/AbC123/shot.png",
 ])
 def test_evidence_screenshot_hosts_are_allowed(url):
-    from src.config import _image_host_allowed
+    from leaksheet.config import _image_host_allowed
     assert _image_host_allowed(url)

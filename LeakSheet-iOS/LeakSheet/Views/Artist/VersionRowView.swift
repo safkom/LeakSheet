@@ -39,9 +39,7 @@ struct VersionRowView: View {
 
     /// Length and leak date — what tells two takes apart before opening one.
     private var detail: String? {
-        let parts = [version.trackLength, version.leakDate]
-            .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && $0 != "?:??" }
+        let parts = [version.trackLength, version.leakDate].compactMap(DisplayValue.line)
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -61,6 +59,7 @@ struct VersionRowView: View {
                 canStream: canStream,
                 title: version.name,
                 link: version.streamableLink,
+                noPlayableLink: version.hasOnlyUnplayableLinks,
                 play: play
             )
 

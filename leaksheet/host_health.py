@@ -17,8 +17,8 @@ from urllib.parse import urlparse
 
 import httpx
 
-from src import fetcher, streaming
-from src.streaming import GdriveInterstitialError, NonMediaError, UpstreamStatusError, resolve_stream_url, stream_audio
+from leaksheet import fetcher, streaming
+from leaksheet.streaming import GdriveInterstitialError, NonMediaError, UpstreamStatusError, resolve_stream_url, stream_audio
 
 logger = logging.getLogger(__name__)
 

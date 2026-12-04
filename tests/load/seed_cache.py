@@ -11,8 +11,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from src import fetcher
-from src.parser import parse_sheet
+from leaksheet import fetcher
+from leaksheet.parser import parse_sheet
 
 # A docs.google.com URL passes the /sheet host allowlist; the cache answers before any fetch.
 SHEET_URL = "https://docs.google.com/spreadsheets/d/k6-synthetic-tracker/htmlview"

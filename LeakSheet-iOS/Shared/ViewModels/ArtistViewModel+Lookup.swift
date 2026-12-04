@@ -43,6 +43,7 @@ extension ArtistViewModel {
         var spellings: [String: [String: Int]] = [:]
         var keyEras: [String: [CrossEraRef]] = [:]
         var byBaseName: [String: [CrossEraRef]] = [:]
+        var owners = Claims<String>()
         var byTitleKey: [String: [CrossEraRef]] = [:]
         var byAltTitleKey: [String: [CrossEraRef]] = [:]
 
@@ -70,6 +71,7 @@ extension ArtistViewModel {
             // Before the placeholder guard: a "???" row's alt title is its only identity and
             // still links to the named song (never BY the placeholder title).
             let ref = CrossEraRef(eraName: era.name, eraArt: era.artUrl, song: song)
+            for version in song.allVersions { owners.claim(version.ownerKey(era: era.name), song.baseName) }
             for key in song.titleKeys { byTitleKey[key, default: []].append(ref) }
             for key in song.altTitleKeys { byAltTitleKey[key, default: []].append(ref) }
             // A placeholder title identifies nothing: indexing it would group every
@@ -96,6 +98,9 @@ extension ArtistViewModel {
         /// both `resolvedSong` and `crossEraRefs`, so neither has to rescan
         /// the tracker (Era.allSongs rebuilds its array on each access).
         let baseNameEras: [String: [CrossEraRef]]
+        /// `SongVersion.ownerKey` → the base name of the song owning that version, which a joined or
+        /// renamed version's own name no longer gives (DECISIONS.md::SongResolver.swift::owner-index).
+        let versionOwners: [String: String]
         /// Name key (Song.nameKey) → every song with that title, or that name
         /// as one part of a slash title; and → every song listing it as an alt
         /// title. Back `linkedRefs`, the picker's "Also Known As" row.
@@ -176,6 +181,7 @@ extension ArtistViewModel {
             // Only keys that actually span content are worth keeping
             self.songKeyEras = index.keyEras.filter { $0.value.count > 1 }
             self.baseNameEras = index.byBaseName
+            self.versionOwners = index.owners.resolved
             self.titleKeySongs = index.byTitleKey
             self.altTitleKeySongs = index.byAltTitleKey
             self.eraOrder = Dictionary(
@@ -215,7 +221,7 @@ extension ArtistViewModel {
     /// spanning >1 era), falling back to the base-name index, which covers the rest.
     ///
     /// A nil `payload.song` (Now Playing, Favourites) still resolves via the
-    /// version's `derivedBaseName`, the key the base-name index is built on.
+    /// owning song's name, the key the base-name index is built on.
     func crossEraRefs(for payload: SongDetailPayload) -> [CrossEraRef] {
         if let payloadSong = payload.song {
             if let key = payloadSong.songKey, !key.isEmpty, let refs = songKeyEras[key] {
@@ -224,9 +230,14 @@ extension ArtistViewModel {
             guard !payloadSong.isPlaceholder else { return [] }
             return baseNameEras[payloadSong.baseName] ?? []
         }
-        let derived = payload.version.derivedBaseName
-        guard !Song.isPlaceholderName(derived) else { return [] }
-        return baseNameEras[derived] ?? []
+        let owner = ownerBaseName(of: payload)
+        guard !Song.isPlaceholderName(owner) else { return [] }
+        return baseNameEras[owner] ?? []
+    }
+
+    /// The loaded tracker's song for a bare version; its own derived name only when it is not in it.
+    private func ownerBaseName(of payload: SongDetailPayload) -> String {
+        versionOwners[payload.version.ownerKey(era: payload.eraName)] ?? payload.version.derivedBaseName
     }
 
     /// Songs linked to this payload's song by name, one hop: a song whose title is one
@@ -240,8 +251,9 @@ extension ArtistViewModel {
         var names: Set<String> = []
         if ownSongs.isEmpty {
             // A bare version (Now Playing, Favourites): its own name and aliases.
-            if !Song.isPlaceholderName(payload.version.derivedBaseName) {
-                titles = Song.nameKeys(ofTitle: payload.version.derivedBaseName)
+            let owner = ownerBaseName(of: payload)
+            if !Song.isPlaceholderName(owner) {
+                titles = Song.nameKeys(ofTitle: owner)
             }
             names = titles
             for alt in payload.version.altTitles ?? [] {

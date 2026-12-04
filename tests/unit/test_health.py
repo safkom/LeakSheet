@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.models import Artist, Era, EraStats, ParseMetadata, Section, Song, SongVersion
+from leaksheet.models import Artist, Era, EraStats, ParseMetadata, Section, Song, SongVersion
 from tests._health import health_violations, live_violations
 
 
@@ -47,7 +47,7 @@ class TestListenLinks:
 
     @staticmethod
     def _artist(links: list[str], n: int = 30):
-        from src.models import Artist, Era, Section, Song, SongVersion
+        from leaksheet.models import Artist, Era, Section, Song, SongVersion
         songs = [Song(base_name=f"S{i}", versions=[SongVersion(name=f"S{i}", links=links)]) for i in range(n)]
         return Artist(name="T", slug="t", eras=[Era(name="E", sections=[Section(songs=songs)])])
 

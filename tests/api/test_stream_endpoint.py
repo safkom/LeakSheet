@@ -1,6 +1,6 @@
 """Contract tests for GET /stream (audio proxy) with a fake upstream.
 
-``src.api.stream_audio`` is stubbed with a fake streaming response so the
+``leaksheet.api.stream_audio`` is stubbed with a fake streaming response so the
 endpoint's own logic is what's under test: host resolution + allowlist, 206
 passthrough, 200 full body, locally-synthesised 206 for a range an upstream
 ignored, 416 relay, magic-byte MIME correction, and the download disposition.
@@ -14,7 +14,7 @@ import logging
 import httpx
 import pytest
 
-import src.api as api
+import leaksheet.api as api
 
 # A real supported link → resolve_stream_url maps it to api.pillows.su (allowed).
 PILLOWS = "https://pillows.su/f/abc123"
@@ -83,10 +83,10 @@ class TestUpstreamFailureLogging:
             raise exc
 
         monkeypatch.setattr(api, "stream_audio", raiser)
-        with caplog.at_level(logging.WARNING, logger="src.api"):
+        with caplog.at_level(logging.WARNING, logger="leaksheet.api"):
             r = api_client.get("/stream", params={"url": PILLOWS})
         assert r.status_code == 503
-        return [rec for rec in caplog.records if rec.name == "src.api"]
+        return [rec for rec in caplog.records if rec.name == "leaksheet.api"]
 
     def test_connect_timeout_is_a_warning(self, api_client, monkeypatch, caplog):
         records = self._api_levels(api_client, monkeypatch, caplog, httpx.ConnectTimeout("timed out"))
@@ -207,7 +207,7 @@ class FakeUpstreamResponse:
 
 class TestStreamEndpointGdriveMapping:
     def test_persistent_interstitial_maps_to_409(self, api_client, monkeypatch):
-        from src.streaming import GdriveInterstitialError
+        from leaksheet.streaming import GdriveInterstitialError
 
         async def fake_stream_audio(url, *, range_header=None):
             raise GdriveInterstitialError("interstitial persisted after confirm retry")
@@ -218,8 +218,8 @@ class TestStreamEndpointGdriveMapping:
         assert r.json()["detail"] == "gdrive_interstitial"
 
     def test_an_interstitial_counts_as_the_host_answering(self, api_client, monkeypatch):
-        from src import host_health
-        from src.streaming import GdriveInterstitialError
+        from leaksheet import host_health
+        from leaksheet.streaming import GdriveInterstitialError
 
         recorded = []
         monkeypatch.setattr(host_health, "record_success", lambda provider: recorded.append(provider))
@@ -296,7 +296,7 @@ class TestUpstreamStatusIsRelayed:
     deleted file from a throttled host and had no basis for retrying."""
 
     def _raise(self, monkeypatch, code):
-        from src.streaming import UpstreamStatusError
+        from leaksheet.streaming import UpstreamStatusError
 
         async def raiser(stream_url, *, range_header=None):
             raise UpstreamStatusError(code)
@@ -322,7 +322,7 @@ class TestUpstreamStatusIsRelayed:
         assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
 
     def test_non_media_upstream_is_415_not_media(self, api_client, monkeypatch):
-        from src.streaming import NonMediaError
+        from leaksheet.streaming import NonMediaError
 
         async def raiser(stream_url, *, range_header=None):
             raise NonMediaError("Upstream returned non-audio content: application/zip")

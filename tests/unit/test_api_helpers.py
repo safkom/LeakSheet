@@ -1,11 +1,11 @@
-"""Unit tests for small helpers in src/api.py.
+"""Unit tests for small helpers in leaksheet/api.py.
 
 Covers ETag parsing per RFC 7232 §2.3 (strong and weak forms).
 """
 
 import pytest
 
-from src.api import (
+from leaksheet.api import (
     _parse_if_none_match,
     _plan_synthesized_range,
     _RangePlan,
@@ -82,7 +82,7 @@ class TestNormalizeUrlCacheKeys:
         ],
     )
     def test_variants_share_a_key(self, a, b):
-        from src.fetcher import _cache_key, _normalize_url
+        from leaksheet.fetcher import _cache_key, _normalize_url
 
         assert _cache_key(_normalize_url(a)) == _cache_key(_normalize_url(b))
 
@@ -95,12 +95,12 @@ class TestNormalizeUrlCacheKeys:
         ],
     )
     def test_distinct_resources_get_distinct_keys(self, a, b):
-        from src.fetcher import _cache_key, _normalize_url
+        from leaksheet.fetcher import _cache_key, _normalize_url
 
         assert _cache_key(_normalize_url(a)) != _cache_key(_normalize_url(b))
 
     def test_an_invalid_port_is_a_url_error(self):
-        from src.fetcher import InvalidURLError, _normalize_url
+        from leaksheet.fetcher import InvalidURLError, _normalize_url
 
         with pytest.raises(InvalidURLError):
             _normalize_url("https://docs.google.com:99999/spreadsheets/d/ABC123/edit")
@@ -220,7 +220,7 @@ _KRAKEN_PAGE_SNIPPET = """
 
 class TestKrakenResolution:
     def test_cdn_pattern_extracts_audio_url(self):
-        from src.streaming import _KRAKEN_CDN_AUDIO_PATTERN
+        from leaksheet.streaming import _KRAKEN_CDN_AUDIO_PATTERN
 
         m = _KRAKEN_CDN_AUDIO_PATTERN.search(_KRAKEN_PAGE_SNIPPET)
         assert m is not None
@@ -237,18 +237,18 @@ class TestKrakenResolution:
         ],
     )
     def test_cdn_pattern_rejects_foreign_hosts(self, url):
-        from src.streaming import _KRAKEN_CDN_AUDIO_PATTERN
+        from leaksheet.streaming import _KRAKEN_CDN_AUDIO_PATTERN
 
         assert _KRAKEN_CDN_AUDIO_PATTERN.search(url) is None
 
     def test_view_url_detected(self):
-        from src.streaming import is_kraken_view_url
+        from leaksheet.streaming import is_kraken_view_url
 
         assert is_kraken_view_url("https://krakenfiles.com/view/FJmpAhYHMp/file.html")
         assert not is_kraken_view_url("https://krakenfiles.com/somewhere/else")
 
     def test_resolve_stream_url_passthrough(self):
-        from src.streaming import resolve_stream_url
+        from leaksheet.streaming import resolve_stream_url
 
         link = "https://krakenfiles.com/view/FJmpAhYHMp/file.html"
         assert resolve_stream_url(link) == link
@@ -267,7 +267,7 @@ class TestKrakenResolution:
     ],
 )
 def test_infer_artist_name_aliases(title, expected):
-    from src.fetcher import _infer_artist_name
+    from leaksheet.fetcher import _infer_artist_name
 
     assert _infer_artist_name(title) == expected
 
@@ -282,6 +282,6 @@ def test_infer_artist_name_aliases(title, expected):
     ],
 )
 def test_a_short_probe_is_sniffed_like_the_full_head(head, mime):
-    from src.api import _sniff_audio_format
+    from leaksheet.api import _sniff_audio_format
 
     assert _sniff_audio_format(head) == mime

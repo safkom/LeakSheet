@@ -48,7 +48,7 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlsplit
 
 import httpx
 
-from src.config import USER_AGENT
+from leaksheet.config import USER_AGENT
 
 # Literals used in several places.
 _DRIVE_HOST = "drive.google.com"

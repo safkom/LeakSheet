@@ -10,8 +10,8 @@ import fcntl
 import httpx
 import pytest
 
-from src import fetcher, host_health, streaming
-from src.streaming import UpstreamStatusError
+from leaksheet import fetcher, host_health, streaming
+from leaksheet.streaming import UpstreamStatusError
 
 PILLOWS = "https://pillows.su/f/abc"
 PILLOWS_2 = "https://pillows.su/f/def"
@@ -182,7 +182,7 @@ class TestProber:
 
 @pytest.mark.asyncio
 async def test_our_own_pool_saturation_says_nothing_about_the_host(clock):
-    from src import api
+    from leaksheet import api
 
     for link in ("https://pillows.su/f/a", "https://pillows.su/f/b", "https://pillows.su/f/c"):
         await api._record_stream_outcome("pillows", link, httpx.PoolTimeout("pool"))
@@ -206,7 +206,7 @@ async def test_the_prober_uses_its_own_connection_pool(clock, monkeypatch):
 
 
 async def test_a_resolver_failure_is_a_soft_host_failure_not_a_success(clock):
-    from src import api
+    from leaksheet import api
 
     host_health.record_success("imgur")
     for link in ("https://imgur.gg/f/a", "https://imgur.gg/f/b", "https://imgur.gg/f/c"):
@@ -252,7 +252,7 @@ def test_a_health_file_that_is_not_an_object_reads_as_empty(clock, content):
 
 @pytest.mark.parametrize("exc", [None, httpx.ConnectError("refused"), UpstreamStatusError(404)])
 async def test_an_unwritable_health_file_never_fails_the_stream(clock, monkeypatch, exc):
-    from src import api
+    from leaksheet import api
 
     def broken(*args, **kwargs):
         raise PermissionError("read-only cache")
@@ -271,3 +271,213 @@ async def test_imgur_pool_saturation_is_not_reported_as_a_resolver_failure(monke
     monkeypatch.setattr(streaming, "get_capped", saturated)
     with pytest.raises(httpx.PoolTimeout):
         await streaming._imgur_cdn_url_from("https://imgur.gg/api/file/abc", [])
+
+
+# --- mutation-killing: exact state-file shape and boundaries -------------------------------
+
+
+def _file_state():
+    import json
+
+    return json.loads(host_health._path().read_text())
+
+
+def test_a_hard_failure_writes_the_full_down_entry(clock):
+    host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
+    now = clock[0]
+    assert _file_state()["pillows"] == {
+        "status": "down", "since": now, "checked": now, "probe": [PILLOWS],
+        "error": "ConnectError", "retry_at": now + host_health.HALF_OPEN_AFTER_S,
+    }
+
+
+def test_a_soft_failure_leaves_an_up_entry_with_times(clock):
+    host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
+    entry = _file_state()["pillows"]
+    assert (entry["status"], entry["since"], entry["checked"]) == ("up", clock[0], clock[0])
+    row = {h["provider"]: h for h in host_health.snapshot()}["pillows"]
+    assert (row["status"], row["since"], row["checked"]) == ("up", clock[0], clock[0])
+
+
+def test_a_failure_exactly_at_the_window_edge_still_counts(clock):
+    host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
+    host_health.record_failure("pillows", PILLOWS_2, hard=False, error="HTTP 500")
+    clock[0] += host_health._SOFT_WINDOW_S
+    host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
+    assert host_health.down("pillows") is not None
+
+
+def test_down_probe_links_are_newest_first_and_distinct(clock):
+    host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
+    clock[0] += 1
+    host_health.record_failure("pillows", PILLOWS_2, hard=False, error="HTTP 500")
+    clock[0] += 1
+    host_health.record_failure("pillows", "https://pillows.su/f/ghi", hard=True, error="ConnectError")
+    assert _file_state()["pillows"]["probe"] == ["https://pillows.su/f/ghi", PILLOWS_2, PILLOWS]
+
+
+def test_a_soft_failure_on_a_down_host_only_pushes_the_retry_out(clock):
+    host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
+    since = clock[0]
+    clock[0] += host_health.HALF_OPEN_AFTER_S + 1
+    host_health.record_failure("pillows", PILLOWS_2, hard=False, error="HTTP 500")
+    entry = _file_state()["pillows"]
+    assert entry["status"] == "down"
+    assert entry["since"] == since
+    assert entry["probe"] == [PILLOWS]
+    assert entry["retry_at"] == clock[0] + host_health.HALF_OPEN_AFTER_S
+    assert entry["checked"] == clock[0]
+
+
+def test_record_success_writes_a_fresh_up_entry_and_clears_soft_failures(clock):
+    host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
+    clock[0] += 5
+    host_health.record_success("pillows")
+    assert _file_state()["pillows"] == {"status": "up", "since": clock[0], "checked": clock[0]}
+
+
+def test_record_success_on_a_clean_up_host_writes_nothing(clock, monkeypatch):
+    host_health.record_success("pillows")
+    host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
+    host_health.record_success("pillows")
+    mtime = host_health._path().stat().st_mtime_ns
+    monkeypatch.setattr(host_health, "_locked_state", lambda: pytest.fail("hot path wrote"))
+    host_health.record_success("pillows")
+    assert host_health._path().stat().st_mtime_ns == mtime
+
+
+def test_read_serves_the_cached_state_until_the_file_changes(clock):
+    host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
+    host_health._cache = None  # as another worker's first read
+    first = host_health._read()
+    assert host_health._read() is first
+
+
+def test_refusing_inside_the_window_does_not_take_the_lock(clock, monkeypatch):
+    host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
+    monkeypatch.setattr(host_health, "_locked_state", lambda: pytest.fail("took the lock"))
+    assert host_health.refusing("pillows")["host"] == "pillows.su"
+
+
+def test_refusing_a_down_entry_without_retry_at_admits_one_probe(clock):
+    host_health._path().parent.mkdir(parents=True, exist_ok=True)
+    host_health._path().write_text('{"pillows": {"status": "down", "probe": []}}')
+    assert host_health.refusing("pillows") is None
+    assert host_health.refusing("pillows")  # the lease now holds the door
+    assert _file_state()["pillows"]["retry_at"] == clock[0] + host_health._PROBE_LEASE_S
+
+
+def test_refusing_when_the_provider_recovered_between_check_and_lock(clock, monkeypatch):
+    stale = {"status": "down", "retry_at": 0, "host": "pillows.su"}
+    monkeypatch.setattr(host_health, "down", lambda provider: stale)
+    assert host_health.refusing("pillows") is None  # no entry at all
+    host_health.record_failure("pillows", PILLOWS, hard=True, error="x")
+    host_health.record_success("pillows")
+    assert host_health.refusing("pillows") is None  # entry is up
+
+
+def test_refusing_when_another_worker_already_took_the_probe(clock, monkeypatch):
+    host_health.record_failure("pillows", PILLOWS, hard=True, error="x")
+    stale = {"status": "down", "retry_at": 0, "host": "pillows.su"}
+    monkeypatch.setattr(host_health, "down", lambda provider: stale)
+    assert host_health.refusing("pillows")["host"] == "pillows.su"
+
+
+class TestProberDetails:
+    async def test_a_probe_answer_is_closed(self, clock, monkeypatch):
+        closed = []
+
+        class Resp:
+            async def aclose(self):
+                closed.append(1)
+
+        async def answer(url, *, range_header=None):
+            return Resp()
+
+        monkeypatch.setattr(host_health, "stream_audio", answer)
+        assert await host_health._answers(PILLOWS) is True
+        assert closed == [1]
+
+    async def test_an_answer_without_aclose_is_fine(self, clock, monkeypatch):
+        async def answer(url, *, range_header=None):
+            return object()
+
+        monkeypatch.setattr(host_health, "stream_audio", answer)
+        assert await host_health._answers(PILLOWS) is True
+
+    async def test_the_probe_status_boundary_is_500(self, clock, monkeypatch):
+        async def status(url, *, range_header=None):
+            raise UpstreamStatusError(code[0])
+
+        code = [499]
+        monkeypatch.setattr(host_health, "stream_audio", status)
+        assert await host_health._answers(PILLOWS) is True
+        code[0] = 500
+        assert await host_health._answers(PILLOWS) is False
+
+    async def test_a_hanging_probe_times_out_as_not_answering(self, clock, monkeypatch):
+        import asyncio
+
+        async def hang(url, *, range_header=None):
+            await asyncio.sleep(30)
+
+        monkeypatch.setattr(host_health, "_PROBE_TIMEOUT_S", 0.05)
+        monkeypatch.setattr(host_health, "stream_audio", hang)
+        assert await host_health._answers(PILLOWS) is False
+
+    async def test_a_failed_probe_round_stamps_checked(self, clock, monkeypatch):
+        host_health.record_failure("pillows", PILLOWS, hard=True, error="x")
+        clock[0] += 42
+
+        async def dead(url, *, range_header=None):
+            raise httpx.ConnectError("refused")
+
+        monkeypatch.setattr(host_health, "stream_audio", dead)
+        await host_health.probe_once()
+        assert _file_state()["pillows"]["checked"] == clock[0]
+
+    def test_touching_an_unknown_provider_is_a_no_op(self, clock):
+        host_health._touch_checked("kraken")
+        assert "kraken" not in _file_state() or _file_state()["kraken"] == {}
+
+    async def test_probe_once_creates_a_missing_cache_dir_tree(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(fetcher, "CACHE_DIR", tmp_path / "a" / "b")
+        await host_health.probe_once()
+        assert (tmp_path / "a" / "b" / "host_health.probe.lock").exists()
+
+    async def test_the_probe_client_is_small_and_keeps_nothing_alive(self, clock, monkeypatch):
+        host_health.record_failure("pillows", PILLOWS, hard=True, error="x")
+        seen = {}
+        real = streaming.new_stream_client
+
+        def spy(**kwargs):
+            seen.update(kwargs)
+            return real(**kwargs)
+
+        async def answer(url, *, range_header=None):
+            return httpx.Response(206)
+
+        monkeypatch.setattr(streaming, "new_stream_client", spy)
+        monkeypatch.setattr(host_health, "stream_audio", answer)
+        await host_health.probe_once()
+        assert seen == {"max_connections": 4, "max_keepalive": 0}
+
+    async def test_probe_forever_sleeps_the_interval_then_probes(self, monkeypatch):
+        import asyncio
+
+        sleeps, probes = [], []
+
+        async def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 2:
+                raise asyncio.CancelledError
+
+        async def probe():
+            probes.append(1)
+
+        monkeypatch.setattr(host_health.asyncio, "sleep", sleep)
+        monkeypatch.setattr(host_health, "probe_once", probe)
+        with pytest.raises(asyncio.CancelledError):
+            await host_health.probe_forever()
+        assert sleeps == [host_health.PROBE_INTERVAL_S] * 2
+        assert probes == [1]

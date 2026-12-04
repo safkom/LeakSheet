@@ -13,7 +13,7 @@ starts emitting null for any of them fails here instead of bricking every
 
 from __future__ import annotations
 
-from src.parser import parse_misc_tab, parse_sheet
+from leaksheet.parser import parse_misc_tab, parse_sheet
 from tests.conftest import read_synthetic
 from tests.quality.invariants import ios_contract_violations
 

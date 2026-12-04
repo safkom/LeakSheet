@@ -1,6 +1,6 @@
 # Parser & fetcher decisions
 
-Why the non-obvious branches in `src/` look the way they do. Each entry is the
+Why the non-obvious branches in `leaksheet/` look the way they do. Each entry is the
 *history* behind a rule — the evidence that produced it and what breaks without it.
 The source keeps a one-line pointer plus whatever warning a future reader needs; the
 archaeology lives here so the hot files stay readable.
@@ -94,8 +94,28 @@ From the 2026-07-20 TrackerHub sweep, all user-confirmed:
 Tracker cells are untrusted and the apps open every link they get: `javascript:`, `file:`, `smb:`
 and `x-apple.systempreferences:` URLs crash `SFSafariViewController` on iOS and run URL handlers
 through `NSWorkspace` on macOS. `_clean_link` returns "" for anything that is not http(s), after
-unwrapping a Google `url?q=`, so every producer (rows, Source column, notes, notices, misc tabs)
+unwrapping Google `url?q=` wrappers (nested ones too, and an inner `q%3D`), so every producer (rows, Source column, notes, notices, misc tabs)
 drops them in one place. The apps check again (`SafariItem.isWebURL`) for cached or older payloads.
+
+## parser.py::_text_links — URLs typed in a link cell
+
+A link cell's text can hold URLs its hrefs lack (a text-only cell, an extra line, or a visible
+URL naming a different file than its href), so `_cell_links`, the Sources column and misc
+links read both. Links compare on `_link_key` (family, id): one file in another URL form
+(youtu.be vs watch, temp.imgur.gg vs imgur.gg, i.imgur.gg/<id>-<name> vs imgur.gg/f/<id>,
+pillows mirror hosts, twitter vs x, SoundCloud path case, Spotify query or intl path) is the
+same file. A typed URL is skipped when any href of the row repeats it, extends it (a truncated
+display) or has an id within two edits (at least 8 characters): hand-typed text carries typos
+while the href is right. On the stream hosts a typed URL must carry the host's id shape
+(pillows 32 hex, imgur.gg 7, pixeldrain 8): a split or truncated id is a broken file, so it
+is dropped and a word glued after a full id is cut. Near-copy and truncation folding
+applies only to families with a fixed id shape (stream hosts, YouTube, Spotify): on other
+sites `…/moon-tape-1` and `…/moon-tape-2` are different pages, and a parent page next to a
+child page is a second link. The notes cell is not read this way: its text mentions URLs as prose.
+
+The held links are indexed by canon and by (family, scope), so a typed URL meets only the keys it can
+match. One cell spends at most `_MAX_FUZZY_PER_CELL` edit-distance checks (400 typed URLs against 800
+hrefs took 10 s unbounded); past it only exact and prefix matches dedupe.
 
 ## parser.py::sources-as-links — listen links versus evidence
 
@@ -111,6 +131,10 @@ A column's header does not settle what its URLs are, so two rules route them:
   tracker may still link the file, and the app's Play fails visibly when it is
   not audio. Demoting every URL hid real files on rows marked Rumored.
 
+- A no-audio row also keeps a hyperlink from any cell other than name, notes, links, alt
+  links and sources in `sources` (a proof link on the Quality cell). The name cell never
+  feeds `links`.
+
 `tests/_health.py` flags a tracker where under 5% of versions have any listen
 link, which is how a misread link column shows up. Links on hosts `/stream`
 cannot play are a host gap, which the ArtistGrid sweep reports instead.
@@ -123,29 +147,59 @@ appears three times on the live Travis tracker), so the closer is not required t
 match the opener. Every pattern is anchored on its keyword, so bracket support
 cannot swallow a version tag like `[V1]` or `[Demo 8]`.
 
-**Multi-line credits stay unparsed on purpose.** A credit whose closer sits on the
-next line (`[prod. A,\nB]`) remains an alt title: letting the pattern span newlines
-would let an unclosed `(prod. ` swallow real alt-title lines, and it buys exactly
-one row across the whole corpus.
+## models.py::_scan_credit_groups — unbalanced, nested and wrapped credit groups
 
-## models.py::_CREDIT_GROUP_RE — wrapped credit lists
+A credit group runs to its **matching** closer (paren depth, either bracket kind closing
+either kind), so `(prod. A (JPN), B)` is one group with the producers `A (JPN), B`. Before
+this the group ended at the first `)`, which cut `Cash (XO) & Money Musik` and left `, B)`
+in an alt title. Around that:
 
-This refines the multi-line rule above. A bracketed group spans a newline only where
-the line ends with a list separator (`,` or `&`) or the keyword's own dot: that is a
-credit list wrapped across `<br>` lines, and an alt title is never preceded by a
-dangling separator inside an open bracket. Refusing newlines outright left 2,422 of
-54,923 alt titles (4.4%) as credit strings whose long producer or feature list had
-wrapped, plus 37 name cells wrapped right after the keyword
-(`(prod. \nLondon On Da Track)`). A continuation line that does not follow a separator
-still ends the group, so an unclosed `(prod. ` cannot swallow the alt titles below it,
-and widening what a group can match is safe because `take_group` hands back untouched
-any group whose first part is not a credit keyword.
+- A nested group that opens with a keyword is its own part: `(feat. A (prod. B))`.
+- An **unclosed** group (`(prod. X` with no closer) runs to the end of its line, title
+  line included. The group is only ever opened by a keyword, so `(Some Title` is not one.
+- A **doubled opener** (`((prod. X)`, `((prod. X))`) drops the outer bracket: 9 raw cells
+  in the cached corpus, each of which turned the credit into an alt title.
+- A group **wrapped over physical lines** (`(prod. A\nB)`, `(prod.\nA)`) is joined when
+  it closes within 10 more lines. This replaces the earlier rule that joined only after a
+  `,`/`&`/`.` and refused the rest: that rule guarded an unclosed `(prod. ` against
+  swallowing the alt-title lines below it, and the guard now is "the group must close":
+  `(prod. A\n(Alias One)` never does, so `Alias One` stays an alias. A line ending in
+  ` -` joins the next one (a ` - ` title split by a line break).
+- A group that does not open with a keyword is kept whole, inner credits included:
+  `(Alias (prod. X))` stays an alias.
 
-The spaces around each line break are stripped before matching (`parse_song_credits`),
-so every character has exactly one way to match. The earlier form allowed spaces on
-both sides of the newline inside the repeat and backtracked exponentially on an
-unclosed `(` followed by many `, <newline>` lines (2,000 characters did not finish in
-15 s, S5852).
+Values are collected in text order, line by line. Two unclosed groups used to come out
+reversed and glued (`"\n(feat. 0\n(feat. [V1]"` gave `[V1, 0`), found by the credit property.
+`_bracket_pairs` is one linear pass, so a line of unclosed openers cannot go quadratic.
+
+## models.py::_CREDIT_FIELDS — credit labels
+
+Defaults chosen with the owner (A7 batch 6). `add.`, `perf.`, `nar.` and `starring` fold
+into `featuring`; `add. prod.` and `add. vocals` are not `add.` credits (the first stays a
+producer, the second a title). `engineer.` / `eng.` / `engineered by` fill the existing
+`engineer` field, which a dedicated column fills only when the name cell has none: no new
+wire field, no `WIRE_VERSION` bump. `with.` reads like `with`. A `;` or `,` before any
+label starts a new credit (`(feat. A; add. B)`), so no value keeps a `; add. B` tail. Counts
+that drove this: `engineer.` 662 alts on one tracker, `add.` ~85, `perf.` 7, `starring` 8.
+
+`&` and `/` start a new credit only before **another** field's label (`(prod. A & eng. B)`),
+never while the part is still a bare label.
+Inside one list a repeated label of the **same** field is dropped (`A & Prod. B` →
+`A & B`), and `ref. / feat. X` gives `X` to both fields. Names are never split on " and ":
+`X and the Y` is one name (about 205 credits on one tracker). `???. Name` alts stay alts on
+placeholder rows (see `_route_alt_line`).
+
+## models.py::_split_alt_aliases — alias lists
+
+A comma splits an alias list except inside quotes, between two digits (`10,000 Days`) and
+before `Vol. N` / `Pt. N` / `Part N` (the continuation joins the part before it, so
+`A, Pt. 1, B` is `A, Pt. 1` and `B`). A list with no letter (`1, 2, 3`) stays whole. The
+earlier rule kept a whole list when any part was under 3 characters, which kept `K9, A, B`
+and `3, A` as one alias (about 79 strings) and split inside quotes. A list whose title
+really contains a comma (`good kid, m.A.A.d city`) is rejoined in
+`parser.py::_reconcile_title_misreads` against song titles **and era names**. Era alias lists keep the old floor (`parser.py::_era_alias_parts`): a part under 3
+characters would register a key like `4` that claims every numeric era cell. On the last
+alias line an unclosed `(` is closed (`(Bad Taste, Law Of Attraction` → two aliases).
 
 ## models.py::_route_alt_line — credit tails on alt lines
 
@@ -179,7 +233,24 @@ Decided with the user, 2026-09-13, after the iOS version picker showed split son
   capitalised, and "(With Eminem)" really is one, so it becomes alt titles only when
   every name matches a title or alt title in the same song family (3 cells across 415
   cached trackers). "(Bitch, Don't Kill My Vibe)" is split by the alias-list rule, so
-  consecutive aliases are rejoined when the joined text is a song title in the tracker.
+  consecutive aliases are rejoined when the joined text is a song title or an era name
+  (with or without its alt names) in the tracker.
+- **A capitalised `(With X)` alone on a later line stays a collaborator** (census, A7
+  batch 6, all 2,766 cached tabs). Distinct strings of that shape: 43, 149 occurrences;
+  about 20 of the 43 are artists (`KAROL G`, `Wiz Khalifa`, `Kylie Minogue`, `Sugababes`)
+  and the rest alt titles (`That`, `The Reds`, `Your Friends`). Lowercase `(with X)` alone
+  on a later line: about 4,470 occurrences, almost all real collaborators. Reading the
+  capitalised line as an alt title would drop about 20 real credits to fix about 23 alt
+  titles, so the rule stays; the 8 review trackers, where 0 of 972 collaborators were
+  capitalised, were not representative. `(With X)` is still undone when X is a title.
+
+## parser.py::_badge_target — which version a highlight row names
+
+A song's `version_tag` is its tags joined in sheet order, so a row tag matches as a set of parts: the
+exact set first, else the first version holding all its parts ("V2" lands on "V2, Unfinished",
+"V2, Music Video" on "Music Video, V2"). A row title also narrows the versions to those named like it,
+and the song index answers to each version's own name, so "Nova Vale - Moon Tape" still finds the song
+a prefix join folded into "Moon Tape".
 
 ## parser.py::apply_badge_tabs — emoji stripping and per-row badges
 
@@ -683,6 +754,22 @@ seen across trackers:
 - `MASTER, CD VERSION` — recording format versions (Carti tracker)
 - `Album, Clean` — release variant versions
 - `Song 1, Song 2` — ordered song variants (Carti tracker)
+- `V3?, V??, V?-V4, V3-V5?` — uncertain version numbers
+- `OG, File 2, Tagged, Pre-Master` — file labels; `Demos, Demos 2-5, Demo 3 - Piano, Demo 3 / Piano`
+- Descriptive tags, owner decision 2026-12 (`DESCRIPTIVE_TAGS` in models.py): `Music Video, Tour
+  Version, Tour Mix, Rehearsal, Promotional Demo, Sample Clearance Version, EDM Remix` and the
+  style tags `Jersey Club, Rock Style, Deep Voice, Freestyle` (`Freestyle` is not on the owner's list: it
+  joined the class because bracket lines such as `[Freestyle]` name a cut, not an alias). They fill `version_tag` and leave
+  the version's `name`, but stay in the song identity: `song_key` and `base_name` keep them
+  (`X [Music Video]`), so the row never joins `X` and a Music Videos section keeps its rows
+  (iOS `Song.id` is the base name, so two songs named `X` would collide). Rows with the same
+  descriptive tags group (`X [Music Video]` with `X [Music Video] [V2]`); different ones do not.
+  Every other tag is version-class and merges into the bare song (`X [OG]` joins `X [V2]`).
+  Bracketed aliases (`[AKA: …]`, `[Mixed: …]`, `[X cover]`) are not tags and stay in the title.
+
+Several tags on one row (`H [V77] [Clean]`, or a bracket-only line under the title) are all read:
+`version_tag` holds them in sheet order joined by `", "` (`"V77, Clean"`); no tag contains a
+comma. `version_sort_key` orders by the first tag it recognises. Clients show the string as is.
 
 ## models.py::_ALIAS_LABEL_RE — stripping the redundant "AKA:" label
 
@@ -706,6 +793,16 @@ Observed forms the regex has to match:
   continues on next line)
 - `"OG Filename KW - Where Are We Ref (1.15.13)"` (no colon)
 - `"OG Filename - Tel Aviv [melody demo 1]"` (dash separator)
+- Markers between the label and the separator are dropped: `OG Filename*:`,
+  `OG Filename [?]:`, `OG Filename[1]:`, `OG Filename #1:`, `OG Filename #2 -` (the
+  numbered form is a list of files, one per line; about 125 versions kept `#1:`, `[?]:`
+  or `*` in the value).
+- **A `Rumored` / `Potential` / `Partial` lead-in keeps its qualifier** (owner decision):
+  those lines go to `og_filenames` as `Rumored: <name>`, `Potential: <name>`,
+  `Partial: <name>` (`Rumoured` is read as `Rumored`; every name of an `&` list gets the
+  prefix). iOS shows each `og_filenames` string verbatim, monospaced, under "OG File(s)"
+  (`SongDescriptionSheet+Body.swift`), so the app never shows a rumored name as certain.
+  The line leaves the notes like any OG line. A bare marker with no name stays in notes.
 
 ## models.py::artist-cleanup — trailing sentence-noise heuristic
 
@@ -1359,7 +1456,8 @@ or a tab missing from the response, falls back to that tab's htmlview page.
 
 Each rule was found by diffing API cells against `extract_table` on real workbooks.
 - Hidden rows/columns are absent from htmlview. Hidden sheets are absent from its tab list.
-- An empty "freezebar" row follows the frozen rows.
+- An empty "freezebar" row follows the frozen rows, unless every column is hidden: htmlview drops
+  a `<tr>` with no cells, and so does `extract_grid`.
 - htmlview renders the grid to `rowCount` and `columnCount`, including empty or
   formula-padded rows. The one exception seen: a trailing row with nothing in it at all.
 - Merges: colspan leaves empty cells. A rowspan's covered `<td>`s are omitted from later
@@ -1367,9 +1465,10 @@ Each rule was found by diffing API cells against `extract_table` on real workboo
 - `\r\n` and lone `\r` render as line breaks. C0/C1 control characters render as U+FFFD.
 - A cell with `hyperlink` renders as one anchor around all its text, whatever its runs say.
   Otherwise each link run (and smart chip) is an anchor. Run offsets are UTF-16 units.
-- Every href comes wrapped in `google.com/url?q=`, and `_clean_link` unwraps it exactly
-  once. API links are wrapped the same way, so a link the sheet stores as a pasted Google
-  redirect stays as htmlview shows it instead of being unwrapped twice.
+- Every href comes wrapped in `google.com/url?q=`, and `_clean_link` unwraps wrappers until
+  none is left (at most 4). API links are wrapped the same way, so both sources give the same
+  link, including a pasted Google redirect stored in the sheet, which would otherwise keep
+  its wrapper and lose the playable URL inside.
 - Frozen columns: htmlview puts an empty freezebar `<td>` after the frozen columns of every
   row (the horizontal freezebar row gets one too).
 - A checkbox renders no text in htmlview; the API's `formattedValue` is TRUE/FALSE, so cells
@@ -1427,7 +1526,7 @@ the tunnel arrives on). If Docker's 172 pool runs out and the network lands in 1
 every tunnel request gets a one-entry chain and the API buckets them under the nginx peer:
 pin the network's subnet in ops/casaos/leaksheet.yml before that happens.
 
-## Sonar suppressions — `# NOSONAR(rule)` in src/
+## Sonar suppressions — `# NOSONAR(rule)` in leaksheet/
 
 - **S7483** on `timeout` parameters: they are httpx request timeouts passed through to
   the client, not asyncio waits a `timeout()` context manager could replace.
@@ -1436,6 +1535,220 @@ pin the network's subnet in ops/casaos/leaksheet.yml before that happens.
 - **S6019** on `models.py` sample-count pattern: the reluctant group grows whenever the
   lookahead fails, so it does match more than zero repetitions.
 - **S8786** on lookbehind-guarded or anchored regexes: they are linear in practice, and
-  `tests/unit/test_regex_linear.py` times every compiled regex in `src/` on adversarial input.
+  `tests/unit/test_regex_linear.py` times every compiled regex in `leaksheet/` on
+  adversarial input.
 - **S5332** on `"http://"` literals: they match link text and normalise URLs; no request
   is made over plain HTTP.
+
+## leaksheet/ — the package name
+
+The package was a top-level directory named `src`, imported as `src.parser`. mutmut 3
+assumes `src/` is a source root holding packages: it strips a `src.` prefix from module
+names and asserts at runtime that none starts with `src.` (upstream issue #585, closed as
+intended). Mutation testing needs a real package name, so the code lives in `leaksheet/`.
+Logger names follow the module (`leaksheet.api`), so log filters and GlitchTip issue
+groups keyed on `src.*` start over once.
+
+## pyproject.toml::tool.mutmut — the knobs
+
+The test selection leaves out `tests/unit/test_ops_config.py`: it reads web/ and ops/ files and
+exercises no package code, and copying web/ into `mutants/` would drag in a large stale
+`node_modules`. `tests/api/test_schema_fuzz.py` is left out too: Schemathesis builds its items
+at run time, so mutmut cannot re-select them by node id, and fuzzing does not kill mutants.
+`also_copy` covers `scripts` and the Swift contract fixtures that tests read.
+`mutate_only_covered_lines` skips lines no test reaches, which would only survive. Log calls
+are not mutated: a changed message or level has no behaviour to kill, and the few tests that
+read log fields (`failed_tabs`, `sheet_timing`) cover the surrounding code anyway. Tests
+compare `coro.__name__`, not `cr_code.co_name`, because mutmut's trampoline renames the code
+object.
+
+## tests/tools/mutation_gate.py — scores and the ratchet
+
+Caught is killed, timeout, segfault or caught by type check; not checked, skipped and
+interrupted mutants are unscored. A module fails when its score drops more than 0.5 points
+below `tests/mutation_baseline.json`: timeouts depend on machine load, so one or two flip
+between runs. With `mutate_only_covered_lines`, deleting tests shrinks both sides of the
+ratio, so a module also fails when its scored or caught count drops by more than max(10, 1%
+of the baseline); after a deliberate code removal, run `--update`. Refresh the baseline only
+from a clean full run (`rm -rf mutants && uv run mutmut run`), since a partial `mutants/`
+scores stale metadata. Equivalent mutants stay unmarked: add `# pragma: no mutate` only
+where one line yields 4 or more of them. A survivor that exposes a real bug is reported and
+fixed, never tested around.
+
+## tests/conftest.py — Hypothesis profiles
+
+`dev` (100 examples, the default), Hypothesis's built-in `ci` (picked when `CI` is set) and
+`nightly` (2,000). Choose one with `HYPOTHESIS_PROFILE`. The Schemathesis fuzz in
+`tests/api/test_schema_fuzz.py` takes its example count from the active profile, so the
+`nightly-hardening` CI job deepens it as well.
+
+## parser.py::_MISC_COLUMN_ALIASES — link, availability and date headers
+
+Content tabs read the headers the main tab already knows (`Main Links`, `Availability`,
+`Availablity`, `Surface Date`, `Released / Unreleased`, `Streaming?`) plus sic spellings.
+A header outside the table drops its whole column silently, so the sweep that found the
+gap is `tests/unit/test_column_alias_census.py`: every spelling maps or is listed as ignored.
+Content tabs have no `alt_links` field: every link-like column (`Links`, `Sources`, `Main Links`,
+`Streaming Links`, `Alt Links`, `Mirror Link`...) is read in sheet order, the first as `links`, the
+rest as `alt_links.N`, and `_misc_links` merges them with dedupe (not first-wins).
+`_is_availability` keeps an era banner's blurb out of `available`: a value that is long, a URL or
+"(" plus a date is never availability. Other short text counts only when it names the vocabulary
+or the row has other track data. A banner row with no other data stays a header; a row kept by a
+date or length keeps the text in `notes`.
+`Status` stays unmapped on content tabs: it names release status as often as availability.
+
+## parser.py::_is_placeholder_name — unknown tracks never group by title
+
+A title is a placeholder once decoration is gone: leading symbols, a trailing `*`, the
+surrounding `[]`, an `Artist - ` prefix, or a missing title (`Artist -`). The set is
+`_PLACEHOLDER_BASE_NAMES`, any run of `?`, and the `Unknown [X Collaborations]` label form
+(one track per row, so two rows with one label stay two songs). Without this test
+`Artist - ???` keyed to `artist -` and fused distinct songs. A placeholder gets an empty
+`song_key`, or the key of a usable alt title: not a credit (`prod. X`, `engineer. X`), not
+itself a placeholder, a key of 3+ characters. The Song is indexed under that real key too, so
+`??? (Alt)` and a titled `Alt` row end as one Song in either order, and the titled row names it.
+A title made only of symbols (`☤`, `⁉️`) is a real title, not a placeholder: it keys by those symbols with
+variation selectors removed (U+200D stays inside a sequence). Known limits: `Title - Unknown` and `Title - TBA` count as
+placeholders (the part after the last ` - ` is tested); two placeholders with different artist
+prefixes and one alt list are one Song (the alt is the identity).
+
+## models.py::extract_badge — a leading symbol run is decoration
+
+The whole leading run of emoji and other symbols (Unicode So/Sk above U+2000, plus U+FE0F,
+U+200D and whitespace) leaves the title and the key, so no new symbol reopens the split from
+a bare sibling. 🥈 and 🎖️ are Wanted: the trackers' legends say so. The trailing `*` stays
+in the key: a starred title marks a different song with the same title.
+
+## parser.py::_song_title — bracket-only lines are tags
+
+A line under the title made only of bracket tags (`[Song 2]`, `[Freestyle]`,
+`[Unfinished] [Jersey Club]`) is more version tags, not an alias; `[Unfinished]` and
+`(unfinished)` add the tag `Unfinished` even when the row has another tag. Carti marks a second,
+different song with `*` and `[Song 2]`: the `*` stays in the key, so it never merges with
+`[Song 1]`. Bracketed text that is no tag (`[Mixed: …]`) stays an alt title.
+
+## parser.py::_join_aliased_songs — "Title (Alias)" joins the song "Alias"
+
+Within one era a song named `Title (Alias)` (also a paren-only name) joins the song whose key
+or alt title is `Alias` and whose own name or alt titles include `Title` (an `artist - ` prefix
+and a placeholder `???` head are ignored); the paren text moves to the version's `alt_titles`.
+Without that, `X (Intro)` would join any generic `Intro` song. Other `X (Y)` names
+stay (remixes, live versions): a tag-like or remix-like paren (`Instrumental`, `Nova Remix`)
+never counts, and when several different titles share one alias it is a descriptor, so none
+joins. The 2026-12 corpus joins 109 songs. A pair whose alias only the paren side records
+(`Glass House (Vex)` beside `Vex`) stays split: shared producers could tell it from a generic
+`Intro`, as `_join_prefixed_songs` does, but no rule uses them here yet.
+
+## parser.py::_join_prefixed_songs — "artist - title" joins "title"
+
+Owner decision, 2026-12: within one era a song keyed `artist - title` joins the song keyed
+`title` only when both exist there and share at least one producer. Features with no bare
+twin stay as they are, and groups with different producers stay split (19 in the 2026-11
+corpus census, a few of them one song with a typo'd producer). Intra-word hyphens fold to a
+space in the key (`sci-fi` = `sci fi`); ` - ` stays the prefix separator. Known limits: a real
+title holding ` - ` (`Intro - Part 2` beside `Part 2` with a shared producer) can join; producers
+split on `, & ;` only; both sides need producer data, so empty producers never join. A join also
+widens the song family the alias checks of `_reconcile_title_misreads` read, which is intended.
+A twin a placeholder row opened (`???` with an alt title) is renamed to the joined title, the way
+`_add_version_to_era` renames it.
+
+## parser.py::_ZERO_WIDTH — invisible format characters in cell text
+
+`_Cell` removes U+200B, U+200C, U+200E, U+200F, U+2060 and U+FEFF from its text, so the
+htmlview and the Sheets API paths agree. They split one producer page in two on iOS
+(`CreditNames.key` keeps U+200B: about 145 strings, `​starboy` 28 versions vs `starboy` 55).
+U+200D stays: it joins emoji (`👩‍👩‍👧`).
+
+## models.py::extract_badge — the AI marker wins a stacked badge
+
+A stacked run such as `⭐🤖 Song` or `🏆🤖 Song` yields `Badge.AI`, not the better-ranked
+Special or Grail badge. Owner decision (commit 90bc2a2, pinned by
+`test_ai_marker_survives_a_stacked_better_badge`, `test_ai_marker_wins_over_grail_when_stacked`
+and the grouped-version test in `test_song_row_edge.py`): an AI version must never look
+genuine, and a badge a tracker stacks on top is decoration. Every other stack keeps the
+highest-priority badge.
+
+## parser.py::_add_version_to_era — a later version stays in the song's first section
+
+`_add_version_to_era` appends a version to the song with its key wherever that song sits, so a
+row the sheet files under a later label (`OG / Uncut Files`, `Features`) joins the song listed
+first, in an earlier section. The review corpus holds 2,215 such versions (Ye and Travis most),
+nearly all later versions of a song whose first row is in the era's default section. Splitting
+the song per section would show one song several times in the era and break the version picker,
+so the rule stays. Consequences: a label whose rows are all such versions ends up songless (see
+`_consolidate_group_labels`), and `V._sec` of a row is its song's first section, not the label
+above it.
+
+## parser.py::_era_header_names — credit lines and paren groups
+
+Lines under an era name in the header cell are alt names, with two exceptions. A line that opens
+with `℗`, `©`, `exec. prod`/`executive prod`, `Collaboration with` or `Album by`, or a
+parenthesised `(with X)`, is a credit and leaves the displayed `alt_names` (86 values in the review corpus), but stays a
+match key (`Era._credit_names`): Young Thug's song rows name `Collaboration with X` in their Era cell, and
+without the key they fell to a prefix sibling. Fuzzy era matching ignores a leading credit prefix
+(`_CREDIT_PREFIX_RE`), so two eras sharing only `Collaboration with` / `Album by` / `exec. prod.` never match each other. Comma alt names stay one value: clients join `alt_names` for display and matching
+already splits commas into fallback keys. A line made only of paren groups, `(A) (B)` or
+`(A), (B)`, holds one alt name per group (`paren_groups`), where cutting the outer parens used
+to leave `A) (B`. A parenthesised line that is not a clean run of groups keeps the old reading
+(outer parens off). `prod.`, `feat.` and `executive produced` lines (about 300 values) leave too, like `exec. prod.`.
+
+## parser.py::_sub_heading_of_current — an era-less header inside the open era
+
+A name-column row with several lines and an empty Era cell opened an era when it sat below a
+populated one (an artist's `Paper Moon\n(with …)`, `Night Walk`, `Pine Cabin 4`), leaving an
+empty era card while its songs stayed in the era above. The row is a sub-heading when all four
+hold: the open era was opened by a header row (an era created from a song's Era cell has no header
+to sit under: the `Sub-Era` template tabs name a placeholder there), it has songs, the heading
+carries no version tag (`Moon Tape [V2]` heads a sibling era), and the first Era-column value
+below it names the open era. It becomes a named section of that era with the row's timeline as
+`notes`, and a later label turns it into a group. An era a tracker lists itself with zero songs
+(stats `0 Full`, a "cannot be placed" note) is still an era: it comes from a stats header, which
+this rule never touches. A header whose rows name a different era (Travis's stub eras) still opens one.
+The names compare exactly (case, spacing and punctuation folded; a parenthetical, tag or number is part of the
+name): `X (Vol. 2)` under `X (Vol. 1)`, `X` under `X (Deluxe)` and `X (Y)` under `X` are sibling eras, and so is a
+bare `Name V2` heading. Only rows naming the open era's exact name, and not the heading's, make a sub-heading.
+
+## parser.py::_is_known_label — an era-cell row that only repeats a label row
+
+A row with an Era cell is a section label when it repeats an era-less single-line label row of the
+tab: the same name, the same notes, nothing else on the row (no type, dates, links, quality). Travis
+repeats `OG / Uncut Files` with its parenthesised description once without an Era cell and again with
+one, and the second form became a song. A row with notes or a type of its own is a song whatever its
+name (a first version also let real album tracks and `Demos` rows with notes vanish).
+
+## parser.py::_consolidate_group_labels — fed labels, and the label's notes
+
+A songless non-standard section is a group label, except when rows were filed under it that
+only joined songs listed above it (`fed_sections`, recorded in `_SheetWalk._add`): that label has
+songs, held in the first section by the rule above, so it is a section and is dropped when empty
+like any standard label. Travis's `OG / Uncut Files` grouped `Production`, `Other Media` and the
+rest by mistake. A tab-wide list of section names was tried first and cost real groups (a name
+that is a section in one era and a group in another). The label's own `notes` (its sub-era
+timeline) go to the first section of its group, ahead of that section's own notes: `Section`
+has no field for group notes and the wire only grows through existing fields. A label that a
+second label replaces before any section follows loses its notes.
+
+## parser.py::_meta_banner — a lone linked cell above the first era
+
+A row of one filled cell with a link, before any era exists, is a notice (kind `info`, the first
+link on it), not an era. An artist's `New Lounge - Old Room Closed` became a zero-song era, and
+`Want to contribute? …` hit a footer keyword and swallowed every row of its tab (0 eras). A lone
+unlinked cell is still the banner only when it says `last updated`, `hover over` or `how to use`.
+Nothing above the first era is a footer (`_banner_footer`): a row there holding a footer keyword (one
+cell or several, linked or not) becomes notices and the walk goes on, unless a cell reads as stats.
+
+## parser.py::_is_header_contact_line — contact sub-lines of a header cell
+
+A line under a column label made only of contact hosts (a known contact TLD), invite links
+(`discord.gg/abc`) and social words (`socials`, `twitter`, `instagram`…), joined by `+ | , & ()`, says where
+links live: no notice. `(pillows.su) + socials`, `(pillows.su + socials)`, `pillows.su | instagram` qualify.
+Any other word keeps the line a notice, as does a host with a file path. It applies in
+`_extract_header_notices` only: `_is_contact_line` stays as it was, so `B.M.W`, `Moon.Tape`, `1.5` are names.
+
+## models.py::parse_timeline — open-ended and grouped events
+
+A last line `(Ongoing)` (any case) is an event with date `Ongoing` and an empty `event`, so a
+client can show the era as still running; mid-text it stays dropped. A line made only of an
+even run of four or more paren groups is split into `(date) (event)` pairs; an odd run keeps
+the old reading (the rest is one event). `parse_era_stats` maps `N Partials` and
+`N Partials / Cut` like the singular forms.

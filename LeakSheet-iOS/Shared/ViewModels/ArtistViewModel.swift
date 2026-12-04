@@ -88,6 +88,8 @@ final class ArtistViewModel {
     let songKeyEras: [String: [CrossEraRef]]
     /// baseName → every era containing it (see Precomputed.baseNameEras).
     let baseNameEras: [String: [CrossEraRef]]
+    /// version → owning song's base name (see Precomputed.versionOwners).
+    let versionOwners: [String: String]
     /// Name key → songs carrying it as a title / as an alt title (see
     /// Precomputed.titleKeySongs), and each era's position for ordering.
     let titleKeySongs: [String: [CrossEraRef]]
@@ -157,6 +159,7 @@ final class ArtistViewModel {
         self.content = precomputed.content
         self.songKeyEras = precomputed.songKeyEras
         self.baseNameEras = precomputed.baseNameEras
+        self.versionOwners = precomputed.versionOwners
         self.titleKeySongs = precomputed.titleKeySongs
         self.altTitleKeySongs = precomputed.altTitleKeySongs
         self.eraOrder = precomputed.eraOrder

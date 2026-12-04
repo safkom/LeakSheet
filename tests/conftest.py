@@ -2,13 +2,13 @@
 
 One place for the things every layer needs:
 
-* **Cache isolation** — the file-based cache (``src.fetcher.CACHE_DIR``, re-bound
-  in ``src.api``) is redirected to a per-test tmp dir so tests never read or
+* **Cache isolation** — the file-based cache (``leaksheet.fetcher.CACHE_DIR``, re-bound
+  in ``leaksheet.api``) is redirected to a per-test tmp dir so tests never read or
   write the real ``.cache/`` and never leak state into each other.
 * **Mock sheets transport** — ``workbook_client`` builds a real
   ``httpx.AsyncClient`` backed by ``httpx.MockTransport`` that serves a synthetic
   multi-tab Google-Sheets workbook, and ``patch_sheets_client`` injects it into
-  the production async fetch path (``src.fetcher._get_sheets_client``). This lets
+  the production async fetch path (``leaksheet.fetcher._get_sheets_client``). This lets
   the *real* ``async_fetch_and_parse`` — tab discovery, prioritization, misc
   merge, art application — run end-to-end offline.
 * **Synthetic fixtures** — ``read_synthetic`` loads the DMCA-safe HTML under
@@ -21,6 +21,7 @@ Nothing here hits the network; the ``live`` marker owns that.
 from __future__ import annotations
 
 import html as _html
+import os
 import socket
 from pathlib import Path
 
@@ -28,6 +29,14 @@ import httpx
 import weakref
 
 import pytest
+from hypothesis import settings
+
+from leaksheet.fetcher import PhaseTimer, _FetchRun
+from leaksheet.models import Artist, Era, Section, Song, SongVersion
+
+settings.register_profile("dev", max_examples=100, deadline=None)
+settings.register_profile("nightly", max_examples=2000, deadline=None, print_blob=True)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 SYNTHETIC_DIR = Path(__file__).parent / "fixtures" / "synthetic"
 
@@ -40,19 +49,19 @@ SYNTHETIC_DIR = Path(__file__).parent / "fixtures" / "synthetic"
 def _isolate_cache(tmp_path_factory, monkeypatch):
     """Redirect the file cache to a tmp dir for every test.
 
-    ``CACHE_DIR`` is a module global in ``src.fetcher`` and a re-exported name in
-    ``src.api`` (image cache); both must point at the tmp dir so no test reads or
+    ``CACHE_DIR`` is a module global in ``leaksheet.fetcher`` and a re-exported name in
+    ``leaksheet.api`` (image cache); both must point at the tmp dir so no test reads or
     writes the developer's real cache.
 
     The dir comes from ``tmp_path_factory`` (its own unique location), NOT the
     per-test ``tmp_path`` — tests that glob their own ``tmp_path`` for leftover
     files must not see this cache dir show up inside it.
     """
-    import src.api as api
-    import src.config as config
-    import src.fetcher as fetcher
-    import src.sheets_api as sheets_api
-    import src.streaming as streaming
+    import leaksheet.api as api
+    import leaksheet.config as config
+    import leaksheet.fetcher as fetcher
+    import leaksheet.sheets_api as sheets_api
+    import leaksheet.streaming as streaming
 
     cache_dir = tmp_path_factory.mktemp("leaksheet-cache")
     monkeypatch.setattr(fetcher, "CACHE_DIR", cache_dir)
@@ -113,9 +122,9 @@ def _fresh_shared_clients(monkeypatch):
     suite-wide (not just ``-m live``) so an offline async test can't hit the same
     latent flake.
     """
-    import src.api as api
-    import src.fetcher as fetcher
-    import src.streaming as streaming
+    import leaksheet.api as api
+    import leaksheet.fetcher as fetcher
+    import leaksheet.streaming as streaming
 
     monkeypatch.setattr(fetcher, "_sheets_client", None)
     monkeypatch.setattr(streaming, "_shared_client", None)
@@ -230,7 +239,7 @@ def workbook_client():
 @pytest.fixture
 def patch_sheets_client(monkeypatch):
     """Return an installer that makes ``async_fetch_and_parse`` use ``client``."""
-    import src.fetcher as fetcher
+    import leaksheet.fetcher as fetcher
 
     def _install(client: httpx.AsyncClient):
         monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: client)
@@ -248,7 +257,32 @@ def api_client():
     """A ``TestClient`` for the FastAPI app (context-managed for lifespan)."""
     from fastapi.testclient import TestClient
 
-    from src.api import app
+    from leaksheet.api import app
 
     with TestClient(app) as client:
         yield client
+
+
+# ---------------------------------------------------------------------------
+# Pipeline-stage builders — a parsed artist and the run settings the stages share
+# ---------------------------------------------------------------------------
+
+FETCH_CLIENT = object()
+
+
+def synthetic_artist(songs: int = 1, eras: int = 1) -> Artist:
+    """An invented artist whose first era holds *songs* songs; the other eras are empty."""
+    made = [Song(base_name=f"s{i}", versions=[SongVersion(name=f"s{i}")]) for i in range(songs)]
+    return Artist(
+        name="SynthWave", slug="synthwave",
+        eras=[Era(name=f"e{i}", sections=[Section(songs=made if i == 0 else [])]) for i in range(eras)],
+    )
+
+
+def fetch_run(events: list | None = None, *, url: str = "https://tracker.example/", **kw) -> _FetchRun:
+    """A `_FetchRun` with distinguishable settings; *events* collects its progress reports."""
+    settings = {
+        "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False, "write_cache": True,
+        "t": PhaseTimer(on_progress=events.append if events is not None else None),
+    } | kw
+    return _FetchRun(url, "https://tracker.example/", "Given Name", FETCH_CLIENT, **settings)

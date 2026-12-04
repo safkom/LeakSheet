@@ -14,8 +14,8 @@ from urllib.parse import urlparse
 import httpx
 import pytest
 
-from src.config import curated_host_allowed
-from src.fetcher import FetchError, fetch_artistgrid_entries
+from leaksheet.config import curated_host_allowed
+from leaksheet.fetcher import FetchError, fetch_artistgrid_entries
 
 pytestmark = pytest.mark.live
 
@@ -32,5 +32,5 @@ async def test_every_self_hosted_feed_tracker_is_curated(monkeypatch):
     missing = sorted(h for h in self_hosted if not curated_host_allowed(h))
     assert not missing, (
         "self-hosted trackers the image proxy will refuse covers for — review and "
-        f"add to _SHEET_HOST_SEED in src/config.py: {missing}"
+        f"add to _SHEET_HOST_SEED in leaksheet/config.py: {missing}"
     )

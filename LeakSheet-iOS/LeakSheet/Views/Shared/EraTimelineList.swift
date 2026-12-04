@@ -21,14 +21,21 @@ struct EraTimelineList: View {
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
-                        Text(event.event)
-                            .font(.subheadline)
+                        if Self.hasEvent(event.event) {
+                            Text(event.event)
+                                .font(.subheadline)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    /// A terminal "(Ongoing)" line comes with a date and no event text.
+    static func hasEvent(_ event: String) -> Bool {
+        !event.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Trackers write an unknown date as "???" or leave it blank.

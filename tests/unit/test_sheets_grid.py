@@ -8,7 +8,15 @@ from __future__ import annotations
 
 import pytest
 
-from src.parser import _clean_link, extract_grid, extract_table, parse_misc_tab
+from leaksheet import parser
+from leaksheet.parser import (
+    _clean_link,
+    _line_breaks_before,
+    _utf16_offsets,
+    extract_grid,
+    extract_table,
+    parse_misc_tab,
+)
 
 
 def _sheet(rows, *, cols=3, frozen=0, frozen_cols=0, merges=(), hidden_rows=(), hidden_cols=(), row_count=None):
@@ -21,8 +29,9 @@ def _sheet(rows, *, cols=3, frozen=0, frozen_cols=0, merges=(), hidden_rows=(), 
     return {
         "properties": {"sheetId": 7, "title": "Misc", "gridProperties": grid},
         "merges": [
-            {"startRowIndex": r0, "endRowIndex": r1, "startColumnIndex": c0, "endColumnIndex": c1}
-            for r0, r1, c0, c1 in merges
+            m if isinstance(m, dict)
+            else {"startRowIndex": m[0], "endRowIndex": m[1], "startColumnIndex": m[2], "endColumnIndex": m[3]}
+            for m in merges
         ],
         "data": [{
             "rowData": [{"values": [c if isinstance(c, dict) else {"formattedValue": c} for c in r]} for r in rows],
@@ -123,10 +132,10 @@ class TestLinks:
             {"startIndex": 4, "chip": {"richLinkProperties": {"uri": "https://drive.example/f"}}}]}
         assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == ["https://drive.example/f"]
 
-    def test_a_stored_google_redirect_link_unwraps_once_like_htmlview(self):
+    def test_a_stored_google_redirect_link_unwraps_like_htmlview(self):
         stored = "https://www.google.com/url?q=https://a.example/x&sa=D"
         cell = {"formattedValue": stored, "hyperlink": stored}
-        assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == [stored]
+        assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == ["https://a.example/x"]
 
 
 class TestParity:
@@ -158,7 +167,7 @@ class TestLinearCost:
     def test_a_cell_with_thousands_of_runs_is_linear(self):
         import time
 
-        from src.parser import _grid_cell
+        from leaksheet.parser import _grid_cell
 
         text = "é" * 40_000
         runs = [{"startIndex": i * 8, "format": {}} for i in range(5_000)]
@@ -209,3 +218,117 @@ class TestCheckboxes:
         pick = {"formattedValue": "Full", "dataValidation": {"condition": {"type": "ONE_OF_LIST"}}}
         assert _texts(extract_grid(_sheet([[pick]], cols=1))) == [["Full"]]
 
+
+
+class TestOmittedFields:
+    # The API drops zero-valued fields, so a merge from A1 has no start indexes.
+    def test_a_merge_without_start_indexes_starts_at_the_origin(self):
+        rows = extract_grid(_sheet([["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]],
+                                   merges=[{"endRowIndex": 3, "endColumnIndex": 2}]))
+        assert _texts(rows) == [["a", "b", "c"], ["f"], ["i"]]
+
+    def test_a_merge_starting_below_the_origin_keeps_its_top_row(self):
+        rows = extract_grid(_sheet([["a", "b"], ["c", "d"], ["e", "f"]], cols=2, merges=[(1, 3, 1, 2)]))
+        assert _texts(rows) == [["a", "b"], ["c", "d"], ["e"]]
+
+    def test_a_merge_starting_in_a_later_column_leaves_the_columns_before_it(self):
+        rows = extract_grid(_sheet([["a", "b", "c"], ["d", "e", "f"]], merges=[(0, 2, 1, 2)]))
+        assert _texts(rows) == [["a", "b", "c"], ["d", "f"]]
+
+    def test_a_merge_missing_an_end_index_covers_nothing(self):
+        rows = extract_grid(_sheet([["a", "b"], ["c", "d"]], cols=2,
+                                   merges=[{"startRowIndex": 0, "endRowIndex": 2},
+                                           {"startColumnIndex": 0, "endColumnIndex": 2}]))
+        assert _texts(rows) == [["a", "b"], ["c", "d"]]
+
+    def test_a_hidden_row_without_a_start_index_still_hides_the_merge_below_it(self):
+        # Row 0 is visible, so the rowspan from row 0 (no startRowIndex) covers the hidden row 1 and row 2.
+        rows = extract_grid(_sheet([["a", "b"], ["c", "d"], ["e", "f"]], cols=2, hidden_rows={1},
+                                   merges=[{"endRowIndex": 3, "endColumnIndex": 1}]))
+        assert _texts(rows) == [["a", "b"], ["f"]]
+
+    def test_a_merge_in_a_hidden_row_does_not_stop_the_merges_after_it(self):
+        rows = extract_grid(_sheet([["a", "b"], ["c", "d"], ["e", "f"], ["g", "h"]], cols=2, hidden_rows={1},
+                                   merges=[(1, 3, 0, 1), (2, 4, 1, 2)]))
+        assert _texts(rows) == [["a", "b"], ["e", "f"], ["g"]]
+
+    def test_a_merge_below_a_hidden_first_row_covers_its_own_rows(self):
+        # Only the merge's own first row decides: the hidden row 0 is not the merge's row.
+        rows = extract_grid(_sheet([["a", "b"], ["c", "d"], ["e", "f"]], cols=2, hidden_rows={0}, merges=[(1, 3, 0, 1)]))
+        assert _texts(rows) == [["c", "d"], ["f"]]
+
+    def test_a_sheet_without_grid_properties_has_no_columns(self):
+        sheet = {"properties": {"sheetId": 1}, "data": [{"rowData": [{"values": [{"formattedValue": "a"}]}]}]}
+        assert extract_grid(sheet) == []
+
+    def test_a_sheet_without_a_row_count_or_data_has_no_rows(self):
+        sheet = {"properties": {"gridProperties": {"columnCount": 2}}, "data": [{}]}
+        assert extract_grid(sheet) == []
+
+
+class TestSizeLimit:
+    def test_the_limit_is_on_the_cell_count_and_inclusive(self, monkeypatch):
+        monkeypatch.setattr(parser, "_MAX_GRID_CELLS", 6)
+        # A body-less grid counts as one row: exactly at the limit is allowed.
+        assert extract_grid(_sheet([], cols=6, row_count=0)) == []
+        assert extract_grid(_sheet([["a"]], cols=6, row_count=1))
+        with pytest.raises(ValueError, match=r"grid of 2 x 6 cells is too large"):
+            extract_grid(_sheet([["a"], ["b"]], cols=6, row_count=2))
+
+
+class TestRunOffsets:
+    def test_utf16_offsets_count_only_astral_characters_twice(self):
+        # U+FFFF is one unit, U+10000 the first astral character.
+        assert _utf16_offsets("a\uffff\U00010000b") == [0, 1, 2, 4, 5]
+
+    def test_line_breaks_count_crlf_once(self):
+        assert _line_breaks_before("\n\r\n\r") == [0, 1, 2, 2, 3]
+
+    def test_a_cell_keeps_its_text_next_to_link_runs(self):
+        cell = {"formattedValue": " one\ntwo ", "textFormatRuns": [{"format": {"link": {"uri": "https://a.example/1"}}}]}
+        assert extract_grid(_sheet([[cell]], cols=1))[0][0].text == "one\ntwo"
+
+    def test_a_link_run_ends_where_the_next_run_starts(self):
+        text = "one\ntwo\nthree"
+        cell = {"formattedValue": text, "textFormatRuns": [
+            {"format": {"link": {"uri": "https://a.example/1"}}},
+            {"startIndex": 8, "format": {}},
+        ]}
+        assert extract_grid(_sheet([[cell]], cols=1))[0][0].link_lines == [2]
+
+    def test_a_run_without_a_start_index_starts_at_zero(self):
+        cell = {"formattedValue": "\nab", "textFormatRuns": [
+            {"format": {"link": {"uri": "https://a.example/1"}}}, {"format": {}}]}
+        assert extract_grid(_sheet([[cell]], cols=1))[0][0].link_lines == [0]
+
+    def test_links_come_out_in_text_order_across_runs_and_chips(self):
+        cell = {"formattedValue": "ab@defgh",
+                "chipRuns": [{"startIndex": 2, "chip": {"richLinkProperties": {"uri": "https://a.example/chip"}}}],
+                "textFormatRuns": [{"format": {}}, {"startIndex": 4, "format": {"link": {"uri": "https://a.example/run"}}}]}
+        assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == ["https://a.example/chip", "https://a.example/run"]
+
+    def test_a_run_at_the_start_sorts_before_a_chip_inside_it(self):
+        cell = {"formattedValue": "a@cdef",
+                "chipRuns": [{"startIndex": 1, "chip": {"richLinkProperties": {"uri": "https://a.example/chip"}}}],
+                "textFormatRuns": [{"format": {"link": {"uri": "https://a.example/run"}}}]}
+        assert _links(extract_grid(_sheet([[cell]], cols=1))[0][0]) == ["https://a.example/run", "https://a.example/chip"]
+
+    def test_a_chip_without_a_start_index_sits_at_the_start(self):
+        cell = {"formattedValue": "a\nb", "chipRuns": [{"chip": {"richLinkProperties": {"uri": "https://a.example/chip"}}}]}
+        assert extract_grid(_sheet([[cell]], cols=1))[0][0].link_lines == [0]
+
+    def test_a_chip_is_one_character_wide(self):
+        text = "\n@\ny"
+        cell = {"formattedValue": text,
+                "chipRuns": [{"startIndex": 1, "chip": {"richLinkProperties": {"uri": "https://a.example/chip"}}}]}
+        assert extract_grid(_sheet([[cell]], cols=1))[0][0].link_lines == [1]
+
+    def test_a_chip_after_a_line_break_ends_on_its_own_line(self):
+        cell = {"formattedValue": "a\nb@", "chipRuns": [
+            {"startIndex": 3, "chip": {"richLinkProperties": {"uri": "https://a.example/chip"}}}]}
+        assert extract_grid(_sheet([[cell]], cols=1))[0][0].link_lines == [1]
+
+    def test_a_link_is_wrapped_in_a_google_redirect_with_the_uri_fully_encoded(self):
+        cell = {"formattedValue": "x", "hyperlink": "https://a.example/p?a=1&b=2"}
+        assert extract_grid(_sheet([[cell]], cols=1))[0][0].links == [
+            "https://www.google.com/url?q=https%3A%2F%2Fa.example%2Fp%3Fa%3D1%26b%3D2"]

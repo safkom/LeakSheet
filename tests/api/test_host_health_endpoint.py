@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import src.api as api
-from src import host_health, streaming
+import leaksheet.api as api
+from leaksheet import host_health, streaming
 
 PILLOWS = "https://pillows.su/f/abc123"
 

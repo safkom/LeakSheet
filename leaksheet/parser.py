@@ -17,12 +17,12 @@ from functools import lru_cache, partial
 from typing import Callable, Iterable
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, unquote_plus, urljoin, urlparse
+from urllib.parse import parse_qs, quote, unquote_plus, urljoin, urlparse, urlsplit
 
 
-from src.config import COLUMN_ALIASES
-from src.streaming import resolve_stream_url
-from src.models import (
+from leaksheet.config import COLUMN_ALIASES
+from leaksheet.streaming import resolve_stream_url
+from leaksheet.models import (
     Artist,
     Badge,
     EMOJI_RUN_RE,
@@ -36,9 +36,13 @@ from src.models import (
     SourceRef,
     TrackerEntry,
     TrackerStats,
+    VERSION_TAG_JOIN,
     VERSION_TAG_PATTERN,
+    descriptive_tags,
+    _CREDIT_PART_RE,
     _split_alt_aliases,
     extract_badge,
+    strip_leading_symbols,
     extract_og_filenames,
     extract_samples,
     strip_og_filename_lines,
@@ -46,6 +50,7 @@ from src.models import (
     parse_era_stats,
     parse_highlighted_producers,
     parse_song_credits,
+    paren_groups,
     parse_timeline,
     parse_tracker_stats,
     slugify,
@@ -170,9 +175,14 @@ class _TableExtractor(HTMLParser):
             self._cell_text += data
 
 
+# Invisible format characters; U+200D stays, it joins emoji sequences.
+# See docs/decisions.md::parser.py::_ZERO_WIDTH.
+_ZERO_WIDTH = str.maketrans("", "", "\u200b\u200c\u200e\u200f\u2060\ufeff")
+
+
 class _Cell:
     """A single table cell with text content, extracted links, and images."""
-    __slots__ = ("text", "links", "link_lines", "images")
+    __slots__ = ("text", "links", "link_lines", "images", "emptied")
 
     def __init__(
         self,
@@ -181,7 +191,12 @@ class _Cell:
         link_lines: list[int] | None = None,
         images: list[str] | None = None,
     ) -> None:
-        self.text = text
+        # Every cell source builds a _Cell, so this one spot covers htmlview and the API.
+        # A removed character can expose edge whitespace; unchanged text is already trimmed.
+        clean = text.translate(_ZERO_WIDTH)
+        self.text = text if clean == text else clean.strip()
+        # Only invisible characters were there: a name cell like that still marks a row.
+        self.emptied = bool(text.strip()) and not self.text
         self.links = links or []
         self.link_lines = link_lines or []
         self.images = images or []
@@ -447,7 +462,8 @@ def extract_grid(sheet: dict) -> list[list[_Cell]]:
     rows: list[list[_Cell]] = []
     for r in range(n_rows):
         if frozen and r == frozen:
-            rows.append(place(-1, cell_of=_grid_cell_of([])))
+            if bar := place(-1, cell_of=_grid_cell_of([])):  # htmlview drops an empty <tr>
+                rows.append(bar)
         if _grid_hidden(row_meta, r):
             continue
         row = place(r, cell_of=_grid_cell_of((row_data[r].get("values") or []) if r < len(row_data) else []))
@@ -651,7 +667,8 @@ def _extract_header_notices(
         links = _line_links(cell)
         for line_idx, line in enumerate(cell.text.strip().split("\n")):
             stripped = line.strip()
-            if stripped and not _is_column_label(stripped):
+            # A host line under a column label names where its links live, not a notice.
+            if stripped and not _is_column_label(stripped) and not _is_header_contact_line(stripped):
                 collector.add(stripped, links.get(line_idx))
     artist_lower = artist_name.lower() if artist_name else ""
     for cell in (c for row in pre_header_rows for c in row):
@@ -865,6 +882,9 @@ _COVER_RE = re.compile(r"\bcover\b", re.IGNORECASE)
 
 # Punctuation and whitespace normalization for era matching keys
 _PUNCT_STRIP_RE = re.compile(r"[,.:;!?'\"]+")
+# "sci-fi" and "sci fi" are one title; " - " (the artist-prefix separator) stays.
+_VARIATION_SELECTOR_RE = re.compile("[\ufe00-\ufe0f]")
+_INTRA_HYPHEN_RE = re.compile(r"(?<=\w)-(?=\w)")
 _WHITESPACE_COLLAPSE_RE = re.compile(r"\s+")
 # Typographic quotes and dashes fold to ASCII so "Don’t" and "Don't" share a key.
 _TYPOGRAPHIC_FOLD = str.maketrans(
@@ -909,6 +929,27 @@ _NON_ERA_SUBSTRINGS = (
     "sent all", "onlyfiles",  # changelog phrasing
 )
 _CONTACT_TLDS = (".icu", ".su", ".gg", ".com", ".net", ".org", ".io")
+
+
+# Header contact sub-lines: docs/decisions.md::parser.py::_is_header_contact_line
+_SOCIAL_WORDS = frozenset({
+    "social", "socials", "twitter", "instagram", "discord", "telegram", "tiktok", "youtube", "reddit", "x",
+})
+_INVITE_HOSTS = frozenset({"discord.gg", "discord.com", "t.me"})
+_CONTACT_SPLIT_RE = re.compile(r"[\s+|,&()]+")
+
+
+def _is_contact_host(token: str) -> bool:
+    host, _, path = re.sub(r"^https?://", "", token).partition("/")
+    tld = "." + host.rsplit(".", 1)[-1] if "." in host else ""
+    return tld in _CONTACT_TLDS and (not path or host in _INVITE_HOSTS)
+
+
+def _is_header_contact_line(line: str) -> bool:
+    """A line of only hosts, invite links and social words: "(pillows.su) + socials"."""
+    tokens = [t for t in _CONTACT_SPLIT_RE.split(line.lower()) if t]
+    hosts = [t for t in tokens if t not in _SOCIAL_WORDS]
+    return bool(hosts) and all(_is_contact_host(t) for t in hosts)
 
 
 def _is_contact_line(line: str) -> bool:
@@ -989,6 +1030,15 @@ def _is_section_separator(row: list[_Cell]) -> bool:
     return False
 
 
+def _carries_song_data(version: "SongVersion") -> bool:
+    """Links, quality or dates, or credits: what a label row never holds."""
+    return bool(
+        version.links or version.quality or version.track_length or version.file_date
+        or version.leak_date or version.available_length
+        or version.featuring or version.producers or version.collaboration
+    )
+
+
 def _is_section_label_version(
     version: "SongVersion", row: list[_Cell], era_col: int
 ) -> bool:
@@ -1004,13 +1054,7 @@ def _is_section_label_version(
     - No song-specific data: no links, no quality/date metadata, no credits
     - Only the era cell + the label cell are non-empty in the row
     """
-    if version.links:
-        return False
-    if version.quality or version.track_length or version.file_date:
-        return False
-    if version.leak_date or version.available_length:
-        return False
-    if version.featuring or version.producers or version.collaboration:
+    if _carries_song_data(version):
         return False
     # Substantive notes → real song entry (e.g. "Unknown date, rumoured leak")
     if version.notes and len(version.notes.strip()) > 20:
@@ -1137,6 +1181,7 @@ def _transfer_era_metadata(source: Era, target: Era) -> None:
     if source.stats_raw and not target.stats_raw:
         target.stats_raw = source.stats_raw
         target.stats = source.stats
+    target._credit_names.extend(c for c in source._credit_names if c not in target._credit_names)
     # Merge alt_names
     for alt in source.alt_names:
         if alt not in target.alt_names:
@@ -1199,15 +1244,19 @@ def _merge_empty_stub_eras(eras: list[Era]) -> list[Era]:
     return _merge_tagged_stubs(_merge_stubs_forward(eras))
 
 
-def _consolidate_group_labels(era: Era) -> None:
+def _consolidate_group_labels(era: Era, fed: frozenset[int] = frozenset()) -> None:
     """Convert 0-song non-standard sections into group labels for following sections.
+
+    Fed labels and group notes: docs/decisions.md::parser.py::_consolidate_group_labels.
 
     Some trackers use a nested structure where an era has a top-level label
     (e.g. 'Die Lit 2', 'Kanye West - Donda') that acts as a group header for
     the standard sub-sections (Surfaced, Features, OG Files, etc.) beneath it.
     The parser creates these as flat sections with 0 songs.  This function:
-      1. Identifies 0-song non-standard sections as group labels.
-      2. Propagates the group name to all following sections until the next label.
+      1. Identifies 0-song non-standard sections as group labels; a section whose rows
+         only joined songs listed above (*fed*: ids) is a standard section, not a label.
+      2. Propagates the group name to all following sections until the next label,
+         and hands the label's notes to the first of them.
       3. Removes those group-label placeholder sections from the list.
       4. Removes empty standard sections (e.g. 'Unsurfaced' with 0 songs).
       5. Removes unnamed sections with 0 songs (default section placeholders).
@@ -1217,6 +1266,8 @@ def _consolidate_group_labels(era: Era) -> None:
         return
 
     current_group: str | None = None
+    group_notes: str | None = None
+    label: Section | None = None
     result: list[Section] = []
 
     for sec in sections:
@@ -1227,17 +1278,24 @@ def _consolidate_group_labels(era: Era) -> None:
             continue
 
         if sec.name and not sec.songs:
-            if sec_name_lower not in SECTION_SEPARATORS:
+            if sec_name_lower not in SECTION_SEPARATORS and id(sec) not in fed:
                 # Non-standard named section with 0 songs → group label.
-                current_group = sec.name
+                if label is not None and group_notes:
+                    result.append(label)  # no section followed it: its notes stay
+                current_group, group_notes, label = sec.name, sec.notes, sec
                 continue  # Folded into group attribute; not kept as a section.
             else:
                 # Standard section (Surfaced, Unavailable, etc.) with 0 songs → drop.
                 continue
 
         sec.group = current_group
+        if group_notes:
+            sec.notes = f"{group_notes}\n{sec.notes}" if sec.notes else group_notes
+            group_notes = None
         result.append(sec)
 
+    if label is not None and group_notes:
+        result.append(label)
     era.sections = result
 
 
@@ -1363,6 +1421,17 @@ def _era_tag_key(era_name: str) -> str:
     return " ".join([key, *(f"[{t.lower()}]" for t in tags)]) if key else ""
 
 
+def _strip_version_tags(text: str) -> str:
+    """The text without its version tags; descriptive tags (a video, a tour mix) stay."""
+    return VERSION_TAG_PATTERN.sub(lambda m: m.group(0) if descriptive_tags(m.group(1)) else "", text)
+
+
+def _identity_name(base_name: str, *tags: str | None) -> str:
+    """The base name plus the descriptive tags among ``tags``: what a song is keyed and named by."""
+    found = descriptive_tags(VERSION_TAG_JOIN.join(t for t in tags if t))
+    return " ".join([base_name.strip(), *(f"[{t}]" for t in found)])
+
+
 def _song_match_key(name: str) -> str:
     """Stable normalized song identity key for cross-era version linkage.
 
@@ -1371,10 +1440,16 @@ def _song_match_key(name: str) -> str:
     in WAR and "This One Here" in DONDA 2 share one key. Exposed to clients
     as ``Song.song_key``.
     """
-    key = _normalize_unicode(name).translate(_TYPOGRAPHIC_FOLD)
-    key = VERSION_TAG_PATTERN.sub("", key)
+    tagless = _strip_version_tags(name)
+    if not strip_leading_symbols(tagless).strip():
+        # A title of only symbols is a real title: key it by them (NFKD would turn "⁉" into "!?").
+        return _WHITESPACE_COLLAPSE_RE.sub(" ", _VARIATION_SELECTOR_RE.sub("", tagless)).strip()
+    bare = strip_leading_symbols(name)
+    key = _normalize_unicode(bare).translate(_TYPOGRAPHIC_FOLD)
+    key = _strip_version_tags(key)
     key = key.lower()
     key = _PUNCT_STRIP_RE.sub(" ", key)
+    key = _INTRA_HYPHEN_RE.sub(" ", key)
     key = _WHITESPACE_COLLAPSE_RE.sub(" ", key).strip()
     return key
 
@@ -1390,6 +1465,12 @@ def _best_word_overlap(key_words: set[str], era_by_key: dict[str, Era]) -> Era |
         if score > best_score and overlap >= 2:
             best_score, best_match = score, era
     return best_match if best_score >= 0.5 else None
+
+
+# The credit prefix every "Collaboration with X" / "exec. prod. X" era shares: matching on it names no era.
+_CREDIT_PREFIX_RE = re.compile(
+    r"^(?:collaboration with|album by|exec(?:utive|\.)?\s*prod(?:uced|\.)?(?:\s+by)?|prod(?:uced by|\.)|feat(?:uring|\.)?)\s+"
+)
 
 
 def _fuzzy_era_match(key: str, era_by_key: dict[str, Era]) -> Era | None:
@@ -1418,8 +1499,8 @@ def _fuzzy_era_match(key: str, era_by_key: dict[str, Era]) -> Era | None:
 # big tracker) over heavily repeating keys, hence the cache.
 @lru_cache(maxsize=8192)
 def _significant_words(era_key: str) -> frozenset[str]:
-    """Words long enough to carry meaning in overlap scoring."""
-    return frozenset(w for w in era_key.split() if len(w) > 2)
+    """Words long enough to carry meaning in overlap scoring, a leading credit prefix aside."""
+    return frozenset(w for w in _CREDIT_PREFIX_RE.sub("", era_key).split() if len(w) > 2)
 
 
 @lru_cache(maxsize=8192)
@@ -1436,6 +1517,8 @@ def _acronym(era_key: str) -> str:
 # ---------------------------------------------------------------------------
 
 _REDIRECT_Q_RE = re.compile(r"(?:^|&)q=([^&]+)")
+_NESTED_Q_RE = re.compile(r"(?:^|&)q(?:=|%3d)([^&]+)", re.I)
+_MAX_WRAPPER_DEPTH = 4
 _HTTP_RE = re.compile(r"https?://[^\s/]", re.I | re.A)
 
 
@@ -1445,12 +1528,16 @@ def _clean_link(url: str) -> str:
     Google Sheets wraps links as: https://www.google.com/url?q=REAL_URL&...
     """
     url = url.strip()
-    if "google.com/url" in url:
+    for depth in range(_MAX_WRAPPER_DEPTH):
+        # Only a URL that is itself a wrapper unwraps again: a web.archive payload keeps its own.
+        if "google.com/url" not in url or (depth and not _GOOGLE_WRAPPER_RE.match(url)):
+            break
         # Same result as parse_qs(urlparse(url).query)["q"][0], at a fraction of the cost.
         query = url.partition("#")[0].partition("?")[2]
-        m = _REDIRECT_Q_RE.search(query)
-        if m:
-            url = unquote_plus(m.group(1)).strip()
+        m = (_NESTED_Q_RE if depth else _REDIRECT_Q_RE).search(query)
+        if not m:
+            break
+        url = unquote_plus(m.group(1)).strip()
     # docs/decisions.md::parser.py::_clean_link
     return url if _HTTP_RE.match(url) else ""
 
@@ -1539,11 +1626,175 @@ def _extract_links_from_cell(cell: _Cell) -> list[str]:
     return [link for raw in cell.links for link in _split_links(raw)]
 
 
+_TEXT_URL_RE = re.compile(r"https?://[^\s<>\"|]+", re.I | re.A)
+_URL_TAIL = ".,;:!?)]}'\"…"
+_MIN_ID_LEN = 8
+_MAX_ID_LEN = 128
+_HEX32_RE = re.compile(r"[0-9a-f]{32}", re.I)
+_YT_HOSTS = frozenset({"youtube.com", "m.youtube.com", "music.youtube.com"})
+_YT_PATH_ID = frozenset({"shorts", "embed", "live", "v"})
+# A typed URL on these hosts must carry the host's own id shape: a split or truncated id
+# is a different, broken file. The match ends at the id.
+_STRICT_ID_RE = re.compile(
+    r"https?://(?:www\.)?(?:(?:pillows\.su|pillowcase\.su|plwcse\.top)/f/[0-9a-f]{32}"
+    r"|(?:temp\.)?imgur\.gg/f/[a-z0-9]{7,8}|pixeldrain\.com/(?:u|api/file)/[a-z0-9]{8}"
+    r"|music\.froste\.lol/song/[0-9a-f]{32}|krakenfiles\.com/view/[a-z0-9]{6,16}/file\.html)",
+    re.I | re.A,
+)
+_STRICT_HOST_RE = re.compile(
+    r"https?://(?:www\.)?(?:(?:pillows\.su|pillowcase\.su|plwcse\.top|(?:temp\.)?imgur\.gg)/f/"
+    r"|pixeldrain\.com/(?:u|api/file)/|music\.froste\.lol/song/|krakenfiles\.com/view/)",
+    re.I | re.A,
+)
+# Families whose ids have a fixed shape: only these fold near-copies and truncations.
+_ID_FAMILIES = frozenset({"play", "f32", "yt", "ytch", "spotify"})
+
+
+def _link_key(url: str) -> tuple[str, str, str, str]:
+    """(family, scope, id, canonical form): one key per file, whatever the URL form.
+
+    Rationale: docs/decisions.md::parser.py::_text_links.
+    """
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower().removeprefix("www.")
+    host = "x.com" if host in {"twitter.com", "mobile.twitter.com"} else host
+    segs = [x for x in parts.path.split("/") if x]
+    if host == "i.imgur.gg" and segs:
+        uid = segs[0].partition("-")[0].partition(".")[0]
+        return "play", "", uid, f"https://imgur.gg/api/file/{uid}"
+    if host == "pixeldrain.com" and len(segs) >= 2 and segs[0] in {"u", "api"} and (segs[0] == "u" or segs[1] == "file"):
+        uid = segs[1] if segs[0] == "u" else (segs[2] if len(segs) > 2 else "")
+        return "play", "", uid, f"https://pixeldrain.com/api/file/{uid}"
+    if len(segs) >= 2 and segs[0] == "f" and len(segs[1]) <= 34 and _HEX32_RE.match(segs[1]):
+        uid = segs[1][:32].lower()  # a stray character after the id is still that file
+        return "f32", "", uid, f"f32:{uid}"
+    stream = resolve_stream_url(url)
+    if stream:
+        tail = stream.split("/")
+        uid = tail[-2] if tail[-1] == "file.html" else tail[-1].rpartition("=")[2]
+        return "play", "", uid, stream
+    yt = ""
+    if host == "youtu.be" and segs:
+        yt = segs[0]
+    elif host in _YT_HOSTS:
+        yt = (parse_qs(parts.query).get("v") or [""])[0] if segs[:1] == ["watch"] else (
+            segs[1] if len(segs) > 1 and segs[0] in _YT_PATH_ID else "")
+    if yt:
+        return "yt", "", yt, f"yt:{yt}"
+    if host in _YT_HOSTS and len(segs) >= 2 and segs[0] == "channel":
+        return "ytch", "", segs[1], f"ytch:{segs[1]}"
+    if host == "soundcloud.com":
+        return "sc", "", "", f"sc:{parts.path.lower().rstrip('/')}"
+    if host == "open.spotify.com":
+        segs = [x for x in segs if not x.startswith("intl-")]
+        if len(segs) >= 2:
+            return "spotify", segs[0], segs[1], f"spotify:{segs[0]}/{segs[1]}"
+    query = "" if host == "x.com" else parts.query  # tracking only on a post URL
+    return "url", host, "", f"{host}{parts.path.rstrip('/')}?{query}"
+
+
+def _within_two_edits(a: str, b: str) -> bool:
+    """Whether *a* and *b* differ by at most two insertions, deletions or substitutions."""
+    if abs(len(a) - len(b)) > 2:
+        return False
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        if min(cur) > 2:
+            return False
+        prev = cur
+    return prev[-1] <= 2
+
+
+# Edit-distance checks one cell may spend; past it only exact and prefix matches dedupe
+# (docs/decisions.md::parser.py::_text_links).
+_MAX_FUZZY_PER_CELL = 1000
+
+
+class _KeptKeys:
+    """Link keys already held, indexed by canon and by (family, scope) so a lookup skips
+    the keys it cannot match."""
+
+    def __init__(self, kept: Iterable[tuple[str, ...]]) -> None:
+        self._canons: set[str] = set()
+        self._ids: dict[tuple[str, str], list[str]] = {}
+        self._fuzzy_left = _MAX_FUZZY_PER_CELL
+        for family, scope, uid, canon in kept:
+            self._canons.add(canon)
+            if family in _ID_FAMILIES:
+                self._ids.setdefault((family, scope), []).append(uid)
+
+    def holds(self, key: tuple[str, ...]) -> bool:
+        """Whether *key* is the same file as, a truncation of, or a typo of a held key."""
+        family, scope, uid, canon = key
+        if canon in self._canons:
+            return True
+        if family not in _ID_FAMILIES or not _MIN_ID_LEN <= len(uid) <= _MAX_ID_LEN:
+            return False
+        for o_id in self._ids.get((family, scope), ()):
+            if min(len(uid), len(o_id)) < _MIN_ID_LEN or max(len(uid), len(o_id)) > _MAX_ID_LEN:
+                continue
+            if o_id.startswith(uid):
+                return True
+            if self._fuzzy_left > 0 and abs(len(uid) - len(o_id)) <= 2:
+                self._fuzzy_left -= 1
+                if _within_two_edits(uid, o_id):
+                    return True
+        return False
+
+
+def _is_kept_copy(key: tuple[str, ...], kept: Iterable[tuple[str, ...]]) -> bool:
+    """Whether *key* is the same file as, a truncation of, or a typo of a key in *kept*
+    (docs/decisions.md::parser.py::_text_links)."""
+    return _KeptKeys(kept).holds(key)
+
+
+def _typed_url(raw: str) -> str:
+    """The URL typed in text, cut to the host's id where the host has a known id shape;
+    "" when a strict host's id is not of that shape."""
+    url = raw.rstrip(_URL_TAIL)
+    if _STRICT_HOST_RE.match(url):
+        m = _STRICT_ID_RE.match(url)
+        return m.group() if m else ""
+    return url
+
+
+def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
+    """(url, line) of each URL typed in the cell text that *kept* does not already hold."""
+    held = _KeptKeys(_link_key(u) for u in kept)
+    seen: set[str] = set()
+    found: list[tuple[str, int]] = []
+    for line_num, line in enumerate(cell.text.split("\n")):
+        for m in _TEXT_URL_RE.finditer(line):
+            for url in _split_links(_typed_url(m.group())):
+                key = _link_key(url)
+                if key[3] not in seen and not held.holds(key):
+                    seen.add(key[3])
+                    found.append((url, line_num))
+    return found
+
+
+def _cell_links(cell: _Cell, held: Iterable[str] = ()) -> list[str]:
+    """The links of a link cell: its hrefs, then URLs typed in its text that neither they
+    nor *held* (the row's other hrefs) already hold."""
+    hrefs = _extract_links_from_cell(cell)
+    return hrefs + [url for url, _ in _text_links(cell, [*hrefs, *held])]
+
+
 def _set_part_keys(parts: Iterable[str], era: Era, target: dict[str, Era]) -> None:
     for part in parts:
         part_key = _era_match_key(part)
         if part_key:
             target.setdefault(part_key, era)
+
+
+def _era_alias_parts(alt: str) -> list[str]:
+    """An era's alias list as separate keys, unless a part is under 3 characters: a key
+    like "4" would claim every numeric era cell."""
+    parts = _split_alt_aliases(alt)
+    return parts if all(len(p) >= 3 for p in parts) else [alt]
 
 
 def _register_era_keys(
@@ -1573,9 +1824,10 @@ def _register_era_keys(
     for alt in era.alt_names:
         _set_part_keys([alt], era, era_by_key)
         # Comma alias list → fallback dict — see docs/decisions.md::parser.py::era-key-shadowing
-        parts = _split_alt_aliases(alt)
+        parts = _era_alias_parts(alt)
         if len(parts) > 1:
             _set_part_keys(parts, era, target)
+    _set_part_keys(era._credit_names, era, era_by_key)
     # Slash-separated: "38 Baby / Ay Ay" → register both parts
     if " / " in era_name:
         _set_part_keys(era_name.split(" / "), era, target)
@@ -1593,6 +1845,15 @@ def _has_song_data(v: SongVersion) -> bool:
     )
 
 
+_BARE_VERSION_RE = re.compile(r"\sV\d+$", re.IGNORECASE)
+
+
+def _exact_name_key(name: str) -> str:
+    """Case, spacing and punctuation folded; parentheticals, tags and numbers kept."""
+    folded = _PUNCT_STRIP_RE.sub("", _normalize_unicode(name.split("\n")[0]).lower().translate(_TYPOGRAPHIC_FOLD))
+    return _WHITESPACE_COLLAPSE_RE.sub(" ", folded).strip()
+
+
 def _era_own_keys(era: Era) -> set[str]:
     """Every key form this era's own header/aliases can be referenced by.
 
@@ -1604,7 +1865,9 @@ def _era_own_keys(era: Era) -> set[str]:
     keys = {_era_match_key(era.name), _normalize_unicode(era.name).lower().strip(), _era_tag_key(era.name)}
     for alt in era.alt_names:
         keys.add(_era_match_key(alt))
-        keys.update(_era_match_key(part) for part in _split_alt_aliases(alt))
+        keys.update(_era_match_key(part) for part in _era_alias_parts(alt))
+    for credit in era._credit_names:
+        keys.update((_era_match_key(credit), _normalize_unicode(credit).lower().strip()))
     if " / " in era.name:
         for part in era.name.split(" / "):
             keys.update((_era_match_key(part), _era_tag_key(part)))
@@ -1686,6 +1949,28 @@ def _is_parenthesised(text: str) -> bool:
     return text.startswith("(") and text.endswith(")")
 
 
+# Credit lines under an era name, not names of the era: docs/decisions.md::parser.py::_era_header_names
+_ERA_CREDIT_LINE_RE = re.compile(r"^(?:[℗©]|exec(?:utive|\.)?\s*prod|prod\.|feat\.|collaboration with\b|album by\b)", re.IGNORECASE)
+_ERA_WITH_LINE_RE = re.compile(r"^with\s", re.IGNORECASE)
+
+
+def _header_line_groups(line: str) -> list[tuple[str, bool]]:
+    """(text, is credit) for each name one header line holds: each parenthesised group on its own."""
+    groups = paren_groups(line, ",;")
+    parenthesised = groups is not None
+    if groups is None:
+        groups = [line[1:-1].strip() if _is_parenthesised(line) else line]
+    return [
+        (g, bool(_ERA_CREDIT_LINE_RE.match(g) or (parenthesised and _ERA_WITH_LINE_RE.match(g))))
+        for g in groups if g
+    ]
+
+
+def _header_lines(era_name_full: str, credits: bool) -> list[str]:
+    lines = era_name_full.split("\n")[1:] if era_name_full else []
+    return [g for line in lines for g, is_credit in _header_line_groups(line.strip()) if is_credit is credits]
+
+
 def _era_header_names(era_name_full: str) -> tuple[str, list[str], bool]:
     """(name, alt names, needs backfill). Alt names follow on their own lines, in parens.
 
@@ -1693,18 +1978,18 @@ def _era_header_names(era_name_full: str) -> tuple[str, list[str], bool]:
     the real name is backfilled from the first song row."""
     name_lines = era_name_full.split("\n") if era_name_full else [""]
     era_name = name_lines[0].strip()
-    alt_names: list[str] = []
-    for line in name_lines[1:]:
-        line = line.strip()
-        line = line[1:-1].strip() if _is_parenthesised(line) else line
-        if line:
-            alt_names.append(line)
+    alt_names = _header_lines(era_name_full, credits=False)
     if era_name and not _is_parenthesised(era_name):
         return era_name, alt_names, False
     inner = era_name[1:-1].strip() if era_name else ""
     if inner and inner not in alt_names:
         alt_names.insert(0, inner)
     return "", alt_names, True
+
+
+def _era_header_credits(era_name_full: str) -> list[str]:
+    """The credit lines of a header cell: kept as names a song row's Era cell may use."""
+    return _header_lines(era_name_full, credits=True)
 
 
 def _parse_era_header_row(
@@ -1745,6 +2030,7 @@ def _parse_era_header_row(
         highlighted_producers=highlighted_producers,
         sections=[Section()],  # default unnamed section
     )
+    era._credit_names = _era_header_credits(_get_cell_text(row, era_name_col))
     return era, needs_backfill
 
 
@@ -1788,6 +2074,11 @@ def is_song_tab(header_row: list[_Cell], col_map: dict[str, int]) -> bool:
     return not (col_map and set(col_map) <= _GLOSSARY_COLUMNS)
 
 
+def _resolve_art_url(url: str, source_url: str) -> str:
+    """`url` against its tab; a `//host/x` URL has a netloc but no scheme, so it joins too."""
+    return urljoin(source_url, url) if url.startswith("//") or not urlparse(url).netloc else url
+
+
 def _absolutize_era_art(eras: list[Era], source_url: str) -> None:
     """Resolve relative cover-art URLs against the tab they came from.
 
@@ -1795,8 +2086,8 @@ def _absolutize_era_art(eras: list[Era], source_url: str) -> None:
     emit "/assets/<sha>.jpg".
     """
     for era in eras:
-        if era.art_url and not urlparse(era.art_url).netloc:
-            era.art_url = urljoin(source_url, era.art_url)
+        if era.art_url:
+            era.art_url = _resolve_art_url(era.art_url, source_url)
 
 
 class _TagIndex:
@@ -1824,7 +2115,9 @@ def _cached_own_keys(own_keys_cache: dict[int, set[str]]):
     def own_keys(era: Era) -> set[str]:
         own = own_keys_cache.get(id(era))
         if own is None:
-            own = own_keys_cache[id(era)] = _era_own_keys(era)
+            own = _era_own_keys(era)
+            if own:  # an unnamed era is renamed by _backfill_era_name: its empty set must not stick
+                own_keys_cache[id(era)] = own
         return own
     return own_keys
 
@@ -1892,9 +2185,9 @@ def _resolve_row_era(
     return _fuzzy_row_era(norm, stripped, current_era, era_by_key, era_by_key_fallback)
 
 
-def _lookahead_era_tag(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
-    """The tag key of the first Era-column value below a heading row, or None when an era
-    header or a long row comes first."""
+def _first_era_value_below(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
+    """The first Era-column value below a heading row, or None when an era header or a
+    long row comes first."""
     for row in rows[row_idx + 1 : row_idx + 1 + _TAGGED_HEADING_LOOKAHEAD]:
         if _is_empty_row(row) or _is_section_separator(row):
             continue
@@ -1902,10 +2195,16 @@ def _lookahead_era_tag(rows: list[list[_Cell]], row_idx: int, era_col: int) -> s
             return None
         row_era = _get_cell_text(row, era_col)
         if row_era:
-            return _era_tag_key(row_era)
+            return row_era
         if sum(1 for c in row if c.text.strip()) > 3:
             return None
     return None
+
+
+def _lookahead_era_tag(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
+    """The tag key of the first Era-column value below a heading row, or None."""
+    row_era = _first_era_value_below(rows, row_idx, era_col)
+    return _era_tag_key(row_era) if row_era else None
 
 
 def _heads_tagged_era(
@@ -1992,6 +2291,12 @@ class _SheetWalk:
         self.declared_upto = 0
         # (id(era), song base name) → Song, for O(1) version grouping
         self.song_index: dict[tuple[int, str], Song] = {}
+        # Lowercased name -> notes of the era-less single-line label rows seen so far.
+        self.label_names: dict[str, str] = {}
+        # id(era) of the eras a header row opened, as opposed to a song row's Era cell.
+        self.header_eras: set[int] = set()
+        # id(section) of the named sections that only received versions of songs listed above them.
+        self.fed_sections: set[int] = set()
         self.in_footer = False
         self.song_rows = 0
         self.skipped_rows = 0
@@ -2005,6 +2310,10 @@ class _SheetWalk:
     def _add(self, era: Era, version: SongVersion) -> None:
         _add_version_to_era(era, version, self.song_index)
         self.song_rows += 1
+        last = era.sections[-1]
+        # A named section the row left songless took a version of a song listed above.
+        if last.name and not last.songs:
+            self.fed_sections.add(id(last))
 
     def _open_era(self, era: Era, key_text: str, primary: dict[str, Era] | None = None) -> None:
         self.eras.append(era)
@@ -2026,7 +2335,7 @@ class _SheetWalk:
             self._row(row_idx, row)
 
     def _row(self, row_idx: int, row: list[_Cell]) -> None:
-        if self.current_era is None and self._meta_banner(row):
+        if self.current_era is None and (self._meta_banner(row) or self._banner_footer(row)):
             return
         # Era header FIRST (before separator/footer checks); it also resets footer state.
         # See docs/decisions.md::parser.py::parse_sheet — era header checked before section separator
@@ -2047,21 +2356,37 @@ class _SheetWalk:
             return
         self._unmatched(row_idx, row)
 
+    def _banner_footer(self, row: list[_Cell]) -> bool:
+        """Nothing above the first era is a footer: a keyword banner there is a notice."""
+        if not _is_tracker_footer(row):
+            return False
+        name_cell = row[self.col_map.get("name", 1)] if len(row) > self.col_map.get("name", 1) else None
+        # A real first-era header with a footer word in some other cell is still a header.
+        if _is_era_header(row) and not (name_cell is not None and _is_tracker_footer([name_cell])):
+            return False
+        cells = [c for c in row if c.text.strip() and not (era_stats_match(c.text) or c.text.strip().isdigit())]
+        seen = {n.text.lower() for n in self.notices}
+        for c in cells:
+            text = c.text.strip()
+            if text.lower() not in seen:
+                self.notices.append(Notice(text=text, link=(_clean_link(c.links[0]) or None) if c.links else None, kind="info"))
+        return True
+
     def _meta_banner(self, row: list[_Cell]) -> bool:
         """A meta banner between the header and the first era (Travis Scott:
         '| Last Updated: … | Hover over the headers … |') becomes a notice."""
         filled = [c for c in row if c.text.strip()]
-        if not (
-            len(filled) == 1
-            and not filled[0].links
-            and re.search(r"last updated|hover over|how to use", filled[0].text, re.IGNORECASE)
-        ):
+        if len(filled) != 1:
             return False
-        text = filled[0].text.strip().strip("|").strip()
+        cell = filled[0]
+        # A lone linked cell above the first era is an invite banner: docs/decisions.md::parser.py::_meta_banner
+        if not (cell.links or re.search(r"last updated|hover over|how to use", cell.text, re.IGNORECASE)):
+            return False
+        text = cell.text.strip().strip("|").strip()
         # Dedupe against header notices and repeated banner rows (this append site
         # bypasses _extract_header_notices' own seen-set).
         if text.lower() not in {n.text.lower() for n in self.notices}:
-            self.notices.append(Notice(text=text, link=None, kind="info"))
+            self.notices.append(Notice(text=text, link=(_clean_link(cell.links[0]) or None) if cell.links else None, kind="info"))
         return True
 
     def _era_header(self, row: list[_Cell]) -> bool:
@@ -2070,6 +2395,7 @@ class _SheetWalk:
         self.in_footer = False
         era, needs_backfill = _parse_era_header_row(row, self.col_map)
         self._open_era(era, era.name)
+        self.header_eras.add(id(era))
         if needs_backfill:
             self.needs_name_backfill.add(id(era))
         return True
@@ -2121,7 +2447,7 @@ class _SheetWalk:
             if not sibling:
                 self.current_era = matched_era
             version = _parse_song_row(row, self.col_map)
-            if version and _is_section_label_version(version, row, era_col):
+            if version and (_is_section_label_version(version, row, era_col) or self._is_known_label(version, row, era_col)):
                 matched_era.sections.append(Section(name=version.name, notes=version.notes))
             elif version:
                 self._add(matched_era, version)
@@ -2129,6 +2455,16 @@ class _SheetWalk:
             self._unknown_era_under_current(row, row_era, self.current_era)
         else:
             self._unknown_era_first(row_idx, row, row_era)
+
+    def _is_known_label(self, version: SongVersion, row: list[_Cell], era_col: int) -> bool:
+        """The repeat of an era-less label row: same name, same notes, nothing else on the row
+        (docs/decisions.md::parser.py::_is_known_label)."""
+        name = version.name.strip().lower()
+        if name not in self.label_names or _carries_song_data(version):
+            return False
+        notes = self.label_names[name]
+        filled = sum(1 for i, c in enumerate(row) if i != era_col and c.text.strip())
+        return filled == 1 + bool(notes) and " ".join((version.notes or "").split()) == " ".join(notes.split())
 
     def _era_like(self, row_era: str) -> bool:
         # A bare number the column repeats is an album title ("21"), not a count or a date.
@@ -2210,19 +2546,39 @@ class _SheetWalk:
             self.current_era is not None and not has_multiline_name
             and self._heads_tagged(name_first_line, row_idx)
         )
-        if heads_tagged or (has_multiline_name and _looks_like_era_name(name_first_line)):
+        opens_era = has_multiline_name and _looks_like_era_name(name_first_line)
+        if opens_era and self._sub_heading_of_current(name_first_line, row_idx):
+            opens_era = False
+        if heads_tagged or opens_era:
             self._stats_less_header(row, name_val, name_first_line, heads_tagged)
         elif self.current_era is not None:
             # Single-line section label ("Other Media", "OG / Uncut Files"): a named section
             # of the current era; later song rows auto-create eras if needed.
             notes = _get_cell_text(row, self.col_map["notes"]).strip() if "notes" in self.col_map else ""
             self.current_era.sections.append(Section(name=name_first_line, notes=notes or None))
+            self.label_names.setdefault(name_first_line.lower(), notes)
             # Section-label-as-alias — see docs/decisions.md::parser.py::section-label-alias
             _register_era_keys(self.current_era, name_first_line, self.era_by_key_fallback)
         else:
             # No current era — create one from the name column (Yung Lean style trackers).
             self._open_era(Era(name=name_first_line, sections=[Section()]), name_val)
         return True
+
+    def _sub_heading_of_current(self, heading: str, row_idx: int) -> bool:
+        """Whether an era-less header row sits inside the open era: the rows below it still
+        name that era (docs/decisions.md::parser.py::_sub_heading_of_current)."""
+        era = self.current_era
+        # A version-tagged heading ("[V2]", "V2") is a sibling era's header, whatever the rows below name.
+        if era is None or id(era) not in self.header_eras or not _era_song_count(era) or _era_tag_key(heading) or _BARE_VERSION_RE.search(heading):
+            return False
+        below = _first_era_value_below(self.rows, row_idx, self.col_map.get("era", 0))
+        if not below:
+            return False
+        # Exact names only: "X (Vol. 2)" under an "X (Vol. 1)" era is a sibling, not a sub-heading.
+        value = _exact_name_key(below)
+        return value != _exact_name_key(heading) and value in {
+            _exact_name_key(n) for n in (era.name, *era.alt_names)
+        }
 
     def _heads_tagged(self, name_first_line: str, row_idx: int) -> bool:
         for era in self.eras[self.declared_upto:]:
@@ -2247,6 +2603,7 @@ class _SheetWalk:
         # matches e.g. "The Graduates". A tagged heading only aliases, so a later
         # untagged "Album" era keeps its own key.
         self._open_era(new_era, name_val, self.era_by_key_fallback if heads_tagged else None)
+        self.header_eras.add(id(new_era))
 
     def _section_or_spill(self, row: list[_Cell]) -> bool:
         """Short single-line text in a non-era cell may be a section label (Carti's
@@ -2359,8 +2716,11 @@ def parse_sheet(
         _absolutize_era_art(eras, source_url)
 
     # Step 3c: consolidate group labels within each era's sections
+    fed = frozenset(walk.fed_sections)
     for era in eras:
-        _consolidate_group_labels(era)
+        _consolidate_group_labels(era, fed)
+        _join_prefixed_songs(era)
+        _join_aliased_songs(era)
         _sort_era_versions(era)
     _reconcile_title_misreads(eras)
 
@@ -2432,6 +2792,9 @@ def _reconcile_title_misreads(eras: list[Era]) -> None:
     """
     songs = [song for era in eras for section in era.sections for song in section.songs]
     titles, family_names = _title_index(songs)
+    # An era name with a comma ("Glass Hour, Neon City") is one alias, not two.
+    titles |= {_song_match_key(n) for era in eras for n in (era.name, *(era.alt_names or []))}
+    titles.discard("")
     for song in songs:
         names = family_names.get(song.song_key or _song_match_key(song.base_name), set())
         names.discard("")
@@ -2481,6 +2844,8 @@ def _plausible_era_name(name: str) -> bool:
     """Not a pronoun, and not a description: "The album", "The debut album"."""
     words = name.split()
     if not words or words[0].lower() in _PRONOUN_LEADS:
+        return False
+    if name.strip().lower() in _PLACEHOLDER_BASE_NAMES:
         return False
     return words[0].lower() not in _DETERMINER_LEADS or (len(words) > 1 and not words[1][:1].islower())
 
@@ -2641,22 +3006,33 @@ def _opt_col(row: list[_Cell], col_map: dict[str, int], key: str) -> str | None:
 
 def _song_title(after_badge: str, title: str, alt_titles: list[str]) -> tuple[str, str | None, list[str]] | None:
     """(title, version tag, alt titles) of a name cell, or None when nothing names the song."""
-    # "(unfinished)"/"[unfinished]" is a status tag, not an alt name: move it from
-    # alt_titles to version_tag (only if no tag was found).
-    found_unfinished = any(_UNFINISHED_RE.fullmatch(t.strip()) for t in alt_titles)
-    if found_unfinished:
-        alt_titles = [t for t in alt_titles if not _UNFINISHED_RE.fullmatch(t.strip())]
+    # A bracket-only line ("[Song 2]", "[Unfinished] [Jersey Club]") is more tags, not an alias;
+    # "(unfinished)" is a status tag too. See docs/decisions.md::parser.py::_song_title.
+    tags: list[str] = []
+    kept: list[str] = []
+    for alt in alt_titles:
+        line_tag, rest = extract_version_tag(alt)
+        if line_tag and not rest:
+            tags.append(line_tag)
+        elif _UNFINISHED_RE.fullmatch(alt.strip()):
+            tags.append("Unfinished")
+        else:
+            kept.append(alt)
+    alt_titles = kept
     # Base name (tag stripped), so the UI doesn't show the tag twice.
-    version_tag, title = extract_version_tag(title)
+    title_tag, title = extract_version_tag(title)
     # A credit-only name cell leaves no title: borrow an alt title or the raw line.
     if not title:
         raw_line = next((ln.strip() for ln in after_badge.split("\n") if ln.strip()), "")
         title = alt_titles.pop(0) if alt_titles else raw_line
         if not title:
             return None
-    if found_unfinished and not version_tag:
-        version_tag = "Unfinished"
-    return title, version_tag, alt_titles
+    # Title tags first, then line tags; a repeated tag is kept once.
+    all_tags = list(dict.fromkeys(
+        "Unfinished" if t.lower() == "unfinished" else t
+        for tag in (title_tag, *tags) if tag for t in tag.split(VERSION_TAG_JOIN)
+    ))
+    return title, VERSION_TAG_JOIN.join(all_tags) or None, alt_titles
 
 
 def _song_notes(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell) -> tuple[str | None, list[str], list]:
@@ -2692,11 +3068,17 @@ def _song_sources(row: list[_Cell], sources_idx: int | None, has_link_column: bo
         line_num = src_cell.link_lines[link_idx] if link_idx < len(src_cell.link_lines) else -1
         label = src_lines[line_num].strip() if 0 <= line_num < len(src_lines) else ""
         for cleaned in _split_links(link):
-            if not has_link_column and resolve_stream_url(cleaned):
-                listen.append(cleaned)
-            else:
-                sources.append(SourceRef(label=label, url=cleaned))
+            _route_source(cleaned, label, has_link_column, sources, listen)
+    for url, line_num in _text_links(src_cell, _extract_links_from_cell(src_cell)):
+        _route_source(url, src_lines[line_num].strip(), has_link_column, sources, listen)
     return sources, listen
+
+
+def _route_source(url: str, label: str, has_link_column: bool, sources: list[SourceRef], listen: list[str]) -> None:
+    if not has_link_column and resolve_stream_url(url):
+        listen.append(url)
+    else:
+        sources.append(SourceRef(label=label, url=url))
 
 
 def _song_availability(row: list[_Cell], col_map: dict[str, int]) -> tuple[str, str, bool | None, int | None]:
@@ -2716,9 +3098,12 @@ def _song_availability(row: list[_Cell], col_map: dict[str, int]) -> tuple[str, 
 def _song_links(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell, source_listen: list[str]) -> list[str]:
     """The links cell, alternate links cell, Sources listen links and the notes cell,
     merged in that order without duplicates."""
+    cells = {key: _get_cell(row, col_map[key]) for key in ("links", "alt_links") if key in col_map}
+    # Typed URLs are checked against every href of the row, not only their own cell's.
+    held = [u for cell in (*cells.values(), notes_cell) for u in _extract_links_from_cell(cell)] + source_listen
+
     def column_links(key: str) -> list[str]:
-        idx = col_map.get(key)
-        return _extract_links_from_cell(_get_cell(row, idx)) if idx is not None else []
+        return _cell_links(cells[key], held) if key in cells else []
 
     return list(dict.fromkeys(
         column_links("links") + column_links("alt_links") + source_listen + _extract_links_from_cell(notes_cell)
@@ -2734,11 +3119,34 @@ def _move_unplayable_to_sources(links: list[str], sources: list[SourceRef]) -> l
     return [u for u in links if playable[u]]
 
 
+_LINK_COLUMNS = ("name", "notes", "links", "alt_links", "sources")
+
+
+def _add_stray_sources(row: list[_Cell], col_map: dict[str, int], sources: list[SourceRef]) -> None:
+    """A no-audio row keeps a hyperlink from any other cell as a source (docs/decisions.md::parser.py::sources-as-links)."""
+    claimed = {col_map.get(key) for key in _LINK_COLUMNS}
+    known = {s.url for s in sources}
+    for idx, cell in enumerate(row):
+        if idx in claimed:
+            continue
+        lines = cell.text.split("\n")
+        for link_idx, raw in enumerate(cell.links):
+            line_num = cell.link_lines[link_idx] if link_idx < len(cell.link_lines) else -1
+            label = lines[line_num].strip() if 0 <= line_num < len(lines) else ""
+            for url in _split_links(raw):
+                if url not in known:
+                    known.add(url)
+                    sources.append(SourceRef(label=label, url=url))
+
+
 def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | None:
     """Parse a song data row into a SongVersion."""
     raw_name = _get_cell_text(row, col_map.get("name", 1))
-    if not raw_name:
+    # An invisible-only name is an unnamed row: kept as a placeholder when it holds data.
+    unnamed = not raw_name and _get_cell(row, col_map.get("name", 1)).emptied
+    if not raw_name and not unnamed:
         return None
+    raw_name = raw_name or "???"
 
     badge, after_badge = extract_badge(raw_name)
     # Parse credits and alt titles from the multi-line name
@@ -2760,15 +3168,16 @@ def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | 
     avail_text, quality_text, streaming, rating = _song_availability(row, col_map)
     if _has_no_audio(avail_text, quality_text):
         merged_links = _move_unplayable_to_sources(merged_links, sources)
+        _add_stray_sources(row, col_map, sources)
 
-    return SongVersion(
+    version = SongVersion(
         name=title,
         version_tag=version_tag,
         badge=badge,
         featuring=song_credits.featuring,
         producers=producers,
         credited_artists=_opt_col(row, col_map, "credited_artists"),
-        engineer=_opt_col(row, col_map, "engineer"),
+        engineer=song_credits.engineer or _opt_col(row, col_map, "engineer"),
         collaboration=song_credits.collaboration,
         refs=song_credits.refs,
         director=song_credits.director,
@@ -2791,6 +3200,7 @@ def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | 
         preview_date=_opt_col(row, col_map, "preview_date"),
         type=_opt_col(row, col_map, "type"),
     )
+    return version if _has_song_data(version) or not unnamed else None
 
 
 _NO_AUDIO_AVAILABILITY = frozenset({"rumored", "rumoured", "confirmed"})
@@ -2816,7 +3226,28 @@ def _playable_no_audio(url: str) -> bool:
 
 # Base names that mark an UNKNOWN song: distinct mystery tracks, never grouped
 # as versions of one song.
-_PLACEHOLDER_BASE_NAMES = frozenset({"???", "??", "?", "unknown", "untitled", "tba", "n/a"})
+# Mirrored by iOS Song.placeholderBaseNames; tests/unit/test_song_identity.py pins this set.
+_PLACEHOLDER_BASE_NAMES = frozenset(
+    {"???", "??", "?", "unknown", "untitled", "tba", "n/a", "multiple unknown"}
+)
+# "Unknown [A Collaborations]": a labelled mystery entry, one track per row.
+_UNKNOWN_LABEL_RE = re.compile(r"unknown\s+\[[^\]]+\]", re.IGNORECASE)
+
+
+def _is_placeholder_name(name: str) -> bool:
+    """True for an unknown track once decoration is gone: leading symbols, an
+    "Artist - " prefix, a trailing "*", surrounding "[]" (see docs/decisions.md)."""
+    named = strip_leading_symbols(name).strip()
+    if named.endswith(" -"):  # "Artist -": the title never made it into the cell
+        return True
+    core = named.rpartition(" - ")[2].strip().rstrip("*").strip()
+    if core.startswith("[") and core.endswith("]"):
+        core = core[1:-1].strip()
+    return (
+        core.lower() in _PLACEHOLDER_BASE_NAMES
+        or (bool(core) and not core.strip("?"))
+        or bool(_UNKNOWN_LABEL_RE.fullmatch(core))
+    )
 
 
 def _sort_era_versions(era: Era) -> None:
@@ -2840,26 +3271,123 @@ def _sort_era_versions(era: Era) -> None:
             ]
 
 
+_ENGINEER_ALT_RE = re.compile(r"eng(?:ineer)?\b\.?\s", re.IGNORECASE)
+
+
+def _grouping_alts(version: SongVersion) -> list[str]:
+    """Alt titles that can name a song: not a credit ("prod. X", "engineer. X") and a key of 3+ chars."""
+    return [
+        a for alt in version.alt_titles or []
+        if (a := alt.strip()) and len(_song_match_key(a)) >= 3
+        and not _CREDIT_PART_RE.match(a) and not _ENGINEER_ALT_RE.match(a) and not _is_placeholder_name(a)
+    ]
+
+
 def _add_placeholder_version(
     era: Era, version: SongVersion, base_key: str, song_index: dict[tuple[int, str], Song]
 ) -> None:
     """A placeholder name groups by a fan-made alt title; without one the row is its own Song."""
-    alts = [a.strip().lower() for a in (version.alt_titles or []) if a.strip()]
+    alts = _grouping_alts(version)
     if not alts:
         # No fan-made identity — song_key stays empty (no cross-era link).
         era.sections[-1].songs.append(Song(base_name=base_key, versions=[version]))
         return
     # Any shared alt title joins the group — a row listing several alts
-    # bridges renames (e.g. '???. Bon Iver' later known as 'Time2Time').
-    alt_keys = [(id(era), f"alt::{a}") for a in alts]
-    song = next((song_index[k] for k in alt_keys if k in song_index), None)
+    # bridges renames (e.g. '???. Bon Iver' later known as 'Time2Time'). The real key
+    # comes first, so "??? (Alt)" and a titled "Alt" row end as one Song in either order.
+    real_keys = [(id(era), _song_match_key(a)) for a in alts]
+    alt_keys = [(id(era), f"alt::{a.lower()}") for a in alts]
+    song = next((song_index[k] for k in (*real_keys, *alt_keys) if k in song_index), None)
     if song is None:
-        song = Song(base_name=base_key, song_key=_song_match_key(alts[0]), versions=[version])
+        song = Song(base_name=base_key, song_key=real_keys[0][1], versions=[version])
         era.sections[-1].songs.append(song)
     else:
         song.versions.append(version)
-    for k in alt_keys:
+    for k in (*real_keys, *alt_keys):
         song_index.setdefault(k, song)
+
+
+def _producer_names(song: Song) -> set[str]:
+    return {
+        n.strip().lower()
+        for v in song.versions for n in re.split(r"[,&;]", v.producers or "") if n.strip()
+    }
+
+
+_PREFIX_SEP_RE = re.compile(r"\s[-\u2010-\u2015]\s")
+
+
+def _join_prefixed_songs(era: Era) -> None:
+    """Join "artist - title" into "title" when the era has both and they share a producer.
+
+    See docs/decisions.md::parser.py::_join_prefixed_songs.
+    """
+    songs = [s for sec in era.sections for s in sec.songs]
+    by_key = {s.song_key: s for s in songs if s.song_key}
+    for song in songs:
+        head, sep, tail = song.song_key.partition(" - ")
+        twin = by_key.get(tail) if sep and head else None
+        if twin is None or twin is song or not twin.versions or not song.versions:
+            continue
+        if _producer_names(song) & _producer_names(twin):
+            twin.versions.extend(song.versions)
+            song.versions = []
+            if _is_placeholder_name(twin.base_name):
+                twin.base_name = _PREFIX_SEP_RE.split(song.base_name.strip(), maxsplit=1)[-1]
+    for sec in era.sections:
+        sec.songs = [s for s in sec.songs if s.versions]
+
+
+_PAREN_ALIAS_RE = re.compile(r"\(([^()]+)\)\Z")
+_VARIANT_WORD_RE = re.compile(r"\b(?:remix|bootleg|mix|edit|version|live|cover|flip|rework)\b", re.IGNORECASE)
+
+
+def _unprefixed(key: str) -> str:
+    """A song key without its "artist - " prefix."""
+    return key.partition(" - ")[2] or key
+
+
+def _join_aliased_songs(era: Era) -> None:
+    """Join "Title (Alias)" into the song keyed or aliased "Alias" when the era has one and
+    Title is that song's name or alias too.
+
+    See docs/decisions.md::parser.py::_join_aliased_songs.
+    """
+    songs = [s for sec in era.sections for s in sec.songs]
+    by_key = {s.song_key: s for s in songs if s.song_key}
+    by_alias = {_song_match_key(a): s for s in songs for v in s.versions for a in _grouping_alts(v)}
+    found: dict[int, list[tuple[Song, Song, str, str]]] = {}
+    for song in songs:
+        base = song.base_name.strip()
+        m = _PAREN_ALIAS_RE.search(base)
+        alias_key = _song_match_key(m.group(1)) if m else ""
+        target = by_key.get(alias_key) or by_alias.get(alias_key)
+        # A tag-like or remix-like paren ("(Instrumental)", "(Nova Remix)") describes a variant; it names no song.
+        if not m or not alias_key or target is None or target is song or not song.versions or not target.versions:
+            continue
+        if extract_version_tag(f"[{m.group(1).strip()}]")[0] or _VARIANT_WORD_RE.search(m.group(1)):
+            continue
+        head = base[:m.start()].strip()
+        # The head must be the target's own name or alias, or the paren is just a generic song's name.
+        names = {target.song_key, *(_song_match_key(a) for v in target.versions for a in _grouping_alts(v))}
+        names |= {_unprefixed(n) for n in names}
+        if head and not _is_placeholder_name(head) and _unprefixed(_song_match_key(head)) not in names:
+            continue
+        found.setdefault(id(target), []).append((song, target, head, m.group(1).strip()))
+    for group in found.values():
+        # An alias names one song: several different titles sharing it means a descriptor.
+        heads = {_unprefixed(_song_match_key(head)) for _, _, head, _ in group}
+        if len(heads) > 1:
+            continue
+        for song, target, head, alias in group:
+            for v in song.versions:
+                v.name = head or alias
+                if head and alias not in v.alt_titles:
+                    v.alt_titles.append(alias)
+            target.versions.extend(song.versions)
+            song.versions = []
+    for sec in era.sections:
+        sec.songs = [s for s in sec.songs if s.versions]
 
 
 def _add_version_to_era(
@@ -2869,8 +3397,8 @@ def _add_version_to_era(
 ) -> None:
     """Add a version to the appropriate Song in the era, creating it if needed.
 
-    Versions group by ``song_key`` (version tags, case and punctuation ignored),
-    even across sections: see docs/decisions.md::parser.py::_reconcile_title_misreads.
+    Versions group by ``song_key`` (version tags, case and punctuation ignored), even
+    across sections: docs/decisions.md::parser.py::_add_version_to_era — a later version stays in the song's first section.
     New songs are added to the last (current) section. ``song_index`` maps
     (id(era), key) → Song for O(1) grouping.
 
@@ -2879,11 +3407,12 @@ def _add_version_to_era(
     """
     if not era.sections:
         era.sections.append(Section())
-    _, base_name = extract_version_tag(version.name)
+    name_tag, base_name = extract_version_tag(version.name)
     base_key = base_name.strip()
-    if base_key.lower() in _PLACEHOLDER_BASE_NAMES:
+    if _is_placeholder_name(base_key):
         _add_placeholder_version(era, version, base_key, song_index)
         return
+    base_key = _identity_name(base_key, version.version_tag, name_tag)
     song_key = _song_match_key(base_key)
     # A name of pure punctuation has an empty key; fall back to the exact text
     # rather than lumping every such row into one song.
@@ -2891,6 +3420,8 @@ def _add_version_to_era(
     song = song_index.get(key)
     if song is not None:
         song.versions.append(version)
+        if _is_placeholder_name(song.base_name):
+            song.base_name = base_key  # the titled row names a song a placeholder row opened
         return
     # Create new song in the last (current) section
     song = Song(base_name=base_key, song_key=song_key, versions=[version])
@@ -2938,18 +3469,31 @@ def _badge_for_entry(entry: MiscEntry, tab_default: Badge) -> Badge:
     return tab_default
 
 
-def _badge_target(song: Song, entry_tag: str | None) -> SongVersion:
+def _tag_parts(tag: str | None) -> frozenset[str]:
+    return frozenset(p.strip().lower() for p in (tag or "").split(VERSION_TAG_JOIN) if p.strip())
+
+
+def _version_key(version: SongVersion) -> str:
+    """The key a version's own name gives, prefix and descriptive tags included."""
+    name_tag, base = extract_version_tag(version.name)
+    return _song_match_key(_identity_name(base, version.version_tag, name_tag))
+
+
+def _badge_target(song: Song, entry_tag: str | None, entry_key: str = "") -> SongVersion:
     """The version a highlight-tab row is talking about.
 
-    Highlight tabs name a specific take ("⭐ Gotta Pose [V1]"), so match the tag;
-    fall back to the first version when the row has no tag, or one this song lacks.
+    Highlight tabs name a specific take ("⭐ Gotta Pose [V1]"): narrow to the versions named
+    like the row, then match the tag as a set of parts (the exact set, else one holding all
+    its parts); fall back to the first of them. See docs/decisions.md::parser.py::_badge_target.
     """
-    if entry_tag:
-        wanted = entry_tag.strip().lower()
-        for version in song.versions:
-            if (version.version_tag or "").strip().lower() == wanted:
-                return version
-    return song.versions[0]
+    pool = [v for v in song.versions if entry_key and _version_key(v) == entry_key] or song.versions
+    wanted = _tag_parts(entry_tag)
+    if wanted:
+        exact = next((v for v in pool if _tag_parts(v.version_tag) == wanted), None)
+        found = exact or next((v for v in pool if wanted <= _tag_parts(v.version_tag)), None)
+        if found is not None:
+            return found
+    return pool[0]
 
 
 def _badge_song_index(artist: Artist) -> tuple[dict[tuple[str, str], Song], dict[str, list[Song]]]:
@@ -2961,20 +3505,23 @@ def _badge_song_index(artist: Artist) -> tuple[dict[tuple[str, str], Song], dict
         for song in (song for section in era.sections for song in section.songs):
             _, song_name = extract_badge(song.base_name)
             song_key = _song_match_key(song_name)
-            if song_name.strip().lower() in _PLACEHOLDER_BASE_NAMES or not song_key:
+            if _is_placeholder_name(song_name) or not song_key:
                 continue
-            by_era_and_name.setdefault((era_key, song_key), song)
-            by_name.setdefault(song_key, []).append(song)
+            # A prefix-joined song also answers to the "artist - title" names of its versions.
+            for key in dict.fromkeys([song_key, *(_version_key(v) for v in song.versions)]):
+                if key:
+                    by_era_and_name.setdefault((era_key, key), song)
+                    by_name.setdefault(key, []).append(song)
     return by_era_and_name, by_name
 
 
 def _badge_entry_target(
     entry: MiscEntry, by_era_and_name: dict[tuple[str, str], Song], by_name: dict[str, list[Song]]
-) -> tuple[Song, str | None] | None:
-    """The unbadged song a highlight entry names, with the entry's version tag."""
+) -> tuple[Song, str | None, str] | None:
+    """The unbadged song a highlight entry names, with the entry's version tag and title key."""
     _, entry_name = extract_badge(entry.name)
     entry_tag, base_name = extract_version_tag(entry_name)
-    song_key = _song_match_key(base_name)
+    song_key = _song_match_key(_identity_name(base_name, entry_tag))
     if not song_key:
         return None
     song = by_era_and_name.get((_era_match_key(entry.era_name), song_key))
@@ -2983,7 +3530,7 @@ def _badge_entry_target(
         song = candidates[0]
     if song is None or not song.versions or any(v.badge is not None for v in song.versions):
         return None
-    return song, entry_tag
+    return song, entry_tag, song_key
 
 
 def apply_badge_tabs(
@@ -3005,8 +3552,8 @@ def apply_badge_tabs(
         for entry in entries if tab_default is not None else ():
             target = _badge_entry_target(entry, by_era_and_name, by_name)
             if target is not None:
-                song, entry_tag = target
-                _badge_target(song, entry_tag).badge = _badge_for_entry(entry, tab_default)
+                song, entry_tag, entry_key = target
+                _badge_target(song, entry_tag, entry_key).badge = _badge_for_entry(entry, tab_default)
                 applied += 1
     return applied
 
@@ -3044,6 +3591,34 @@ _MISC_COLUMN_ALIASES = {
     "link(s)": "links",
     "link": "links",
     "sources": "links",  # Travis Stems' link column
+    "main links": "links",
+    "main link": "links",
+    "streaming links": "links",
+    "streaming link": "links",
+    "download links": "links",
+    "download link": "links",
+    "alternate links": "alt_links",
+    "alternate link": "alt_links",
+    "alt links": "alt_links",
+    "alt link": "alt_links",
+    "alt. links": "alt_links",
+    "alt. link": "alt_links",
+    "mirror links": "alt_links",
+    "mirror link": "alt_links",
+    "availability": "available",
+    "availablity": "available",  # sic
+    "availablitity": "available",  # sic
+    "available?": "available",
+    "available type": "available",
+    "released / unreleased": "available",
+    "surface date": "date",
+    "surfaced date": "date",
+    "release / leak date": "date",
+    "release/leak date": "date",
+    "streaming?": "streaming",
+    "on streaming?": "streaming",
+    "lenght": "length",  # sic
+    "track lenght": "length",  # sic
     # Deliberately unmapped (no MiscEntry field, dropped): BPM, Key
     # (Ye/Kendrick Stems), Made By/Creator (Fakes).
 }
@@ -3097,6 +3672,9 @@ def _misc_header(rows: list[list[_Cell]]) -> tuple[int, dict[str, int]]:
         candidate: dict[str, int] = {}
         for c_idx, cell in enumerate(row):
             canonical = _MISC_COLUMN_ALIASES.get(_misc_header_key(cell.text))
+            if canonical in ("links", "alt_links"):
+                # Every link column is read: the first is links, the rest alt_links.N.
+                canonical = "links" if "links" not in candidate else f"alt_links.{c_idx}"
             if canonical and canonical not in candidate:
                 candidate[canonical] = c_idx
         # A name column plus any second content signal qualifies — "date"
@@ -3131,17 +3709,12 @@ def _misc_known_eras(
 
 
 def _misc_links(row: list[_Cell], col_map: dict[str, int]) -> list[str]:
-    """Parsed <a href> targets, else URL-ish text."""
-    links_idx = col_map.get("links", -1)
-    if not 0 <= links_idx < len(row):
-        return []
-    cell = row[links_idx]
-    links = [l for raw in cell.links for l in _split_links(raw)]
-    if not links:
-        text = cell.text.strip()
-        if text.startswith(("http://", "https://")):
-            links = _split_links(text)
-    return [l for l in links if l]
+    """Parsed <a href> targets and URLs typed in the cell."""
+    out: list[str] = []
+    for field, idx in sorted(col_map.items(), key=lambda kv: kv[1]):
+        if field.startswith(("links", "alt_links")) and idx < len(row):
+            out += [u for u in _cell_links(row[idx]) if u not in out]
+    return out
 
 
 def _misc_optional(field: str, val: str) -> str | None:
@@ -3152,6 +3725,23 @@ def _misc_optional(field: str, val: str) -> str | None:
     if field == "length" and not (_looks_like_date(val) or (val and len(val) <= 5)):
         return None
     return val or None
+
+
+# An era banner's blurb sits in the Availability column: long, a URL, or "(" plus a date.
+_MAX_AVAILABLE_LEN = 60
+_BANNER_AVAILABLE_RE = re.compile(r"^\(\s*(?:\d|[a-z]{3,9}\.?\s+\d)", re.IGNORECASE)
+_AVAILABILITY_WORD_RE = re.compile(
+    r"\b(?:full|snippets?|og|partial|unavailable|available|confirmed|rumou?red|n/?a|released|"
+    r"unreleased|leaked|self-bounce|yes|no|lq|hq|cdq|tagged|preview|stream\w*)\b", re.IGNORECASE
+)
+
+
+def _is_availability(val: str, has_other_data: bool) -> bool:
+    """Availability text, not an era blurb: a short non-URL value that is vocabulary,
+    or any short value on a row that carries other track data."""
+    if len(val) > _MAX_AVAILABLE_LEN or val.startswith("http") or _BANNER_AVAILABLE_RE.match(val):
+        return False
+    return has_other_data or bool(_AVAILABILITY_WORD_RE.search(val))
 
 
 class _MiscWalk:
@@ -3247,19 +3837,28 @@ class _MiscWalk:
         def opt(field: str) -> str | None:
             return _misc_optional(field, self._text(row, field))
 
+        date, length, quality = opt("date"), opt("length"), opt("quality")
+        streaming = {"yes": True, "no": False}.get(self._text(row, "streaming").lower())
+        links = _misc_links(row, self.col_map)
+        notes, available = opt("notes"), opt("available")
+        other_data = bool(date or length or quality or links or streaming is not None)
+        if available and not _is_availability(available, other_data):
+            # A blurb is no availability; a row kept by other data keeps its text in notes.
+            notes = (notes or available) if other_data else notes
+            available = None
         return MiscEntry(
             era_name=self.current_era,
             row_index=len(self.entries),
             section=self.current_section,
             name=first_line,
-            notes=opt("notes"),
+            notes=notes,
             entry_type=opt("entry_type"),
-            date=opt("date"),
-            length=opt("length"),
-            available=opt("available"),
-            quality=opt("quality"),
-            streaming={"yes": True, "no": False}.get(self._text(row, "streaming").lower()),
-            links=_misc_links(row, self.col_map),
+            date=date,
+            length=length,
+            available=available,
+            quality=quality,
+            streaming=streaming,
+            links=links,
             source_tab=self.kind,
         )
 
@@ -3398,8 +3997,8 @@ class _ArtCollector:
         result = ArtMap()
         for key, info in self.era_info.items():
             chosen = info["cover"] or info["first"]
-            if chosen and source_url and not urlparse(chosen).netloc:
-                chosen = urljoin(source_url, chosen)
+            if chosen and source_url:
+                chosen = _resolve_art_url(chosen, source_url)
             if chosen:
                 result[key] = chosen
         # Also file each entry under its version-stripped key (first versioned entry wins),

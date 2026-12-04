@@ -635,7 +635,39 @@ neither one is the truth, so the sheet labels the tracker's figures and never mi
 
 ## CreditNames.swift::split — separator rules
 
-Credit fields are split on `,` `&` `+` `/` `;` and on whole-word ` x ` and ` and `, case-insensitive. The word separators need the spaces, so "Maxwell", "Alexander" and "Brandon" stay whole. A leading `feat.`, `ft.`, `prod.` or `prod. by` is removed from each part, and `???` is dropped as a placeholder. The shortcut: a comma inside a name ("Tyler, The Creator") splits it. A known-names list would fix that, and is the upgrade if users report it.
+Credit fields are split on `,` `&` `+` `/` `;` and on whole-word ` x `, case-insensitive. The word separator needs the spaces, so "Maxwell", "Alexander" and "Brandon" stay whole. ` and ` is not a separator: the backend keeps such a name whole, and "X and the Y" is a band, so splitting made two pages for one producer. A leading `feat.`, `ft.`, `prod.` or `prod. by` is removed from each part, and `???` is dropped as a placeholder. `CreditNames.key` goes through `Song.nameKey`, which drops Unicode format characters (U+200B, U+FEFF, …): an invisible character never makes a second page. The shortcut: a comma inside a name ("Tyler, The Creator") splits it. A known-names list would fix that, and is the upgrade if users report it.
+
+## Models.swift::placeholder-mirror — same set, same normalisation as the backend
+
+`Song.isPlaceholderName` mirrors `_is_placeholder_name` (leaksheet/parser.py): leading symbols and spaces go (a line break ends the run), a trailing ` -` is a placeholder, the text after the last ` - ` is the core, a trailing `*` and surrounding `[]` go, then the core is a name in `placeholderBaseNames`, all `?`, or `Unknown [Label]`. The set copy in `LeakSheetBatchEightTests` and the spelling table pin it; change both sides together.
+
+## FavouritesManager.swift::linkless-discriminator — telling link-less placeholders apart
+
+A placeholder name identifies nothing, so its favourite key carries a discriminator. The first link stays the discriminator wherever there is one, so existing keys are unchanged. A link-less row (about 150 songs) takes its first OG filename (`og:` prefix), else its notes (`notes:` prefix); a row with neither still shares one key per era. `migratingPlaceholderKeys` re-keys a stored link-less favourite by the same rule, so the one entry that used to heart every sibling lands on its own song. The history key uses the same function. A placeholder song counts as favourited when a stored key equals the key of ANY of its versions (`FavouritesManager.favouriteKeys`), and a tap removes every such entry, so a refresh that adds a better version, reorders versions or changes the host allowlist keeps the heart and never creates a duplicate. New saves use `Song.keyVersion` (the best of all versions, playable first); the entry stores it as `primaryVersion`, which the migration reads. The version-level paths (player, details sheet, menus) resolve the owning song through `placeholderGroups`, which `noteSongs` fills when a tracker loads (a placeholder's title names no song to look up), and use the same rule; a version whose song is not registered stands alone.
+
+## SongVersion.swift::derivedBaseName — the parser's base name from a bare version
+
+The parser names a song `base_name` + the descriptive tags ("Moon Tape [Music Video]"), while a version carries the bare title and its tags in `version_tag`. `derivedBaseName` strips every tag the name holds (a Swift copy of `VERSION_TAG_PATTERN`, case-insensitive), appends the descriptive ones from the name and `version_tag` in the backend's order (sorted by lower-case tag, each once), and leaves a placeholder name bare. `Fixtures/base_names.json` (tests/parse/test_base_name_contract.py) holds the backend's answer for every tag class and the `DESCRIPTIVE_TAGS` list; regenerate it after a change on either side.
+
+## ListeningHistory.swift::key-migration — stored history follows the key shape
+
+A version key changed twice: descriptive tags joined the name part ("x" became "x [music video]"), and a link-less placeholder gained an `og:`/`notes:` discriminator. `ListeningHistory.migrating` runs on load and saves when it changed anything. Descriptive keys are rewritten from the key text alone (plays and recent ids), so tallies beyond the recent list survive. A link-less placeholder's old key was shared by its siblings and names no version, so a recent row receives a copy of the tally only when it is the single row on that key (never a guess shared by two), and the old key stays. It is idempotent: a key in the new shape maps to itself and a tally never overwrites one already under the new key.
+
+## DesignTokens.swift::availability-vocabulary — wording the trackers use beyond the badge names
+
+`availabilityRules` is first-match. `unconfirmed` and `unrecorded` sit before `confirmed` (which "unconfirmed" contains), and the era tally skips `unconfirmed` for the same reason. Closest existing variants: Unconfirmed and Questionable → rumored, Unrecorded → unavailable, Self-Bounce and Vocals Only → stem, Instrumental → beat only, Incomplete → partial, Master File → OG file, Multiple → conflicting (owner may repick Multiple and Vocals Only). `qualityVariant` reads Inaudible and Performance as recordings.
+
+## FilterPipeline+Helpers.swift::lead-date — one date out of a free-text cell
+
+`parseLeakDate` reads the first line starting `O:` (else the first line), without an `O:`/`C:` label, a `<` `>` `~` `≈` or `c.` prefix, or a trailing `?`/`*`; `Mon, YYYY` is `Mon YYYY`, and a day range ("Jan 4/5, 2025", "Jan 4-5, 2025") is its first day. Only then do the exact formats and the year fallback run. The version row folds a multi-line value onto one line (`DisplayValue.line`).
+
+## DisplayValue.swift::known — one "nothing to show" check
+
+Rows, the detail grid and the TV detail drop a blank cell, `N/A` and `?:??` through `DisplayValue.known`. Other free text ("Spring", "??") is shown as written.
+
+## SongRowView.swift::SongPlayControl — no playable link
+
+A version whose links are all on hosts the app cannot play (`hasOnlyUnplayableLinks`) shows a muted `play.slash` with a "No playable link" label where the play button would be. The Mac row shows the same symbol in its hover controls, which already own the Play slot. There is no new resolver, and `HostHealthStore` still covers hosts the app does play.
 
 ## ListeningHistory.swift::key-shape — why a version key carries the file link for placeholders
 
@@ -696,3 +728,9 @@ headers, wrapped badges) the content then shifts under the pointer. A change tha
 outside the `List` leaves the table alone, so the selection lives in `MacListSelection`, the
 row background and the VoiceOver trait read it in their own views, and Up/Down are handled
 with `onKeyPress` plus `ScrollViewReader`.
+
+## SongResolver.swift::owner-index — one loaded tracker answers "which song is this?"
+
+The backend now joins `Artist - Title`, strips leading symbols, renames a placeholder a titled row joins and moves version tags into `version_tag`, so a version's own name no longer gives its song. `SongResolver(artist:)` is built when a tracker loads (`FavouritesManager.noteSongs`, `ListeningHistory.noteSongs`; the view model builds its own `versionOwners` in `Precomputed`). `owners` maps `SongVersion.ownerKey(era:)` (era, name, tag, discriminator) to the owning song's base name and favourite discriminators; the version-level favourite paths and `crossEraRefs` read it and derive the name only when the tracker is not loaded. The same index migrates stored shapes by matching, never by rewriting text: a stored favourite resolves to the one song with the same title (symbols, non-descriptive tags and an `Artist - ` prefix ignored, descriptive tags kept, so "X" and "X [Music Video]" stay two songs), a stored history key to the one version with the same title and tag set, and a placeholder by its file (links with a `google.com/url` wrapper unwrapped, OG names without a `#1:` lead-in, notes). Zero or several matches leave the entry as stored; an entry landing on a key already stored folds into it. A run is idempotent: keys the tracker produces now are skipped. The earlier text migrations still run at launch; this pass runs after them.
+
+Ambiguity and cost (SongResolver.swift::owner-index, continued): an owner key (era, name, tag, discriminator) that two different songs claim, such as link-less `???` namesakes, resolves to no owner, in `SongResolver.owners` and the view model's `versionOwners` alike (`Claims`), so those versions keep the derived-name behaviour instead of taking the last song's favourite. The owner index is the only eager part (no regex per version); the migration indexes are built on first use, and `noteSongs` touches them only when stored favourites or history exist for the tracker. TrackerLoader builds one `SongResolver` per load for both stores. A recent row that alone claims a shared link-less history key takes that tally by move, so it is neither duplicated nor retried.

@@ -10,14 +10,16 @@ scanner. The stream and image paths were hardened in the 2026-07-21 pass;
 
 import pytest
 
-from src import fetcher
-from src.config import (
+from leaksheet import config, fetcher
+from leaksheet.config import (
+    TRACKER_HOST_REFRESH_INTERVAL,
+    curated_host_allowed,
     _image_host_allowed,
     register_tracker_hosts,
     sheet_host_allowed,
     tracker_hosts_are_stale,
 )
-from src.fetcher import InvalidURLError, _assert_sheet_host_allowed
+from leaksheet.fetcher import InvalidURLError, _assert_sheet_host_allowed
 
 
 @pytest.fixture(autouse=True)
@@ -70,6 +72,18 @@ class TestAllowlistMembership:
         assert tracker_hosts_are_stale()
         register_tracker_hosts([])
         assert not tracker_hosts_are_stale()
+
+    def test_staleness_starts_strictly_after_the_interval(self, monkeypatch):
+        monkeypatch.setattr(config, "_tracker_hosts_at", 1000.0)
+        monkeypatch.setattr(config.time, "time", lambda: 1000.0 + TRACKER_HOST_REFRESH_INTERVAL)
+        assert not tracker_hosts_are_stale()
+        monkeypatch.setattr(config.time, "time", lambda: 1000.001 + TRACKER_HOST_REFRESH_INTERVAL)
+        assert tracker_hosts_are_stale()
+
+    def test_an_unset_env_var_allows_no_extra_host(self):
+        # A placeholder default in place of the empty one would whitelist that placeholder.
+        assert not sheet_host_allowed("xxxx")
+        assert not curated_host_allowed("xxxx")
 
 
 class TestFetcherGuard:
@@ -128,7 +142,7 @@ class TestFetcherGuard:
 
 class TestSheetsClientTransport:
     def test_sheets_client_uses_the_public_only_transport(self, monkeypatch):
-        from src.streaming import PublicOnlyAsyncTransport
+        from leaksheet.streaming import PublicOnlyAsyncTransport
 
         monkeypatch.setattr(fetcher, "_sheets_client", None)
         client = fetcher._get_sheets_client()
@@ -156,7 +170,7 @@ class TestHostHarvesting:
     )
 
     def test_only_real_tracker_rows_contribute_hosts(self):
-        from src.parser import parse_artistgrid_csv
+        from leaksheet.parser import parse_artistgrid_csv
 
         register_tracker_hosts([e.url for e in parse_artistgrid_csv(self.FEED)])
         assert sheet_host_allowed("newone.net")

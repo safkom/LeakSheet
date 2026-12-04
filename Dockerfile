@@ -10,7 +10,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-cache
 
-COPY src ./src
+COPY leaksheet ./leaksheet
 
 # The venv uv builds, so `gunicorn` and `python` below resolve to it.
 ENV PATH="/app/.venv/bin:$PATH"
@@ -31,7 +31,7 @@ HEALTHCHECK --interval=5m --timeout=5s --retries=3 --start-period=60s --start-in
 #   rate limiter and in-process caches are per worker.
 # --max-requests 1000 (+jitter): recycling bounds lxml arena fragmentation; the
 #   jitter keeps all three workers from recycling at once.
-CMD ["gunicorn", "src.api:app", \
+CMD ["gunicorn", "leaksheet.api:app", \
      "--worker-class", "uvicorn_worker.UvicornWorker", \
      "--workers", "3", "--timeout", "90", "--graceful-timeout", "30", \
      "--max-requests", "1000", "--max-requests-jitter", "100", \

@@ -29,16 +29,19 @@ dev = [
     "pytest-asyncio>=0.23",
     "coverage[toml]>=7.0",
     "ruff>=0.14",
+    "mutmut==3.8.1",
+    "hypothesis>=6.170.17",
+    "schemathesis>=4.34.2",
 ]
 
 [tool.uv]
-# The app runs from source (`from src.x`, via pythonpath below) and is never
-# installed; a build backend would publish a top-level package named `src`.
+# The app runs from source (`from leaksheet.x`, via pythonpath below) and is never
+# installed: the image copies leaksheet/ and runs it in place.
 package = false
 
 [tool.ruff]
 target-version = "py314"
-extend-exclude = [".cache", "Trackers", "web", "LeakSheet-iOS"]
+extend-exclude = [".cache", "Trackers", "web", "LeakSheet-iOS", "mutants"]
 
 [tool.ruff.lint]
 # Correctness only: pyflakes, the pycodestyle error classes that are bugs, bugbear's
@@ -49,14 +52,14 @@ select = ["E4", "E7", "E9", "F", "B", "RUF100"]
 ignore = ["E741"]
 
 [tool.ruff.lint.per-file-ignores]
-# Dev scripts put the repo root on sys.path before importing src.
+# Dev scripts put the repo root on sys.path before importing leaksheet.
 "scripts/**" = ["E402"]
 "tests/tools/**" = ["E402"]
 
 [tool.pytest.ini_options]
 minversion = "7.0"
 testpaths = ["tests"]
-# Import `src` as a top-level package without installing the project.
+# Import `leaksheet` as a top-level package without installing the project.
 pythonpath = ["."]
 # Coroutine tests need no per-test @pytest.mark.asyncio decorator.
 asyncio_mode = "auto"
@@ -70,10 +73,24 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["src"]
+source = ["leaksheet"]
 branch = true
 omit = ["tests/*", "scripts/*"]
 
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+
+[tool.mutmut]
+# Mutation testing: see AGENTS.md (commands) and docs/decisions.md::pyproject.toml::tool.mutmut.
+source_paths = ["leaksheet/"]
+# test_ops_config reads nginx/compose/deploy files and exercises no package code.
+pytest_add_cli_args_test_selection = [
+    "tests/unit", "tests/parse", "tests/fetch", "tests/api",
+    "--ignore=tests/unit/test_ops_config.py", "--ignore=tests/api/test_schema_fuzz.py",
+]
+mutate_only_covered_lines = true
+# Repo files some tests read: tool imports and the Swift contract fixtures.
+also_copy = ["scripts", "LeakSheet-iOS/LeakSheetTests/Fixtures"]
+# A mutated log message or level has no behaviour to kill (docs/decisions.md).
+do_not_mutate_patterns = ['logger\.(debug|info|warning|error|exception)\(']

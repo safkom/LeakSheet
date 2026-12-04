@@ -8,7 +8,7 @@ endpoint is disabled (fail closed).
 
 from __future__ import annotations
 
-import src.api as api
+import leaksheet.api as api
 
 _TOKEN = "s3cret-admin-token"
 

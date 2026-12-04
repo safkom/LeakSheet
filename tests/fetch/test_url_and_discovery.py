@@ -1,4 +1,4 @@
-"""Pure-function unit tests for URL handling and tab discovery in src.fetcher.
+"""Pure-function unit tests for URL handling and tab discovery in leaksheet.fetcher.
 
 No network: these exercise the deterministic helpers that decide which sheet tab
 becomes the main tracker. The end-to-end wiring is covered in test_tab_selection.
@@ -7,9 +7,13 @@ becomes the main tracker. The end-to-end wiring is covered in test_tab_selection
 from __future__ import annotations
 
 
-from src.fetcher import (
+import pytest
+
+from leaksheet.fetcher import (
+    InvalidURLError,
     _build_sheet_html_url,
     _clean_tab_name,
+    _decode_js_string,
     _discover_gids,
     _discover_named_tabs,
     _extract_gid_from_url,
@@ -55,6 +59,19 @@ class TestNormalizeUrl:
 
     def test_custom_domain_path_preserved(self):
         assert _normalize_url("https://yetracker.net/other") == "https://yetracker.net/other"
+
+
+    def test_a_malformed_url_is_rejected_with_the_url_in_the_message(self):
+        with pytest.raises(InvalidURLError, match=r"^Invalid URL: https://\[::1/x$"):
+            _normalize_url("https://[::1/x")
+
+    def test_a_url_without_a_host_keeps_an_empty_host(self):
+        # Pins malformed input: no placeholder host is invented for it.
+        assert _normalize_url("https:///x") == "https:///x"
+        assert _normalize_url("https://:8080/x") == "https://:8080/x"
+
+    def test_host_case_userinfo_default_port_and_fragment_do_not_mint_new_keys(self):
+        assert _normalize_url("http://user@Ex.Example:80/a#frag") == "http://ex.example/a"
 
 
 class TestSheetIdAndGid:
@@ -152,6 +169,11 @@ class TestDiscoveryUnescaping:
         js = 'items.push({name: "\\ud83c Broken", pageUrl: "x", gid: "9"});'
         tabs = _discover_named_tabs(js)
         assert "9" in tabs  # name survives in some readable form
+
+    def test_lone_surrogates_are_dropped_and_their_neighbours_kept(self):
+        # Both ends of the surrogate range go; the code points just outside stay.
+        lone = _decode_js_string("\\uD7FFa\\uD800b\\uDFFFc\\uE000")
+        assert lone == "\ud7ffabc\ue000"
 
 
 class TestTabNameCleaning:
@@ -261,7 +283,7 @@ class TestPageSwitcherDiscovery:
     )
 
     def test_page_urls_extracted_with_names(self):
-        from src.fetcher import _discover_page_urls
+        from leaksheet.fetcher import _discover_page_urls
         out = _discover_page_urls(self.HTMLVIEW)
         assert out["554276433"] == ("Unreleased", "/htmlview/sheet/554276433.html")
         assert out["2075464323"][0] == "Released"
@@ -269,18 +291,18 @@ class TestPageSwitcherDiscovery:
         assert out["879105978"][0].endswith("Art")
 
     def test_preview_path_shape(self):
-        from src.fetcher import _discover_page_urls
+        from leaksheet.fetcher import _discover_page_urls
         out = _discover_page_urls(self.PREVIEW)
         assert out["937104017"][1] == "/preview/sheet/937104017.html"
 
     def test_url_builder_prefers_the_advertised_path(self):
-        from src.fetcher import _page_path_map
+        from leaksheet.fetcher import _page_path_map
         paths = _page_path_map(self.HTMLVIEW)
         out = _build_sheet_html_url("https://deftonestracker.net/", "554276433", paths)
         assert out == "https://deftonestracker.net/htmlview/sheet/554276433.html"
 
     def test_url_builder_falls_back_to_the_query_form(self):
-        from src.fetcher import _page_path_map
+        from leaksheet.fetcher import _page_path_map
         paths = _page_path_map(self.HTMLVIEW)
         # A gid the switcher doesn't mention keeps the old behaviour.
         out = _build_sheet_html_url("https://deftonestracker.net/", "999", paths)
@@ -298,7 +320,7 @@ class TestPageSwitcherDiscovery:
     def test_switcher_names_feed_tab_classification(self):
         """Without this these hosts had NO named tabs at all, so art/content
         detection never fired for them."""
-        from src.fetcher import _discover_named_tabs, _get_art_tab_gid
+        from leaksheet.fetcher import _discover_named_tabs, _get_art_tab_gid
         tabs = _discover_named_tabs(self.HTMLVIEW)
         assert tabs["554276433"] == "Unreleased"
         assert _get_art_tab_gid(tabs) == "879105978"
@@ -306,7 +328,7 @@ class TestPageSwitcherDiscovery:
     def test_gid_keyed_entries_still_win(self):
         """A page with both shapes must not have the path form override the
         canonical gid-keyed names."""
-        from src.fetcher import _discover_named_tabs
+        from leaksheet.fetcher import _discover_named_tabs
         both = (
             'items.push({name: "Real Name", pageUrl: "\\/htmlview\\/sheet\\/42.html", gid: "42"});'
         )

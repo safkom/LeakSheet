@@ -12,8 +12,9 @@ from __future__ import annotations
 import os
 import time
 
+import pytest
 
-import src.fetcher as fetcher
+import leaksheet.fetcher as fetcher
 
 
 def _make_entry(cache_dir, stem: str, *, size: int, age_s: float) -> None:
@@ -119,7 +120,7 @@ class TestAbandonedFileSweep:
         assert in_flight.exists()
 
     def test_stale_cover_aliases_are_swept(self, _isolate_cache):
-        import src.api as api
+        import leaksheet.api as api
 
         cache_dir = _isolate_cache
         stale = cache_dir / "imgalias_old.txt"
@@ -146,7 +147,7 @@ class TestEraOriginalBudget:
         return bin_path, meta
 
     def test_pressure_drops_variants_and_keeps_older_originals(self, _isolate_cache, monkeypatch):
-        import src.api as api
+        import leaksheet.api as api
 
         monkeypatch.setattr(api, "_IMAGE_CACHE_MAX_BYTES", 250)
         monkeypatch.setattr(api, "_IMAGE_ORIGINALS_MAX_BYTES", 10_000)
@@ -161,7 +162,7 @@ class TestEraOriginalBudget:
         assert not var1.exists()
 
     def test_originals_only_overflow_is_bounded_oldest_first(self, _isolate_cache, monkeypatch):
-        import src.api as api
+        import leaksheet.api as api
 
         monkeypatch.setattr(api, "_IMAGE_ORIGINALS_MAX_BYTES", 450)
         old, old_meta = self._put(api, "a", 200, 1000, True)
@@ -178,7 +179,7 @@ class TestEraOriginalBudget:
     def test_expired_originals_are_dropped(self, _isolate_cache, monkeypatch):
         import json
 
-        import src.api as api
+        import leaksheet.api as api
 
         old, meta = self._put(api, "a", 10, 0, True)
         fresh, _ = self._put(api, "b", 10, 0, True)
@@ -193,7 +194,7 @@ class TestEraOriginalBudget:
         assert fresh.exists()
 
     def test_victim_rewritten_during_scan_is_kept(self, _isolate_cache, monkeypatch):
-        import src.api as api
+        import leaksheet.api as api
 
         monkeypatch.setattr(api, "_IMAGE_CACHE_MAX_BYTES", 100)
         victim, _ = self._put(api, "a", 200, 1000, False)
@@ -212,3 +213,25 @@ class TestEraOriginalBudget:
         monkeypatch.setattr(type(victim), "stat", stat)
         api._evict_image_cache()
         assert victim.exists()
+
+
+class TestSheetEntryFile:
+    """Only a sheet entry's own files count toward the cap and are evicted."""
+
+    @pytest.mark.parametrize("name", [
+        "img_abc.bin", "imgalias_abc.json", "imgsrc_abc.json", "abc.meta.json.lock", "host_health.json",
+    ])
+    def test_state_files_are_not_entries(self, _isolate_cache, name):
+        path = _isolate_cache / name
+        path.write_bytes(b"x")
+        assert not fetcher._is_sheet_entry_file(path)
+
+    @pytest.mark.parametrize("name", ["abc.html", "abc.meta.json", "abc.parsed.json", "imagination.html"])
+    def test_entry_files_are(self, _isolate_cache, name):
+        path = _isolate_cache / name
+        path.write_bytes(b"x")
+        assert fetcher._is_sheet_entry_file(path)
+
+    def test_a_directory_is_not_an_entry(self, _isolate_cache):
+        (_isolate_cache / "abc.html").mkdir()
+        assert not fetcher._is_sheet_entry_file(_isolate_cache / "abc.html")

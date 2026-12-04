@@ -65,6 +65,30 @@ test:
         coverage_format: cobertura
         path: coverage.xml
 
+# Too slow for every push (NIGHTLY=1 schedule or web run). Uncached: mutmut keeps a verdict
+# until its function changes and never sees test edits, so a cache would hide eroded tests.
+nightly-hardening:
+  extends: .uv
+  stage: test
+  needs: []
+  timeout: 120m
+  interruptible: false
+  rules:
+    - if: ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web") && $NIGHTLY == "1"
+  cache:
+    - key:
+        files: [uv.lock]
+      paths: [.uv-cache]
+  script:
+    - uv sync --locked
+    - HYPOTHESIS_PROFILE=nightly uv run pytest tests/property tests/api/test_schema_fuzz.py
+    - uv run mutmut run
+    - uv run mutmut export-cicd-stats
+    - uv run python -m tests.tools.mutation_gate
+  artifacts:
+    when: always
+    paths: [mutants/mutmut-cicd-stats.json]
+
 # Dependency Scanning is Ultimate-only; pip-audit checks uv.lock against PyPI/OSV advisories.
 dependency-audit:
   extends: .uv
@@ -129,7 +153,7 @@ renovate:
     key: renovate
     paths: [.renovate/cache]
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule" && $RENOVATE_TOKEN && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $RENOVATE_TOKEN && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $NIGHTLY != "1"
   script:
     - renovate
 

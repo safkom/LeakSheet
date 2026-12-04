@@ -39,7 +39,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from src.config import (
+from leaksheet.config import (
     ARTISTGRID_URL,
     USER_AGENT,
     VERSION,
@@ -48,10 +48,10 @@ from src.config import (
     _image_host_allowed,
     _is_allowed_domain,
 )
-from src import host_health
-from src.models import Artist, TrackerEntry, slugify
-from src.tracker_seed import SEED_TRACKERS
-from src.fetcher import (
+from leaksheet import host_health
+from leaksheet.models import Artist, TrackerEntry, slugify
+from leaksheet.tracker_seed import SEED_TRACKERS
+from leaksheet.fetcher import (
     AccessDeniedError,
     CACHE_DIR,
     _era_art_base,
@@ -84,7 +84,7 @@ from src.fetcher import (
     SourceGoneError,
     unlink_if_older,
 )
-from src.streaming import (
+from leaksheet.streaming import (
     get_capped,
     ALLOWED_STREAM_HOSTS,
     GdriveInterstitialError,
@@ -2025,7 +2025,7 @@ _trackers_stale: str | None = None
 _TRACKERS_FAIL_BACKOFF_S = 60.0
 _trackers_fail_until = 0.0
 
-# Built-in fallback (see src/tracker_seed.py) — served when ArtistGrid can't
+# Built-in fallback (see leaksheet/tracker_seed.py) — served when ArtistGrid can't
 # be fetched and no live payload has ever succeeded, so /trackers never hard-fails.
 _SEED_PAYLOAD = json.dumps([
     TrackerEntry(name=name, url=url).model_dump() for name, url in SEED_TRACKERS
@@ -2052,7 +2052,7 @@ async def list_trackers():
     """List artist trackers from the ArtistGrid registry CSV (cached 1h).
 
     Falls back to the last successful fetch, or if there's none yet, to the
-    built-in seed list (src/tracker_seed.py) — see X-Cache-Status.
+    built-in seed list (leaksheet/tracker_seed.py) — see X-Cache-Status.
     """
     global _trackers_fail_until
 

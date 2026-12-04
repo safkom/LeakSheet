@@ -155,9 +155,75 @@ final class FavouritesManager {
         return "\(base)::\(discriminator)"
     }
 
-    /// What tells two rows with the same placeholder name apart.
-    static func discriminator(for version: SongVersion?) -> String? {
-        version?.links?.first
+    static func discriminator(for song: Song) -> String? { discriminator(for: song.keyVersion) }
+
+    /// What tells two rows with the same placeholder name apart: the file link, else (for a
+    /// link-less row) its OG filename or notes: DECISIONS.md::FavouritesManager.swift::linkless-discriminator.
+    static func discriminator(for version: SongVersion?) -> String? { version?.discriminator }
+
+    /// Every key a favourite of *song* may be stored under. A placeholder song matches the key of
+    /// ANY of its versions, so a refresh that reorders versions or adds a better one keeps the heart.
+    static func favouriteKeys(for song: Song, identity: String, eraName: String) -> [String] {
+        let discriminators = favouriteDiscriminators(for: song)
+        var seen = Set<String>()
+        return discriminators
+            .map { key(artistSlug: identity, eraName: eraName, baseName: song.baseName, discriminator: $0) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// `entries` without those stored under `keys`; nil when none was, so the caller adds instead.
+    static func removingMatches(_ entries: [FavouriteEntry], keys: [String]) -> [FavouriteEntry]? {
+        let wanted = Set(keys)
+        let kept = entries.filter { !wanted.contains($0.key) }
+        return kept.count == entries.count ? nil : kept
+    }
+
+    /// The discriminators of a song's favourite keys: every version's for a placeholder (the key
+    /// version's first), none for a titled song, whose key is plain.
+    static func favouriteDiscriminators(for song: Song) -> [String?] {
+        guard song.isPlaceholder else { return [nil] }
+        var seen = Set<String?>()
+        return ([song.keyVersion] + song.allVersions).map { discriminator(for: $0) }.filter { seen.insert($0).inserted }
+    }
+
+    /// The keys a favourite of the song owning *version* may be stored under. `siblings` is the
+    /// owning placeholder song's discriminators (`SongResolver.owners`); without them the version
+    /// stands alone. The first key is the one a new save uses.
+    static func favouriteKeys(
+        forVersion version: SongVersion, siblings: [String?]?, baseName owning: String? = nil,
+        identity: String, eraName: String
+    ) -> [String] {
+        let baseName = owning ?? version.derivedBaseName
+        let discriminators = Song.isPlaceholderName(baseName) ? (siblings ?? [discriminator(for: version)]) : [nil]
+        var seen = Set<String>()
+        return discriminators
+            .map { key(artistSlug: identity, eraName: eraName, baseName: baseName, discriminator: $0) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// Called when a tracker loads, beside `noteTracker`: indexes its songs, and re-keys the
+    /// stored favourites its current data identifies (DECISIONS.md::SongResolver.swift::owner-index).
+    func noteSongs(_ resolver: SongResolver, of artist: Artist) {
+        resolvers[artist.slug.lowercased()] = resolver
+        let migrated = Self.migrating(
+            entries, with: resolver, identity: identity(forSlug: artist.slug)
+        )
+        if migrated.map(\.key) != entries.map(\.key) {
+            entries = migrated
+            save()
+        }
+    }
+
+    @ObservationIgnored private var resolvers: [String: SongResolver] = [:]
+
+    /// The name to show for a version: its owning song's once the tracker has loaded, else the derived one.
+    func displayName(of version: SongVersion, artistSlug: String, eraName: String) -> String {
+        owner(of: version, artistSlug: artistSlug, eraName: eraName)?.baseName ?? version.derivedBaseName
+    }
+
+    /// The song owning *version*, once its tracker has loaded this launch.
+    private func owner(of version: SongVersion, artistSlug: String, eraName: String) -> SongResolver.Owner? {
+        resolvers[artistSlug.lowercased()]?.owners[version.ownerKey(era: eraName)]
     }
 
     // MARK: - Queries
@@ -177,19 +243,17 @@ final class FavouritesManager {
     /// Whether *song* is favourited — the row-level query. Carries the song so
     /// a placeholder title can be told apart from its namesakes.
     func isFavourited(song: Song, artistSlug: String, eraName: String) -> Bool {
-        isFavourited(
-            artistSlug: artistSlug, eraName: eraName, baseName: song.baseName,
-            discriminator: Self.discriminator(for: song.primary)
-        )
+        Self.favouriteKeys(for: song, identity: identity(forSlug: artistSlug), eraName: eraName)
+            .contains { keyIndex.contains($0) }
     }
 
-    /// Check if a version is favourited by deriving its base name.
+    /// Whether the song owning *version* is favourited: for a placeholder, through any of its versions.
     func isFavouritedByVersion(_ version: SongVersion, artistSlug: String, eraName: String) -> Bool {
-        isFavourited(
-            artistSlug: artistSlug, eraName: eraName,
-            baseName: version.derivedBaseName,
-            discriminator: Self.discriminator(for: version)
-        )
+        let owner = owner(of: version, artistSlug: artistSlug, eraName: eraName)
+        return Self.favouriteKeys(
+            forVersion: version, siblings: owner?.discriminators, baseName: owner?.baseName,
+            identity: identity(forSlug: artistSlug), eraName: eraName
+        ).contains { keyIndex.contains($0) }
     }
 
     // MARK: - Mutations
@@ -205,19 +269,18 @@ final class FavouritesManager {
     ) -> Bool {
         toggleEntry(
             baseName: song.baseName,
-            discriminator: Self.discriminator(for: song.primary),
             versionCount: song.versions.count,
             badge: song.computedBadge?.rawValue,
-            // The version the row shows, not versions[0] — the saved entry
-            // should look like what was hearted.
-            primaryVersion: song.bestPlayableVersion ?? song.primary,
+            // The version the key was built from: migration derives the same key from it.
+            primaryVersion: song.keyVersion,
             artistSlug: artistSlug, artistName: artistName, sourceUrl: sourceUrl,
-            eraName: eraName, eraArt: eraArt
+            eraName: eraName, eraArt: eraArt,
+            matchingKeys: { Self.favouriteKeys(for: song, identity: $0, eraName: eraName) }
         )
     }
 
     /// Toggle favourite from a single version (e.g. from description sheet or now playing).
-    /// Derives `baseName` by stripping the version tag suffix from the version name.
+    /// The owning song's name comes from the loaded tracker, else from the version name.
     @discardableResult
     func toggleFromVersion(
         version: SongVersion,
@@ -227,14 +290,21 @@ final class FavouritesManager {
         eraName: String,
         eraArt: String?
     ) -> Bool {
-        toggleEntry(
-            baseName: version.derivedBaseName,
-            discriminator: Self.discriminator(for: version),
+        let owner = owner(of: version, artistSlug: artistSlug, eraName: eraName)
+        let baseName = owner?.baseName ?? version.derivedBaseName
+        return toggleEntry(
+            baseName: baseName,
             versionCount: 1,
             badge: version.badge,
             primaryVersion: version,
             artistSlug: artistSlug, artistName: artistName, sourceUrl: sourceUrl,
-            eraName: eraName, eraArt: eraArt
+            eraName: eraName, eraArt: eraArt,
+            matchingKeys: {
+                Self.favouriteKeys(
+                    forVersion: version, siblings: owner?.discriminators, baseName: baseName,
+                    identity: $0, eraName: eraName
+                )
+            }
         )
     }
 
@@ -250,9 +320,9 @@ final class FavouritesManager {
 
     @discardableResult
     private func toggleEntry(
-        baseName: String, discriminator: String?, versionCount: Int, badge: String?,
+        baseName: String, versionCount: Int, badge: String?,
         primaryVersion: SongVersion?, artistSlug: String, artistName: String,
-        sourceUrl: String?, eraName: String, eraArt: String?
+        sourceUrl: String?, eraName: String, eraArt: String?, matchingKeys: (String) -> [String]
     ) -> Bool {
         // Removal needs no URL: the slug already resolves to the tracker it was saved under.
         let resolvedUrl = Self.resolvedSourceUrl(
@@ -260,14 +330,15 @@ final class FavouritesManager {
             recents: RecentTrackersManager.shared.trackers
         )
         if let resolvedUrl { trackerUrlBySlug[artistSlug] = resolvedUrl }
-        let entryKey = Self.key(
+        // The song owning the version matches the key of any of its versions, so a tap never
+        // adds a second entry; a new save takes the first key (the key version's).
+        let matching = matchingKeys(Self.trackerIdentity(slug: artistSlug, sourceUrl: resolvedUrl))
+        let entryKey = matching.first ?? Self.key(
             artistSlug: Self.trackerIdentity(slug: artistSlug, sourceUrl: resolvedUrl),
-            eraName: eraName,
-            baseName: baseName,
-            discriminator: discriminator
+            eraName: eraName, baseName: baseName
         )
-        if let idx = entries.firstIndex(where: { $0.key == entryKey }) {
-            entries.remove(at: idx)
+        if let remaining = Self.removingMatches(entries, keys: matching) {
+            entries = remaining
             save()
             return false
         } else {

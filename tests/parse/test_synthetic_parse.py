@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.models import Badge
-from src.parser import art_tab_candidates, parse_art_tab, parse_misc_tab, parse_sheet
+from leaksheet.models import Badge
+from leaksheet.parser import art_tab_candidates, parse_art_tab, parse_misc_tab, parse_sheet
 from tests._health import assert_healthy
 from tests.conftest import read_synthetic
 
@@ -320,7 +320,7 @@ class TestWirePayload:
         # The parsed-JSON cache stores model_dump() and the API serves those
         # raw bytes; stats must survive dump → validate or the starved-era
         # health check goes blind on cache hits.
-        from src.models import Artist
+        from leaksheet.models import Artist
         reloaded = Artist.model_validate(main.model_dump())
         era_with_stats = next((e for e in main.eras if e.stats is not None), None)
         if era_with_stats is not None:

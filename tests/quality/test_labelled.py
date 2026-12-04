@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from src.parser import parse_sheet
+from leaksheet.parser import parse_sheet
 
 LABELS_DIR = Path(__file__).parent / "labels"
 

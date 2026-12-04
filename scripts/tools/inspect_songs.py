@@ -17,9 +17,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from src.config import discover_trackers, TRACKERS_DIR
-from src.parser import parse_file
-from src.models import Badge
+from leaksheet.config import discover_trackers, TRACKERS_DIR
+from leaksheet.parser import parse_file
+from leaksheet.models import Badge
 
 
 BADGE_EMOJI = {

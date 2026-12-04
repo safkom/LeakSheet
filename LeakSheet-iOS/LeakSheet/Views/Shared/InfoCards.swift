@@ -7,7 +7,7 @@ struct InfoGrid: View {
 
     private var shown: [(String, String)] {
         items.compactMap { label, val in
-            guard let value = val?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+            guard let value = DisplayValue.known(val) else { return nil }
             return (label, value)
         }
     }

@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import json
 
-from src.config import ROOT_DIR
-from src.fetcher import InvalidURLError, _normalize_url
-from src.host_health import PROVIDERS, provider_for
+from leaksheet.config import ROOT_DIR
+from leaksheet.fetcher import InvalidURLError, _normalize_url
+from leaksheet.host_health import PROVIDERS, provider_for
 
 FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "stream_links.json"
 

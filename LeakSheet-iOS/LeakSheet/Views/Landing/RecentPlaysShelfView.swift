@@ -47,7 +47,7 @@ struct RecentPlaysShelfView: View {
             .frame(width: 120, height: 120)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .accessibilityHidden(true)
-            Text(entry.version.derivedBaseName)
+            Text(FavouritesManager.shared.displayName(of: entry.version, artistSlug: entry.artistSlug, eraName: entry.eraName))
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
             Text([entry.version.versionTag, entry.artistName].compactMap { $0 }.joined(separator: " · "))
@@ -65,7 +65,8 @@ struct RecentPlaysShelfView: View {
     static func oneTakePerSong(_ entries: [ListeningHistory.RecentPlay]) -> [ListeningHistory.RecentPlay] {
         var seen = Set<String>()
         return entries.filter {
-            seen.insert("\($0.artistSlug)::\($0.eraName)::\($0.version.derivedBaseName.lowercased())").inserted
+            let name = FavouritesManager.shared.displayName(of: $0.version, artistSlug: $0.artistSlug, eraName: $0.eraName)
+            return seen.insert("\($0.artistSlug)::\($0.eraName)::\(name.lowercased())").inserted
         }
     }
 

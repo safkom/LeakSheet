@@ -5,8 +5,8 @@ import time
 import httpx
 import pytest
 
-import src.fetcher as fetcher
-from src.fetcher import NoTablesError, _cache_key, _entry_lock, async_fetch_sheet_html
+import leaksheet.fetcher as fetcher
+from leaksheet.fetcher import NoTablesError, _cache_key, _entry_lock, async_fetch_sheet_html
 
 URL = "https://docs.google.com/spreadsheets/d/SYNTH123/htmlview"
 
@@ -74,8 +74,8 @@ def test_entry_lock_excludes_across_processes():
 async def test_secondary_tabs_cancels_the_api_task_it_started(monkeypatch):
     import asyncio
 
-    from src.fetcher import PhaseTimer, _load_secondary_tabs
-    from src.models import Artist
+    from leaksheet.fetcher import PhaseTimer, _load_secondary_tabs
+    from leaksheet.models import Artist
 
     task = asyncio.get_running_loop().create_task(asyncio.sleep(60))
     monkeypatch.setattr(fetcher, "_start_api_tabs", lambda *a, **k: task)

@@ -10,7 +10,7 @@ import asyncio, socket, ssl, statistics, time
 
 import httpx
 
-from src.streaming import PublicOnlyAsyncTransport
+from leaksheet.streaming import PublicOnlyAsyncTransport
 
 HOST = "docs.google.com"
 # A public tracker page from tests/live_trackers.txt (~55 KB).

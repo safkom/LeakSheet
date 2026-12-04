@@ -33,3 +33,9 @@ coverage.xml
 .coverage
 /web/dist/
 /web/node_modules/
+
+# mutmut working copy and results (uv run mutmut run).
+/mutants/
+
+# Hypothesis example database
+/.hypothesis/

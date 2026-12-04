@@ -242,6 +242,28 @@ extension FavouritesManager {
         }
     }
 
+    /// Re-keys the favourites of one loaded tracker whose key its current songs no longer produce:
+    /// the stored song is matched against the tracker (name, or file for a placeholder), never
+    /// rewritten as text. A match that is not exactly one song leaves the entry alone, and an
+    /// entry landing on a key already stored folds into it, so a heart is never duplicated.
+    static func migrating(_ stored: [FavouriteEntry], with resolver: SongResolver, identity: String) -> [FavouriteEntry] {
+        let tracker = identity.lowercased()
+        guard stored.contains(where: { $0.trackerIdentity.lowercased() == tracker }) else { return stored }
+        let current = resolver.favouriteKeys(identity: tracker)
+        var seen = Set(stored.map(\.key))
+        return stored.compactMap { entry in
+            guard entry.trackerIdentity.lowercased() == tracker, !current.contains(entry.key),
+                  let song = resolver.song(
+                      era: entry.eraName, name: entry.songBaseName,
+                      discriminators: entry.toSongVersion.map(SongResolver.discriminators(of:)) ?? []
+                  ),
+                  let newKey = favouriteKeys(for: song, identity: tracker, eraName: entry.eraName).first
+            else { return entry }
+            guard seen.insert(newKey).inserted else { return nil }
+            return entry.rekeyed(to: newKey, baseName: song.baseName)
+        }
+    }
+
     static func migratingVersionTags(_ stored: [FavouriteEntry]) -> [FavouriteEntry] {
         guard let regex = orphanedTagRE else { return stored }
         var seen = Set(stored.map(\.key))

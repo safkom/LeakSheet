@@ -11,9 +11,7 @@ nonisolated enum CreditNames {
         // shortcut: a comma inside a name ("Tyler, The Creator") splits it; upgrade with a
         // known-names list if users hit it.
         var parts = raw.split(whereSeparator: { ",&+/;".contains($0) }).map(String.init)
-        for word in [" x ", " and "] {
-            parts = parts.flatMap { splitOn($0, separator: word) }
-        }
+        parts = parts.flatMap { splitOn($0, separator: " x ") }
         return parts.compactMap { part in
             let name = stripPrefixes(part)
             return name.isEmpty || name == placeholder ? nil : name

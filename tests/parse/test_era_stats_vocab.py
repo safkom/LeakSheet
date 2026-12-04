@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.models import parse_era_stats
-from src.parser import (
+from leaksheet.models import parse_era_stats
+from leaksheet.parser import (
     _is_era_header,
     _is_stats_only_cell,
     era_stats_match,
@@ -202,18 +202,18 @@ class TestMiscEraHeaderRows:
     """
 
     def test_era_header_row_is_not_an_entry(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         entries = parse_misc_tab(self.MISC_TAB, "misc", ["Opening Era"])
         assert [e.name for e in entries] == ["Real Entry"]
 
     def test_real_dates_survive(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         entry = parse_misc_tab(self.MISC_TAB, "misc", ["Opening Era"])[0]
         assert entry.date == "Jul 15, 2024"
         assert entry.entry_type == "Music Video"
 
     def test_prose_never_reaches_the_date_field(self):
-        from src.parser import parse_misc_tab
+        from leaksheet.parser import parse_misc_tab
         for e in parse_misc_tab(self.MISC_TAB, "misc", ["Opening Era"]):
             assert e.date is None or len(e.date) <= 40
 
@@ -248,7 +248,7 @@ class TestStatsOnlyCells:
 
     def test_a_real_era_header_survives_the_guard(self):
         """The guard skips counts cells; it must not skip the era name too."""
-        from src.parser import _Cell
+        from leaksheet.parser import _Cell
         row = [
             _Cell(text="3 Total\n1 Single\n2 Album Track"),
             _Cell(text="First Light"),
@@ -256,7 +256,7 @@ class TestStatsOnlyCells:
         assert _is_era_header(row)
 
     def test_a_counts_only_row_is_not_a_header(self):
-        from src.parser import _Cell
+        from leaksheet.parser import _Cell
         row = [
             _Cell(text="1352 Total\n99 Album Track\n221 Throwaway"),
             _Cell(text=""),

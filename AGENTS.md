@@ -1,6 +1,6 @@
 # AGENTS.md
 
-LeakSheet parses Google Sheets music-leak trackers into JSON (FastAPI, `src/`) for native
+LeakSheet parses Google Sheets music-leak trackers into JSON (FastAPI, `leaksheet/`) for native
 SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 
 ## Commands
@@ -9,7 +9,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
   `tests/conftest.py` refuses network access.
 - `uv run pytest -m live` (real trackers) · `uv run pytest -m accuracy` (local corpus + labels)
 - `uv run ruff check .`
-- `uv run uvicorn src.api:app --reload` — local API on :8000.
+- `uv run uvicorn leaksheet.api:app --reload` — local API on :8000.
 - `uv run python -m tests.parse.test_wire_contract` — regenerate the Swift contract fixture
   after an intended change to the `/sheet` wire format.
 - `uv run python -m tests.parse.test_link_rule_contract` — regenerate `stream_links.json`, the
@@ -20,6 +20,14 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `k6 run tests/load/api.js` — load test of the hot paths; CI runs it on the Docker image
   with a seeded cache. `k6 run -e PROFILE=smoke tests/load/journey.js` — an app user's journey
   through the public domain (profiles in the file header; the `load-prod` workflow runs it too).
+- `uv run mutmut run "leaksheet.<module>*"` — mutation testing of one module; then
+  `uv run mutmut results` and `uv run mutmut show <name>` for survivors. Never run it bare on a
+  laptop for a quick check (about 9 minutes).
+- `uv run python -m tests.tools.mutation_gate [--update]` — the ratchet against
+  `tests/mutation_baseline.json`. `--update` only after a clean full run (`rm -rf mutants && uv run mutmut run`).
+- `HYPOTHESIS_PROFILE=nightly uv run pytest tests/property` — property tests at 2,000 examples;
+  profiles are `dev` (100, default), `ci` (set when `CI` is) and `nightly`. The schema fuzz scales too.
+- CI runs these in the `nightly-hardening` job when `NIGHTLY=1` is set on a scheduled or web pipeline.
 - iOS: the Xcode MCP (`mcp__xcode__*`: BuildProject, RunAllTests) or
   `xcodebuild test -project LeakSheet-iOS/LeakSheet.xcodeproj -scheme LeakSheet -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`.
   Also build the `My Mac` destination and the `LeakSheetTV` scheme: they compile their own views.
@@ -37,14 +45,14 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 
 ## Layout
 
-- `src/api.py` — HTTP layer: `/sheet` (ETag, stale-while-revalidate, NDJSON progress),
+- `leaksheet/api.py` — HTTP layer: `/sheet` (ETag, stale-while-revalidate, NDJSON progress),
   `/trackers`, `/stream`, `/image-proxy`, `/metadata`, `/hosts`, `/cache/clear`, `/health`
-- `src/fetcher.py` — fetching, tab discovery, disk cache · `src/parser.py` — HTML → `Artist`
-- `src/models.py` — Pydantic models; their `dict()` overrides define the wire format
-- `src/sheets_api.py` — content tabs via one Sheets API v4 call (`LEAKSHEET_GOOGLE_API_KEY`);
+- `leaksheet/fetcher.py` — fetching, tab discovery, disk cache · `leaksheet/parser.py` — HTML → `Artist`
+- `leaksheet/models.py` — Pydantic models; their `dict()` overrides define the wire format
+- `leaksheet/sheets_api.py` — content tabs via one Sheets API v4 call (`LEAKSHEET_GOOGLE_API_KEY`);
   `parser.extract_grid` turns its JSON into the rows `extract_table` gives for htmlview
-- `src/streaming.py` — stream URL resolution and the SSRF-guarded httpx transport
-- `src/config.py` — column aliases, host allowlists, `VERSION` (read from pyproject.toml)
+- `leaksheet/streaming.py` — stream URL resolution and the SSRF-guarded httpx transport
+- `leaksheet/config.py` — column aliases, host allowlists, `VERSION` (read from pyproject.toml)
 - `tests/` — `unit/`, `parse/`, `fetch/`, `api/` (offline gate), `live/`, `quality/`
   (accuracy), `fixtures/synthetic/` (invented content only), `tools/`
 - `LeakSheet-iOS/Shared/` — models, services (APIClient, CacheService, AudioEngine,
@@ -57,7 +65,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - The API runs 3 gunicorn workers: anything in process memory (rate limiter, single-flight,
   backoff, caches) is per worker. After changing the worker model, grep for "per worker".
 - Cached parsed bytes are the wire bytes: a serialization change changes every ETag, and
-  removing a field needs a `WIRE_VERSION` bump (`src/fetcher.py`).
+  removing a field needs a `WIRE_VERSION` bump (`leaksheet/fetcher.py`).
 - The Swift side decodes some types through explicit CodingKeys (e.g. `MiscEntry`); the
   shared contract fixture fails when the two sides drift.
 - Swift: default MainActor isolation; value types used off the main actor are `nonisolated`.
@@ -72,7 +80,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
   adversarial review of the diff before merging, not another review round after it.
 - **Fix bug classes, not instances:** when one input shape breaks, add a test that covers
   every place the shape can reach (e.g. `tests/unit/test_regex_linear.py` times every
-  compiled regex in `src/`).
+  compiled regex in `leaksheet/`).
 - **CI:** never hide a red job behind `continue-on-error`.
 - **Reviews:** verify a finding against the cited lines before acting on it; a reviewer
   that read excerpts reports documented trade-offs as bugs. Check `docs/decisions.md` first.
@@ -89,7 +97,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `gh pr merge --auto` merges at once on the mirror (no required checks). Do not use it.
 - `tests/tools/yetracker_diff.py` and `-m live` need the network; row counts move daily
   with the tracker, so compare the gaps before and after a change, not the totals.
-- Offline scripts that import `src` outside pytest need `PYTHONPATH=.`.
+- Offline scripts that import `leaksheet` outside pytest need `PYTHONPATH=.`.
 
 ## Docs
 

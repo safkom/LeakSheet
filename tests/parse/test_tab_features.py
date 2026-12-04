@@ -6,8 +6,8 @@ Stems / other content tabs). Keyword sets were derived from a live census of
 the Ye / Travis / Kendrick / Carti trackers.
 """
 
-from src.models import Artist, MiscEntry, TabSection
-from src.parser import apply_badge_tabs, parse_misc_tab
+from leaksheet.models import Artist, MiscEntry, TabSection
+from leaksheet.parser import apply_badge_tabs, parse_misc_tab
 
 
 def apply_badge_tab(artist, kind, entries) -> int:
@@ -73,7 +73,7 @@ class TestBadgeTabAnnotation:
 
     @staticmethod
     def _artist():
-        from src.models import Era, Section, Song, SongVersion
+        from leaksheet.models import Era, Section, Song, SongVersion
 
         def song(name, badge=None):
             return Song(
@@ -140,7 +140,7 @@ class TestBadgeTabAnnotation:
         assert artist.eras[1].sections[0].songs[0].versions[0].badge == "grail"
 
     def test_emoji_on_the_main_tab_song_also_matches(self):
-        from src.models import Artist, Era, Section, Song, SongVersion
+        from leaksheet.models import Artist, Era, Section, Song, SongVersion
         artist = Artist(name="T", slug="t", eras=[Era(name="E", sections=[Section(
             songs=[Song(base_name="🏆 Emoji Titled", versions=[SongVersion(name="Emoji Titled")])]
         )])])
@@ -166,28 +166,28 @@ class TestCombinedGrailsWantedTab:
         assert "Wanted" not in [e.name for e in entries]
 
     def test_row_emoji_wins_over_tab_kind(self):
-        from src.models import Badge
-        from src.parser import _badge_for_entry
+        from leaksheet.models import Badge
+        from leaksheet.parser import _badge_for_entry
         by_name = {e.name: e for e in self._entries()}
         assert _badge_for_entry(by_name["🏅 Wanted Song"], Badge.GRAIL) == Badge.WANTED
         assert _badge_for_entry(by_name["🥇 Second Wanted"], Badge.GRAIL) == Badge.WANTED
         assert _badge_for_entry(by_name["🏆 Grail Song"], Badge.GRAIL) == Badge.GRAIL
 
     def test_section_label_is_the_fallback_when_a_row_has_no_emoji(self):
-        from src.models import Badge
-        from src.parser import _badge_for_entry
+        from leaksheet.models import Badge
+        from leaksheet.parser import _badge_for_entry
         by_name = {e.name: e for e in self._entries()}
         assert _badge_for_entry(by_name["Section Only Wanted"], Badge.GRAIL) == Badge.WANTED
         assert _badge_for_entry(by_name["Section Only Grail"], Badge.GRAIL) == Badge.GRAIL
 
     def test_tab_kind_is_the_last_resort(self):
-        from src.models import Badge, MiscEntry
-        from src.parser import _badge_for_entry
+        from leaksheet.models import Badge, MiscEntry
+        from leaksheet.parser import _badge_for_entry
         bare = MiscEntry(name="Plain", era_name="E", source_tab="grails")
         assert _badge_for_entry(bare, Badge.GRAIL) == Badge.GRAIL
 
     def test_end_to_end_split_across_the_era_tree(self):
-        from src.models import Artist, Era, Section, Song, SongVersion
+        from leaksheet.models import Artist, Era, Section, Song, SongVersion
         names = ["Grail Song", "Second Grail", "Section Only Grail",
                  "Wanted Song", "Second Wanted", "Section Only Wanted"]
         artist = Artist(name="T", slug="t", eras=[Era(name="Debut Era", sections=[Section(
@@ -257,7 +257,7 @@ class TestBatchedBadgeAnnotation:
         assert artist.eras[0].sections[0].songs[1].versions[0].badge == "worst"
 
     def test_placeholder_songs_never_badged(self):
-        from src.models import Era, Section, Song, SongVersion
+        from leaksheet.models import Era, Section, Song, SongVersion
         artist = Artist(name="T", slug="t", eras=[
             Era(name="E", sections=[Section(songs=[
                 Song(base_name="Untitled", versions=[SongVersion(name="Untitled")]),

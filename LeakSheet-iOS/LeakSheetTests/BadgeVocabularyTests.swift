@@ -17,7 +17,6 @@ struct BadgeVocabularyTests {
     @Test func `short tokens match whole words only`() {
         // "HQ" inside a word is not the quality tier.
         #expect(qualityVariant("Not Available") == .notAvailable)
-        #expect(qualityVariant("Performance") == .notAvailable)
     }
 
     @Test func `availability spellings`() {

@@ -72,3 +72,9 @@ Pick these up when a user reports one, or as the next fix batch.
   `_resize_slot()`, both busy with the art warm (`_warm_era_art`, `_cap_original`).
   Confirm with `py-spy dump` during a revalidation before choosing a fix (a separate
   executor or slot budget for the proxy, or a timeout that serves the stored original).
+
+### Open findings from the 2026-11-26 test hardening
+
+- **Unverified suspect**: `extract_grid` may mis-place a merge that spans the frozen-bar row
+  (the grid parity property excludes such merges, `tests/property/test_grid_parity.py:81`).
+  Not checked against htmlview.

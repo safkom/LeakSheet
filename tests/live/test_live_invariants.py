@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from src.fetcher import FetchError, async_fetch_and_parse
+from leaksheet.fetcher import FetchError, async_fetch_and_parse
 from tests._health import live_violations
 
 pytestmark = pytest.mark.live
