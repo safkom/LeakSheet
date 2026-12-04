@@ -6,10 +6,14 @@ all compiled patterns instead of pinning them one at a time, so a new
 quadratic pattern fails here the day it is added.
 """
 import importlib
+import os
 import re
 import time
 
 import pytest
+
+# mutmut routes every call through a trampoline: timing there measures the instrumentation.
+pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="timed under mutmut")
 
 MODULES = ["leaksheet.config", "leaksheet.models", "leaksheet.parser", "leaksheet.fetcher", "leaksheet.streaming", "leaksheet.api"]
 UNITS = [

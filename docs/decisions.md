@@ -1623,7 +1623,9 @@ and a placeholder `???` head are ignored); the paren text moves to the version's
 Without that, `X (Intro)` would join any generic `Intro` song. Other `X (Y)` names
 stay (remixes, live versions): a tag-like or remix-like paren (`Instrumental`, `Nova Remix`)
 never counts, and when several different titles share one alias it is a descriptor, so none
-joins. The 2026-12 corpus joins 211 songs, mostly Ye trackers (`Glass House (Vex)`).
+joins. The 2026-12 corpus joins 109 songs. A pair whose alias only the paren side records
+(`Glass House (Vex)` beside `Vex`) stays split: shared producers could tell it from a generic
+`Intro`, as `_join_prefixed_songs` does, but no rule uses them here yet.
 
 ## parser.py::_join_prefixed_songs — "artist - title" joins "title"
 
