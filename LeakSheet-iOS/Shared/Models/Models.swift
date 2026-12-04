@@ -235,11 +235,10 @@ nonisolated struct Song: Codable, Identifiable, Hashable, Sendable {
         Self.best(of: versions.filter(\.isStreamable)) ?? bestVersion
     }
 
-    /// The version a favourite is keyed and stored by: the best playable of *all* versions, so
-    /// the choice does not move with a filter. One function for the lookup, the toggle and the
-    /// migration (DECISIONS.md::FavouritesManager.swift::linkless-discriminator).
+    /// The version a new placeholder favourite is keyed by: the best of *all* versions, playable
+    /// first. Lookups never depend on this choice (DECISIONS.md::FavouritesManager.swift::linkless-discriminator).
     var keyVersion: SongVersion? {
-        Self.best(of: allVersions.filter(\.isStreamable)) ?? allVersions.first
+        Self.best(of: allVersions.filter(\.isStreamable)) ?? Self.best(of: allVersions)
     }
 
     private static func best(of candidates: [SongVersion]) -> SongVersion? {

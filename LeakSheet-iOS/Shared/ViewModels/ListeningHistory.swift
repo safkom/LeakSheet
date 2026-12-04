@@ -127,6 +127,9 @@ final class ListeningHistory {
             }
         }
         var recent = snapshot.recent
+        // How many recent rows still sit on each key: a shared key is claimed only when one does.
+        var claims: [String: Int] = [:]
+        for entry in recent { claims[entry.id, default: 0] += 1 }
         for index in recent.indices {
             let entry = recent[index]
             let oldId = "\(entry.artistSlug)::"
@@ -134,8 +137,9 @@ final class ListeningHistory {
             if let current = key { key = upgradedKey(current) }
             let new = versionKey(eraName: entry.eraName, version: entry.version)
             let legacy = legacyVersionKey(eraName: entry.eraName, version: entry.version)
-            // A link-less placeholder's old key was shared by its siblings: copy, never move.
-            if let current = key, current == legacy, legacy != new, let tally = plays[entry.artistSlug]?[legacy],
+            // A link-less placeholder's old key was shared by its siblings: copy it only when a
+            // single recent row claims it, never invent plays for a guess.
+            if let current = key, current == legacy, legacy != new, claims[entry.id] == 1, let tally = plays[entry.artistSlug]?[legacy],
                plays[entry.artistSlug]?[new] == nil {
                 plays[entry.artistSlug, default: [:]][new] = tally
                 key = new
