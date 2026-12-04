@@ -205,3 +205,29 @@ def test_an_era_alias_list_with_a_short_part_registers_no_short_key():
 def test_a_lowercase_og_sentence_with_a_bracket_still_reads_as_a_listing():
     # A bracket that no separator follows is part of the value, as before the lead-in grew markers.
     assert extract_og_filenames("og filename (100% made), 2017-10-12") == ["(100% made), 2017-10-12"]
+
+
+@pytest.mark.parametrize("raw,producers", [
+    ("Moon Tape\n(prod. &Me)", "&Me"),
+    ("Moon Tape\n(prod. &Vex, Tavo)", "&Vex, Tavo"),
+    ("Moon Tape\n(prod. Nova & &Me)", "Nova & &Me"),
+    ("Moon Tape\n(prod. +Pluto, 'Cause & $ign)", "+Pluto, 'Cause & $ign"),
+    ("Moon Tape\n(prod. Me&)", "Me&"),
+    ("Moon Tape\n(prod. Dr.)", "Dr."),
+    ("Moon Tape\n(prod. Nova /)", "Nova"),
+    ("Moon Tape\n(prod. Nova &)", "Nova"),
+    ("Moon Tape\n(prod. Nova,)", "Nova"),
+    ("Moon Tape\n(prod. Nova / Kilo /)", "Nova / Kilo"),
+    ("Moon Tape\n(prod. & Nova)", "Nova"),
+    ("Moon Tape\n(prod. Nova, &)", "Nova"),
+    ("Moon Tape\nprod. Nova /", "Nova"),
+    ("Moon Tape\n(prod. Nova & Kilo", "Nova & Kilo"),
+])
+def test_only_real_separators_are_trimmed_from_a_credit_value(raw, producers):
+    assert parse_song_credits(raw).producers == producers
+
+
+def test_an_unbalanced_quote_does_not_keep_the_alias_list_whole():
+    c = parse_song_credits('Moon Tape\n(Alpha 12", Beta, Gamma)')
+    assert c.alt_titles == ['Alpha 12"', "Beta", "Gamma"]
+    assert parse_song_credits('Moon Tape\n("x, y", Alpha 12", Beta)').alt_titles == ['"x, y"', 'Alpha 12"', "Beta"]

@@ -181,7 +181,7 @@ _ZERO_WIDTH = str.maketrans("", "", "\u200b\u200c\u200e\u200f\u2060\ufeff")
 
 class _Cell:
     """A single table cell with text content, extracted links, and images."""
-    __slots__ = ("text", "links", "link_lines", "images")
+    __slots__ = ("text", "links", "link_lines", "images", "emptied")
 
     def __init__(
         self,
@@ -194,6 +194,8 @@ class _Cell:
         # A removed character can expose edge whitespace; unchanged text is already trimmed.
         clean = text.translate(_ZERO_WIDTH)
         self.text = text if clean == text else clean.strip()
+        # Only invisible characters were there: a name cell like that still marks a row.
+        self.emptied = bool(text.strip()) and not self.text
         self.links = links or []
         self.link_lines = link_lines or []
         self.images = images or []
@@ -2967,8 +2969,11 @@ def _add_stray_sources(row: list[_Cell], col_map: dict[str, int], sources: list[
 def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | None:
     """Parse a song data row into a SongVersion."""
     raw_name = _get_cell_text(row, col_map.get("name", 1))
-    if not raw_name:
+    # An invisible-only name is an unnamed row: kept as a placeholder when it holds data.
+    unnamed = not raw_name and _get_cell(row, col_map.get("name", 1)).emptied
+    if not raw_name and not unnamed:
         return None
+    raw_name = raw_name or "???"
 
     badge, after_badge = extract_badge(raw_name)
     # Parse credits and alt titles from the multi-line name
@@ -2992,7 +2997,7 @@ def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | 
         merged_links = _move_unplayable_to_sources(merged_links, sources)
         _add_stray_sources(row, col_map, sources)
 
-    return SongVersion(
+    version = SongVersion(
         name=title,
         version_tag=version_tag,
         badge=badge,
@@ -3022,6 +3027,7 @@ def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | 
         preview_date=_opt_col(row, col_map, "preview_date"),
         type=_opt_col(row, col_map, "type"),
     )
+    return version if _has_song_data(version) or not unnamed else None
 
 
 _NO_AUDIO_AVAILABILITY = frozenset({"rumored", "rumoured", "confirmed"})

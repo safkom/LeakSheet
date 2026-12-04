@@ -62,3 +62,18 @@ def test_no_wire_string_holds_a_stripped_character():
                     "", "Full", "", "") + "</table>")
     wire = parse_sheet(html, "Synth Artist").model_dump()
     assert not [s for s in _wire_strings(wire) if set(s) & set(_STRIPPED)]
+
+
+def test_a_name_cell_of_only_invisible_characters_keeps_a_row_that_carries_data():
+    from leaksheet.parser import _Cell, _parse_song_row
+    cols = {"name": 0, "leak_date": 1, "track_length": 2, "available_length": 3}
+    row = [_Cell("‎"), _Cell("2015-10-13"), _Cell("04:11"), _Cell("Available")]
+    v = _parse_song_row(row, cols)
+    assert v is not None
+    assert (v.name, v.leak_date, v.track_length, v.available_length) == ("???", "2015-10-13", "04:11", "Available")
+
+
+def test_a_name_cell_of_only_invisible_characters_drops_a_row_without_data():
+    from leaksheet.parser import _Cell, _parse_song_row
+    assert _parse_song_row([_Cell("‎"), _Cell("")], {"name": 0, "leak_date": 1}) is None
+    assert _parse_song_row([_Cell(""), _Cell("2015-10-13")], {"name": 0, "leak_date": 1}) is None

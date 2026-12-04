@@ -843,7 +843,7 @@ def _strip_alias_label(text: str) -> str:
 
 # Title continuations like "Vol. 2" / "Pt. II" / "Part Two" — a comma before
 # these is part of one title ("Meet The Woo, Vol. 2"), not an alias separator.
-_QUOTE_CHARS = '"\u201c\u201d'
+_QUOTE_CLOSER = {'"': '"', "\u201c": "\u201d"}
 _ALIAS_CONTINUATION_RE = re.compile(
     r"^(?:vol|pt|part|no)\.?\s*"
     r"(?:\d+|[ivxlc]+|one|two|three|four|five|six|seven|eight|nine|ten)$",
@@ -861,11 +861,13 @@ def _split_alt_aliases(text: str) -> list[str]:
     """
     parts: list[str] = []
     start = 0
-    quoted = False
+    closer = ""  # the quote that ends the open quoted span; a lone '12"' never opens one
     for i, ch in enumerate(text):
-        if ch in _QUOTE_CHARS:
-            quoted = not quoted
-        elif ch == "," and not quoted and not (text[i - 1:i].isdigit() and text[i + 1:i + 2].isdigit()):
+        if closer:
+            closer = "" if ch == closer else closer
+        elif ch in _QUOTE_CLOSER and text.find(_QUOTE_CLOSER[ch], i + 1) >= 0:
+            closer = _QUOTE_CLOSER[ch]
+        elif ch == "," and not closer and not (text[i - 1:i].isdigit() and text[i + 1:i + 2].isdigit()):
             parts.append(text[start:i])
             start = i + 1
     parts.append(text[start:])
@@ -932,6 +934,23 @@ _REPEATED_LABEL_RES = {
 }
 
 
+def _trim_separators(value: str) -> str:
+    """Strip separators from both ends, but not a '&' or '/' glued to a name ("&Vex", "Vex&")."""
+    value = value.strip()
+    while True:
+        trimmed = value
+        if value.startswith(","):
+            value = value[1:].lstrip()
+        elif value[:1] in ("&", "/") and value[1:2].isspace():
+            value = value[1:].lstrip()
+        elif value.endswith(","):
+            value = value[:-1].rstrip()
+        elif value[-1:] in ("&", "/") and value[-2:-1].isspace():
+            value = value[:-1].rstrip()
+        if value == trimmed:
+            return value
+
+
 def _credit_pairs(part: str) -> list[tuple[str, str]]:
     """(field, value) of one credit part. "ref. / feat. X" gives X to both fields."""
     fields: list[str] = []
@@ -942,7 +961,7 @@ def _credit_pairs(part: str) -> list[tuple[str, str]]:
         if not (after.startswith("/") and _CREDIT_PART_RE.match(after[1:].lstrip())):
             break
         part = after[1:].lstrip()
-    value = _WHITESPACE_RUN_RE.sub(" ", part).strip(" ,&")
+    value = _trim_separators(_WHITESPACE_RUN_RE.sub(" ", part))
     return [(f, _REPEATED_LABEL_RES[f].sub(r"\1", value)) for f in fields] if value else []
 
 
