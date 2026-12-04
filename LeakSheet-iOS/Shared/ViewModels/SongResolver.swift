@@ -3,8 +3,8 @@ import Foundation
 /// One loaded tracker, indexed to answer which current song or version a stored thing means:
 /// a version in hand (player, details sheet) and a favourite or history key written under an
 /// older key shape. DECISIONS.md::SongResolver.swift::owner-index
-struct SongResolver {
-    struct Owner {
+final class SongResolver {
+    nonisolated struct Owner: Equatable, Sendable {
         let baseName: String
         /// The favourite-key discriminators of the owning song: every version's for a placeholder.
         let discriminators: [String?]
@@ -16,38 +16,66 @@ struct SongResolver {
         let version: SongVersion
     }
 
-    /// `SongVersion.ownerKey` → the song owning that version.
-    private(set) var owners: [String: Owner] = [:]
+    /// `SongVersion.ownerKey` → the song owning that version. A key two different songs claim
+    /// (link-less namesakes) is absent: DECISIONS.md::SongResolver.swift::owner-index.
+    let owners: [String: Owner]
+    private let songs: [(eraName: String, song: Song)]
+    private var built: Index?
+
+    /// The parts only a migration needs, built on first use: they cost a regex pass per version.
+    private struct Index {
+        var versionKeys: Set<String> = []
+        var bySongIdentity: [String: [Song]] = [:]
+        var byVersionIdentity: [String: [Hit]] = [:]
+        var byDiscriminator: [String: [Hit]] = [:]
+    }
+
+    var isIndexBuilt: Bool { built != nil }
+
+    private var index: Index {
+        if let built { return built }
+        var index = Index()
+        for (eraName, song) in songs {
+            let eraKey = eraName.lowercased()
+            index.bySongIdentity["\(eraKey)|\(Self.songIdentity(song.baseName))", default: []].append(song)
+            for version in song.allVersions {
+                index.versionKeys.insert(ListeningHistory.versionKey(eraName: eraName, version: version))
+                let hit = Hit(eraName: eraName, song: song, version: version)
+                index.byVersionIdentity[
+                    "\(eraKey)|\(Self.versionIdentity(name: version.name, tag: version.versionTag))", default: []
+                ].append(hit)
+                for disc in Self.discriminators(of: version) {
+                    index.byDiscriminator["\(eraKey)|\(disc)", default: []].append(hit)
+                }
+            }
+        }
+        built = index
+        return index
+    }
+
     /// Every `ListeningHistory.versionKey` the tracker produces now.
-    private(set) var versionKeys: Set<String> = []
-    private var songs: [(eraName: String, song: Song)] = []
-    private var bySongIdentity: [String: [Song]] = [:]
-    private var byVersionIdentity: [String: [Hit]] = [:]
-    private var byDiscriminator: [String: [Hit]] = [:]
+    var versionKeys: Set<String> { index.versionKeys }
 
     init(artist: Artist) {
+        var songs: [(eraName: String, song: Song)] = []
+        var claims = Claims<Owner>()
         for era in artist.eras {
-            let eraKey = era.name.lowercased()
             for song in era.allSongs {
                 songs.append((era.name, song))
-                bySongIdentity["\(eraKey)|\(Self.songIdentity(song.baseName))", default: []].append(song)
                 let owner = Owner(
                     baseName: song.baseName,
                     discriminators: song.isPlaceholder ? FavouritesManager.favouriteDiscriminators(for: song) : [nil]
                 )
-                for version in song.allVersions {
-                    owners[version.ownerKey(era: era.name)] = owner
-                    versionKeys.insert(ListeningHistory.versionKey(eraName: era.name, version: version))
-                    let hit = Hit(eraName: era.name, song: song, version: version)
-                    byVersionIdentity[
-                        "\(eraKey)|\(Self.versionIdentity(name: version.name, tag: version.versionTag))", default: []
-                    ].append(hit)
-                    for disc in Self.discriminators(of: version) {
-                        byDiscriminator["\(eraKey)|\(disc)", default: []].append(hit)
-                    }
-                }
+                for version in song.allVersions { claims.claim(version.ownerKey(era: era.name), owner) }
             }
         }
+        self.songs = songs
+        self.owners = claims.resolved
+    }
+
+    /// The owning song's name for a version, nil when the tracker has no single owner for it.
+    func baseName(of version: SongVersion, era: String) -> String? {
+        owners[version.ownerKey(era: era)]?.baseName
     }
 
     // MARK: - Current keys
@@ -67,11 +95,11 @@ struct SongResolver {
     func song(era: String, name: String, discriminators discs: [String]) -> Song? {
         let eraKey = era.lowercased()
         if Song.isPlaceholderName(name) {
-            let songs = discs.flatMap { byDiscriminator["\(eraKey)|\($0)"] ?? [] }.map(\.song)
+            let songs = discs.flatMap { index.byDiscriminator["\(eraKey)|\($0)"] ?? [] }.map(\.song)
             return Self.unique(songs)
         }
         for variant in Self.variants(of: name) {
-            if let found = bySongIdentity["\(eraKey)|\(Self.songIdentity(variant))"], let song = Self.unique(found) {
+            if let found = index.bySongIdentity["\(eraKey)|\(Self.songIdentity(variant))"], let song = Self.unique(found) {
                 return song
             }
         }
@@ -83,10 +111,10 @@ struct SongResolver {
         let eraKey = era.lowercased()
         var hits: [Hit] = []
         if Song.isPlaceholderName(name) {
-            hits = discs.flatMap { byDiscriminator["\(eraKey)|\($0)"] ?? [] }
+            hits = discs.flatMap { index.byDiscriminator["\(eraKey)|\($0)"] ?? [] }
         } else {
             for variant in Self.variants(of: name) {
-                hits = byVersionIdentity["\(eraKey)|\(Self.versionIdentity(name: variant, tag: tag))"] ?? []
+                hits = index.byVersionIdentity["\(eraKey)|\(Self.versionIdentity(name: variant, tag: tag))"] ?? []
                 if !hits.isEmpty { break }
             }
         }
@@ -153,4 +181,17 @@ struct SongResolver {
         }
         return text.lowercased()
     }
+}
+
+/// Key → value claims where a key two different values claim is dropped, never won by the last.
+nonisolated struct Claims<Value: Equatable & Sendable>: Sendable {
+    private var table: [String: Value] = [:]
+    private var ambiguous: Set<String> = []
+
+    mutating func claim(_ key: String, _ value: Value) {
+        if let existing = table[key], existing != value { ambiguous.insert(key) }
+        table[key] = value
+    }
+
+    var resolved: [String: Value] { table.filter { !ambiguous.contains($0.key) } }
 }

@@ -203,8 +203,7 @@ final class FavouritesManager {
 
     /// Called when a tracker loads, beside `noteTracker`: indexes its songs, and re-keys the
     /// stored favourites its current data identifies (DECISIONS.md::SongResolver.swift::owner-index).
-    func noteSongs(of artist: Artist) {
-        let resolver = SongResolver(artist: artist)
+    func noteSongs(_ resolver: SongResolver, of artist: Artist) {
         resolvers[artist.slug.lowercased()] = resolver
         let migrated = Self.migrating(
             entries, with: resolver, identity: identity(forSlug: artist.slug)
@@ -216,6 +215,11 @@ final class FavouritesManager {
     }
 
     @ObservationIgnored private var resolvers: [String: SongResolver] = [:]
+
+    /// The name to show for a version: its owning song's once the tracker has loaded, else the derived one.
+    func displayName(of version: SongVersion, artistSlug: String, eraName: String) -> String {
+        owner(of: version, artistSlug: artistSlug, eraName: eraName)?.baseName ?? version.derivedBaseName
+    }
 
     /// The song owning *version*, once its tracker has loaded this launch.
     private func owner(of version: SongVersion, artistSlug: String, eraName: String) -> SongResolver.Owner? {

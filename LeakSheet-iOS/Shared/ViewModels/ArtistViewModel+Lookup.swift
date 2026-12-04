@@ -43,7 +43,7 @@ extension ArtistViewModel {
         var spellings: [String: [String: Int]] = [:]
         var keyEras: [String: [CrossEraRef]] = [:]
         var byBaseName: [String: [CrossEraRef]] = [:]
-        var versionOwners: [String: String] = [:]
+        var owners = Claims<String>()
         var byTitleKey: [String: [CrossEraRef]] = [:]
         var byAltTitleKey: [String: [CrossEraRef]] = [:]
 
@@ -71,7 +71,7 @@ extension ArtistViewModel {
             // Before the placeholder guard: a "???" row's alt title is its only identity and
             // still links to the named song (never BY the placeholder title).
             let ref = CrossEraRef(eraName: era.name, eraArt: era.artUrl, song: song)
-            for version in song.allVersions { versionOwners[version.ownerKey(era: era.name)] = song.baseName }
+            for version in song.allVersions { owners.claim(version.ownerKey(era: era.name), song.baseName) }
             for key in song.titleKeys { byTitleKey[key, default: []].append(ref) }
             for key in song.altTitleKeys { byAltTitleKey[key, default: []].append(ref) }
             // A placeholder title identifies nothing: indexing it would group every
@@ -181,7 +181,7 @@ extension ArtistViewModel {
             // Only keys that actually span content are worth keeping
             self.songKeyEras = index.keyEras.filter { $0.value.count > 1 }
             self.baseNameEras = index.byBaseName
-            self.versionOwners = index.versionOwners
+            self.versionOwners = index.owners.resolved
             self.titleKeySongs = index.byTitleKey
             self.altTitleKeySongs = index.byAltTitleKey
             self.eraOrder = Dictionary(

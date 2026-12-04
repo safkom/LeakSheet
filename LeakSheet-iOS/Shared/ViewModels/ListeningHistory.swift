@@ -198,8 +198,8 @@ final class ListeningHistory {
                key != old {
                 new = key
                 // A shared key (link-less placeholders) names no version: only a lone claimant takes
-                // its tally, as a copy, never a guess split between siblings.
-                if claims[entry.id] == 1, let tally = plays[slug]?[old], plays[slug]?[key] == nil {
+                // its tally (moved, so it is not counted twice), never a guess split between siblings.
+                if claims[entry.id] == 1, plays[slug]?[key] == nil, let tally = plays[slug]?.removeValue(forKey: old) {
                     plays[slug, default: [:]][key] = tally
                 }
             }
@@ -214,10 +214,10 @@ final class ListeningHistory {
     }
 
     /// Called when a tracker loads: migrates its stored keys against the current data.
-    func noteSongs(of artist: Artist) {
+    func noteSongs(_ resolver: SongResolver, of artist: Artist) {
         guard plays[artist.slug] != nil || recent.contains(where: { $0.artistSlug == artist.slug }) else { return }
         let before = Snapshot(plays: plays, recent: recent)
-        let after = Self.migrating(before, with: SongResolver(artist: artist), artistSlug: artist.slug)
+        let after = Self.migrating(before, with: resolver, artistSlug: artist.slug)
         guard after.plays != before.plays || after.recent.map(\.id) != before.recent.map(\.id) else { return }
         plays = after.plays
         recent = after.recent
