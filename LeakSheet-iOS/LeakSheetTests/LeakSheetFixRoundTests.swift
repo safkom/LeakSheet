@@ -234,3 +234,74 @@ struct SharedTallyTests {
         #expect(migrated.plays["t"]?[ListeningHistory.versionKey(eraName: "Era", version: a)]?.count == 5)
     }
 }
+
+// MARK: - Version-level favourites resolve the owning song
+
+struct VersionLevelFavouriteTests {
+    private let a = SongVersion(name: "???", ogFilenames: ["moon_demo.mp3"])
+    private let b = SongVersion(name: "???", quality: "Lossless", links: ["https://pillows.su/f/abc123"])
+
+    private func storedKey(_ v: SongVersion) -> String {
+        FavouritesManager.key(
+            artistSlug: "t", eraName: "Era", baseName: "???", discriminator: FavouritesManager.discriminator(for: v)
+        )
+    }
+
+    private func entry(_ key: String) -> FavouritesManager.FavouriteEntry {
+        FavouritesManager.FavouriteEntry(
+            key: key, artistSlug: "t", artistName: "T", sourceUrl: nil, eraName: "Era", eraArt: nil,
+            songBaseName: "???", songVersionCount: 1, badge: nil, addedAt: Date(timeIntervalSince1970: 1),
+            primaryVersion: nil, primaryVersionName: nil, primaryVersionTag: nil, links: nil, quality: nil,
+            availableLength: nil, notes: nil, trackLength: nil, leakDate: nil
+        )
+    }
+
+    private var group: [String?] {
+        FavouritesManager.favouriteDiscriminators(for: Song(baseName: "???", songKey: nil, versions: [a, b], badge: nil))
+    }
+
+    @Test func `a placeholder favourited via B shows the heart for A and a tap removes it`() {
+        let stored = entry(storedKey(b))
+        let keys = FavouritesManager.favouriteKeys(forVersion: a, siblings: group, identity: "t", eraName: "Era")
+        #expect(keys.contains(stored.key))
+        #expect(FavouritesManager.removingMatches([stored], keys: keys)?.isEmpty == true)
+    }
+
+    @Test func `with the song unknown a version only matches its own key`() {
+        let keys = FavouritesManager.favouriteKeys(forVersion: a, siblings: nil, identity: "t", eraName: "Era")
+        #expect(keys == [storedKey(a)])
+    }
+
+    @Test func `an unfavourited tap adds under the song's key version, once`() {
+        let keys = FavouritesManager.favouriteKeys(forVersion: a, siblings: group, identity: "t", eraName: "Era")
+        #expect(keys.first == storedKey(b))  // b is the key version: lossless and playable
+        #expect(FavouritesManager.removingMatches([], keys: keys) == nil)
+    }
+
+    @Test func `a titled song's version path is unchanged`() {
+        let v = SongVersion(name: "Moon Tape", versionTag: "V2", links: ["https://pillows.su/f/abc123"])
+        let keys = FavouritesManager.favouriteKeys(forVersion: v, siblings: nil, identity: "t", eraName: "Era")
+        #expect(keys == ["t::era::moon tape"])
+        let withGroup = FavouritesManager.favouriteKeys(
+            forVersion: v, siblings: ["x", "y"], identity: "t", eraName: "Era"
+        )
+        #expect(withGroup == keys)
+    }
+
+    @Test func `the sibling registry maps every discriminator of a placeholder song to its group`() throws {
+        let json = """
+        {"name": "T", "slug": "t", "eras": [{"name": "Era", "sections": [{"name": "S", "songs": [
+          {"base_name": "???", "versions": [
+            {"name": "???", "og_filenames": ["moon_demo.mp3"]},
+            {"name": "???", "links": ["https://pillows.su/f/abc123"], "quality": "Lossless"}]},
+          {"base_name": "Moon Tape", "versions": [{"name": "Moon Tape", "links": ["https://pillows.su/f/zzz999"]}]}
+        ]}]}]}
+        """
+        let artist = try JSONDecoder().decode(Artist.self, from: Data(json.utf8))
+        let groups = FavouritesManager.placeholderGroups(in: artist)
+        #expect(groups.count == 2)
+        let linked = try #require(groups["t::era::https://pillows.su/f/abc123"])
+        #expect(linked == groups["t::era::og:moon_demo.mp3"])
+        #expect(linked.first == "https://pillows.su/f/abc123")
+    }
+}
