@@ -78,7 +78,6 @@ def _grid(draw):
         if (
             (r1 - r0) * (c1 - c0) < 2 or area & taken
             or (r0 not in hidden_rows and any(r in hidden_rows for r in rows)) or any(c in hidden_cols for c in cols)
-            or (frozen_rows and r0 < frozen_rows < r1) or (frozen_cols and c0 < frozen_cols < c1)
         ):
             continue
         taken |= area

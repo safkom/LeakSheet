@@ -73,8 +73,18 @@ Pick these up when a user reports one, or as the next fix batch.
   Confirm with `py-spy dump` during a revalidation before choosing a fix (a separate
   executor or slot budget for the proxy, or a timeout that serves the stored original).
 
-### Open findings from the 2026-11-26 test hardening
+### Open findings from the 2026-12-04 parse fixes (1.1.0)
 
-- **Unverified suspect**: `extract_grid` may mis-place a merge that spans the frozen-bar row
-  (the grid parity property excludes such merges, `tests/property/test_grid_parity.py:81`).
-  Not checked against htmlview.
+- **Mutation gate at its floor**: parser scores 95.9% against a 96.4% baseline (0.5 tolerance).
+  Kill survivors or re-baseline from a clean full run before the next parser change.
+- **Rows whose Era cell names an earlier era** than the block they sit in land in the block's era.
+- **Alias joins from one side only**: `X (Y)` beside a bare `Y` stays split when only the paren
+  side records the alias; shared producers could decide it, as `_join_prefixed_songs` does.
+- **Unhandled title tags**: `[Vn.n]`, `[Vn - Vm]`, `[Mix N]`, `[Inst.]`, `[Visualizer]`,
+  `[Mixtape]`, `[Song #N]`; `[Freestyle]` may belong with the descriptive tags.
+- **Junk eras**: a notes tab yields label rows as eras, a banner above the first era becomes an
+  empty era, and `_section_separator` takes Era-cell text as a section label.
+- **`parse_song_credits` is quadratic** on many unclosed `(prod. X` lines (2 s at 72 KB).
+- **iOS keys**: a version opened before its tracker loads stands alone; a history tally with a
+  single claimant keeps the shared count; stored keys of a never-loaded tracker stay unmigrated;
+  TV and misc-tab rows have no no-audio state.
