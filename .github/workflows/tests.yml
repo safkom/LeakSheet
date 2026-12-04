@@ -71,7 +71,8 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           devices = json.load(sys.stdin)["devices"]
-          version = lambda r: [int(n) for n in r.rsplit(".iOS-", 1)[1].split("-")]
+          # Some runtime ids carry a device suffix ("iOS-27-0-iPhone19"): only the digit parts are the version.
+          version = lambda r: [int(n) for n in r.rsplit(".iOS-", 1)[1].split("-") if n.isdigit()]
           runtimes = sorted((r for r in devices if ".iOS-" in r), key=version, reverse=True)
           print(next(d["udid"] for r in runtimes for d in devices[r] if d["name"].startswith("iPhone")))')
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
