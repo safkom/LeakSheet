@@ -1673,8 +1673,7 @@ could name). Comma alt names stay one value: clients join `alt_names` for displa
 already splits commas into fallback keys. A line made only of paren groups, `(A) (B)` or
 `(A), (B)`, holds one alt name per group (`paren_groups`), where cutting the outer parens used
 to leave `A) (B`. A parenthesised line that is not a clean run of groups keeps the old reading
-(outer parens off). `prod.` and `feat.` lines (about 300 values) are left alone: they are not in
-the owner's list and can be a title.
+(outer parens off). `prod.`, `feat.` and `executive produced` lines (about 300 values) leave too, like `exec. prod.`.
 
 ## parser.py::_sub_heading_of_current — an era-less header inside the open era
 
@@ -1688,15 +1687,17 @@ below it names the open era. It becomes a named section of that era with the row
 `notes`, and a later label turns it into a group. An era a tracker lists itself with zero songs
 (stats `0 Full`, a "cannot be placed" note) is still an era: it comes from a stats header, which
 this rule never touches. A header whose rows name a different era (Travis's stub eras) still opens one.
+The names compare exactly (case, spacing and punctuation folded; a parenthetical, tag or number is part of the
+name): `X (Vol. 2)` under `X (Vol. 1)`, `X` under `X (Deluxe)` and `X (Y)` under `X` are sibling eras, and so is a
+bare `Name V2` heading. Only rows naming the open era's exact name, and not the heading's, make a sub-heading.
 
-## parser.py::_is_known_label — an era-cell row that is only a label
+## parser.py::_is_known_label — an era-cell row that only repeats a label row
 
-A row with an Era cell and a Name and no song data (no links, quality, dates or credits) is a
-section label when its name is a label the tab already used on an era-less single-line row
-(`label_names`), or one of `SECTION_SEPARATORS`. Travis repeats `OG / Uncut Files` once without an
-Era cell and again with one, and the second form became a song. The notes column of such a row
-may be long (a description in parens), which `_is_section_label_version` rejects, so the known
-name decides. Rows with data are songs whatever their name.
+A row with an Era cell is a section label when it repeats an era-less single-line label row of the
+tab: the same name, the same notes, nothing else on the row (no type, dates, links, quality). Travis
+repeats `OG / Uncut Files` with its parenthesised description once without an Era cell and again with
+one, and the second form became a song. A row with notes or a type of its own is a song whatever its
+name (a first version also let real album tracks and `Demos` rows with notes vanish).
 
 ## parser.py::_consolidate_group_labels — fed labels, and the label's notes
 
@@ -1716,12 +1717,16 @@ A row of one filled cell with a link, before any era exists, is a notice (kind `
 link on it), not an era. An artist's `New Lounge - Old Room Closed` became a zero-song era, and
 `Want to contribute? …` hit a footer keyword and swallowed every row of its tab (0 eras). A lone
 unlinked cell is still the banner only when it says `last updated`, `hover over` or `how to use`.
+Nothing above the first era is a footer (`_banner_footer`): a row there holding a footer keyword (one
+cell or several, linked or not) becomes notices and the walk goes on, unless a cell reads as stats.
 
-## parser.py::_HOST_LINE_RE — host sub-lines of a header cell
+## parser.py::_is_header_contact_line — contact sub-lines of a header cell
 
-A line under a column label that is only a host (`pillows.su`, `(pillows.su) + socials`) says where
-that column's links live: no notice. The line must also pass `_is_contact_line` (a known contact
-TLD): the shape alone matches era names such as `Moon.Tape`. A sentence that names a host stays a notice.
+A line under a column label made only of contact hosts (a known contact TLD), invite links
+(`discord.gg/abc`) and social words (`socials`, `twitter`, `instagram`…), joined by `+ | , & ()`, says where
+links live: no notice. `(pillows.su) + socials`, `(pillows.su + socials)`, `pillows.su | instagram` qualify.
+Any other word keeps the line a notice, as does a host with a file path. It applies in
+`_extract_header_notices` only: `_is_contact_line` stays as it was, so `B.M.W`, `Moon.Tape`, `1.5` are names.
 
 ## models.py::parse_timeline — open-ended and grouped events
 

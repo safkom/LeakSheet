@@ -47,6 +47,34 @@ class TestSubHeadingUnderPopulatedEra:
         )
         assert _era_names(html) == ["Neon Nights", "Moon Tape"]
 
+    @pytest.mark.parametrize(("current", "heading", "expected"), [
+        ("Moon Tape (Vol. 1)", "Moon Tape (Vol. 2)", ["Moon Tape (Vol. 1)", "Moon Tape (Vol. 2)"]),
+        ("Moon Tape (Deluxe)", "Moon Tape", ["Moon Tape (Deluxe)", "Moon Tape"]),
+        ("Moon Tape", "Moon Tape (Prism)", ["Moon Tape", "Moon Tape (Prism)"]),
+        ("Moon Tape", "Moon Tape V3", ["Moon Tape", "Moon Tape V3"]),
+        ("Moon Tape [V1]", "Moon Tape [V3]", ["Moon Tape [V1]", "Moon Tape [V3]"]),
+        ("Moon Tape (Vol. 1)", "Prism Sessions", ["Moon Tape (Vol. 1)"]),
+        ("Moon Tape", "Prism Sessions", ["Moon Tape"]),
+    ])
+    def test_a_heading_whose_rows_name_it_exactly_is_an_era_whatever_its_suffix(self, current, heading, expected):
+        html = _table(
+            _row("2 Full", current, "(2020) (Start)"),
+            _song(current, "Glass City"),
+            _row("", f"{heading}<br>(2021)", "(2021) (Next)"),
+            _song(heading if heading != "Prism Sessions" else current, "Static Dreams"),
+        )
+        assert [e.name for e in parse_sheet(html, "SynthWave").eras] == expected
+
+    @pytest.mark.parametrize("heading", ["Moon Tape V2", "Moon Tape v10"])
+    def test_a_bare_version_heading_is_an_era_even_when_its_rows_name_the_plain_era(self, heading):
+        html = _table(
+            _row("2 Full", "Moon Tape", "(2020) (Start)"),
+            _song("Moon Tape", "Glass City"),
+            _row("", f"{heading}<br>(Ulysses)", "(2021) (Next)"),
+            _song("Moon Tape", "Static Dreams"),
+        )
+        assert [e.name for e in parse_sheet(html, "SynthWave").eras] == ["Moon Tape", heading]
+
     def test_an_era_a_song_row_created_is_no_era_to_sit_under(self):
         # Without a header the Era column is the only era signal: a heading there names its own era.
         html = _table(
@@ -92,6 +120,17 @@ class TestLabelRowWithAnEraCell:
             (None, "OG Files Plus", ["Glass City"]), (None, "OG Files Plus", ["Static Dreams"]),
         ]
         assert era.sections[1].notes == NOTES
+
+    @pytest.mark.parametrize("cells", [
+        ("Neon Nights", "OG Files Plus", "A real note about this track."),
+        ("Neon Nights", "OG Files Plus", NOTES + " Plus more."),
+        ("Neon Nights", "OG Files Plus", "", "", "Throwaway"),
+        ("Neon Nights", "Demos", "Collection of tracks sourced from a defunct page."),
+    ])
+    def test_a_known_name_with_notes_or_type_of_its_own_stays_a_song(self, cells):
+        html = self.HTML.replace("</table>", _row(*cells) + "</table>")
+        names = [s.base_name for sec in parse_sheet(html, "SynthWave").eras[0].sections for s in sec.songs]
+        assert cells[1] in names
 
     def test_the_same_name_with_song_data_stays_a_song(self):
         html = self.HTML.replace(
@@ -156,6 +195,10 @@ class TestGroupLabelKeepsItsNotes:
     ("Neon\n(Collaboration with Nova Vale)", []),
     ("Neon\n(with Nova Vale)", []),
     ("Neon\n(Album by Nova Vale)", []),
+    ("Neon\n(prod. Nova Vale & Kit Orbit)", []),
+    ("Neon\n(feat. Nova Vale)", []),
+    ("Neon\nexecutive produced by Nova Vale", []),
+    ("Neon\n(Prodigy)", ["Prodigy"]),
     ("Neon\n(Album by Nova Vale) (exec. prod. Kit Orbit)", []),
     ("Neon\n(Prism) (Album by Nova Vale)", ["Prism"]),
     ("Neon\n(Prism) (Glass City)", ["Prism", "Glass City"]),
@@ -207,24 +250,59 @@ def test_timeline_lines(text, events):
     assert parse_timeline(text) == [TimelineEvent(date=d, event=e) for d, e in events]
 
 
-class TestHostSubLinesOfAHeaderCell:
+class TestContactSubLinesOfAHeaderCell:
     @staticmethod
     def _notices(cell_text: str) -> list[str]:
         from leaksheet.parser import _Cell
 
         return [n.text for n in _extract_header_notices([_Cell(text=cell_text)], [], "x")]
 
-    @pytest.mark.parametrize("line", ["(pillows.su) + socials", "pillows.su", "(pillows.su)", "exoshare.org + Socials"])
-    def test_a_bare_host_line_is_no_notice(self, line):
+    @pytest.mark.parametrize("line", [
+        "(pillows.su) + socials", "pillows.su", "(pillows.su)", "exoshare.org + Socials", "(pillows.su) + twitter",
+        "(pillows.su + socials)", "discord.gg/abc123", "pillows.su | instagram", "(pillows.su) + twitter + discord",
+    ])
+    def test_a_line_of_hosts_invites_and_social_words_is_no_notice(self, line):
         assert self._notices(f"Links\n{line}") == []
 
-    @pytest.mark.parametrize("line", ["Join the Discord (invite.gg/abc)", "Mirror at pillows.su/f/abc123 today"])
-    def test_a_sentence_naming_a_host_stays_a_notice(self, line):
-        assert self._notices(f"Links\n{line}") == [line]
+    @pytest.mark.parametrize("line", [
+        "Join the Discord (invite.gg/abc)", "Mirror at pillows.su/f/abc123 today", "socials", "B.M.W", "v2.0",
+    ])
+    def test_anything_else_stays_a_notice(self, line):
+        assert self._notices(f"Links\n{line}") == ([line] if len(line) >= 10 else [])
 
 
-@pytest.mark.parametrize("name", ["Moon.Tape", "M.T.N", "Nova.Vale"])
+@pytest.mark.parametrize("name", ["Moon.Tape", "M.T.N", "Nova.Vale", "1.5", "v2.0"])
 def test_a_dotted_era_name_is_not_a_contact_line(name):
     from leaksheet.parser import _looks_like_era_name
 
     assert _looks_like_era_name(name)
+
+
+class TestBannerAboveTheFirstEraNeverFooter:
+    BELOW = (_row("1 Full", "Moon Tape", "(2022) (Moon Tape begins)"), _song("Moon Tape", "Low Orbit"))
+
+    @pytest.mark.parametrize("banner", [
+        '<tr><td></td><td><a href="https://example.test/join">Want to contribute? Join our team</a></td></tr>',
+        "<tr><td></td><td>Want to contribute? Join our team</td></tr>",
+        '<tr><td>Changelog</td><td><a href="https://example.test/log">see what changed</a></td></tr>',
+        "<tr><td>Changelog</td><td>see what changed</td></tr>",
+    ])
+    def test_it_is_a_notice_and_the_rows_below_still_parse(self, banner):
+        artist = parse_sheet(_table(banner, *self.BELOW), "SynthWave")
+        assert [e.name for e in artist.eras] == ["Moon Tape"]
+        assert len(artist.eras[0].songs) == 1
+        assert any("contribute" in n.text or "Changelog" in n.text for n in artist.notices)
+
+    def test_a_footer_after_an_era_is_still_a_footer(self):
+        html = _table(*self.BELOW, "<tr><td></td><td>Changelog</td></tr>", _song("Moon Tape", "After Footer"))
+        assert [s.base_name for s in parse_sheet(html, "SynthWave").eras[0].songs] == ["Low Orbit"]
+
+
+def test_a_group_label_with_notes_and_nothing_after_it_stays_a_section():
+    html = _table(
+        _row("2 Full", "Neon Nights", "(2020) (Neon Nights begins)"),
+        _song("Neon Nights", "Glass City"),
+        _row("", "Prism Sessions", "(Jan 1, 2020) (Prism begins)"),
+    )
+    era = parse_sheet(html, "SynthWave").eras[0]
+    assert [(s.name, s.notes) for s in era.sections][-1] == ("Prism Sessions", "(Jan 1, 2020) (Prism begins)")
