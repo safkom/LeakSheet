@@ -36,6 +36,17 @@ CASES: list[tuple[str, str | None]] = [
     ("Moon Tape", "Rehearsal, Tour Mix, Alt."),
     ("Moon Tape", "Music Video, Music Video"),
     *[("Moon Tape", tag) for tag in DESCRIPTIVE_TAGS],
+    # a tag only the name carries (no version_tag): the backend strips it all the same
+    ("Moon Tape [V2]", None),
+    ("Moon Tape [V2] [Music Video]", None),
+    ("Moon Tape [Music Video]", None),
+    ("Moon Tape [v2-v3]", None),
+    ("Moon Tape [Demo 3 - Piano]", None),
+    ("Moon Tape [Final Mix 2]", None),
+    ("Moon Tape [Live] [Tour Mix]", "V2"),
+    ("Moon Tape [Song 2]", None),
+    ("Moon Tape [OG File]", None),
+    ("[V2] Moon Tape", None),
     ("Moon [Tape]", None),
     ("Moon [Tape]", "V2"),
     ("???", None),
@@ -75,6 +86,8 @@ def test_the_vectors_cover_each_tag_class():
     assert by_key[("Moon Tape", "Music Video")] == "Moon Tape [Music Video]"
     assert by_key[("Moon Tape", "Music Video, V2")] == "Moon Tape [Music Video]"
     assert by_key[("Moon Tape", "V2, Alt.")] == "Moon Tape"
+    assert by_key[("Moon Tape [V2]", None)] == "Moon Tape"
+    assert by_key[("Moon Tape [V2] [Music Video]", None)] == "Moon Tape [Music Video]"
     assert by_key[("???", "V2, Music Video")] == "???"
     assert by_key[("\U0001f4bf", "Music Video")] == "\U0001f4bf [Music Video]"
 

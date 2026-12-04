@@ -185,20 +185,43 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice", "Freestyle"
     ]
 
+    /// The backend's `VERSION_TAG_PATTERN` (leaksheet/models.py), case-insensitive; the vectors in
+    /// Fixtures/base_names.json pin the families.
+    private nonisolated static let tagRegex: NSRegularExpression? = {
+        let descriptive = descriptiveTags.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+        let pattern = #"\[([Vv]\d+\?*(?:-[Vv]?(?:\d+\?*|\?+))?|[Vv]\?+(?:-[Vv]?\d+)?|OG|File \d+|Tagged|Pre-Master"#
+            + #"|Alt\.?|Radio Mix|Unfinished|Master File|MASTER|CD VERSION|Album|Clean|Song \d+"#
+            + #"|Demos?(?:\s+\d+(?:\s*-\s*\d+)?)?(?:\s*[-/]\s*[^\[\]\s][^\[\]]*)?"#
+            + "|\(descriptive)"
+            + #"|OG File|Instrumental|Rough Mix|Final Mix(?:\s+\d+)?|Final|Remix|Mix [A-Z]\b|Live)\]"#
+        return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+    }()
+
     /// The parser's `Song.base_name` for this version, so favourites keyed from a bare version
     /// (player, description sheet) agree with song rows: the name without its version tags, plus
-    /// the descriptive ones: DECISIONS.md::SongVersion.swift::derivedBaseName.
+    /// the descriptive ones from `versionTag` or the name: DECISIONS.md::SongVersion.swift::derivedBaseName.
     var derivedBaseName: String {
-        let tags = (versionTag ?? "").components(separatedBy: ", ").filter { !$0.isEmpty }
-        var base = name.trimmingCharacters(in: .whitespaces)
-        for tag in tags {
-            base = base.replacingOccurrences(of: "[\(tag)]", with: " ", options: .caseInsensitive)
+        let text = name
+        let whole = NSRange(text.startIndex..., in: text)
+        let matches = Self.tagRegex?.matches(in: text, range: whole) ?? []
+        var pieces: [String] = []
+        var cursor = text.startIndex
+        var nameTags: [String] = []
+        for match in matches {
+            guard let full = Range(match.range, in: text), let tag = Range(match.range(at: 1), in: text) else { continue }
+            pieces.append(String(text[cursor..<full.lowerBound]))
+            nameTags.append(String(text[tag]))
+            cursor = full.upperBound
         }
-        base = base.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        pieces.append(String(text[cursor...]))
+        let base = pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            .joined(separator: " ")
         if Song.isPlaceholderName(base) { return base }
+        // The row's tags first, the name's after: a repeated tag keeps the later spelling.
         var found: [String: String] = [:]  // lower-case key → tag as written
+        let tags = (versionTag ?? "").components(separatedBy: ", ") + nameTags
         for tag in tags where Self.descriptiveTags.contains(where: { $0.lowercased() == tag.lowercased() }) {
-            found[tag.lowercased()] = found[tag.lowercased()] ?? tag
+            found[tag.lowercased()] = tag
         }
         return ([base] + found.keys.sorted().map { "[\(found[$0] ?? $0)]" }).joined(separator: " ")
     }

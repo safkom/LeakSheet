@@ -171,6 +171,13 @@ struct MacSongRow: View {
                 .buttonStyle(.plain)
                 .help(downHost.map { "\($0) is down right now" } ?? "Play")
                 .accessibilityLabel(downHost.map { "Play \(song.baseName). \($0) is down" } ?? "Play \(song.baseName)")
+            } else if version?.hasOnlyUnplayableLinks == true {
+                // Links exist but none is playable: DECISIONS.md::SongRowView.swift::SongPlayControl.
+                Image(systemName: "play.slash")
+                    .font(.caption)
+                    .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
+                    .help("No playable link")
+                    .accessibilityLabel("No playable link for \(song.baseName)")
             }
 
             if version != nil {

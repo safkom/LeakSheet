@@ -85,6 +85,71 @@ final class ListeningHistory {
         return "\(base)::\(discriminator)"
     }
 
+    /// The key before descriptive tags joined the name and link-less placeholders took an OG
+    /// filename or notes discriminator: DECISIONS.md::ListeningHistory.swift::key-migration.
+    /// ponytail: delete with `migrating` once no install predates the change.
+    private static func legacyVersionKey(eraName: String, version: SongVersion) -> String {
+        var name = version.name.trimmingCharacters(in: .whitespaces)
+        if let tag = version.versionTag, name.lowercased().hasSuffix(" [\(tag)]".lowercased()) {
+            name = String(name.dropLast(tag.count + 3)).trimmingCharacters(in: .whitespaces)
+        }
+        let base = "\(eraName)::\(Song.nameKey(name))::\(version.versionTag ?? "")".lowercased()
+        guard Song.isPlaceholderName(name), let link = version.links?.first, !link.isEmpty else { return base }
+        return "\(base)::\(link)"
+    }
+
+    /// "era::name::tag" gains the descriptive tags in its name part, as `derivedBaseName` now
+    /// writes them. A key of any other shape, or one already carrying them, comes back as is.
+    private static func upgradedKey(_ key: String) -> String {
+        let parts = key.components(separatedBy: "::")
+        guard parts.count == 3, !Song.isPlaceholderName(parts[1]) else { return key }
+        let tags = parts[2].components(separatedBy: ", ").map { $0.lowercased() }
+        let descriptive = Set(tags).intersection(SongVersion.descriptiveTags.map { $0.lowercased() }).sorted()
+        let missing = descriptive.filter { !parts[1].contains("[\($0)]") }
+        guard !missing.isEmpty else { return key }
+        return [parts[0], ([parts[1]] + missing.map { "[\($0)]" }).joined(separator: " "), parts[2]]
+            .joined(separator: "::")
+    }
+
+    /// Re-keys stored history onto the current key shape, so heard marks and tallies survive.
+    /// Idempotent: a key already in the new shape maps to itself, and a tally never overwrites
+    /// one already under the new key.
+    static func migrating(_ snapshot: Snapshot) -> Snapshot {
+        var plays: [String: [String: Tally]] = [:]
+        for (slug, tallies) in snapshot.plays {
+            for (key, tally) in tallies {
+                let new = upgradedKey(key)
+                if let existing = plays[slug]?[new] {
+                    plays[slug, default: [:]][new] = Tally(count: existing.count + tally.count, last: max(existing.last, tally.last))
+                } else {
+                    plays[slug, default: [:]][new] = tally
+                }
+            }
+        }
+        var recent = snapshot.recent
+        for index in recent.indices {
+            let entry = recent[index]
+            let oldId = "\(entry.artistSlug)::"
+            var key = entry.id.hasPrefix(oldId) ? String(entry.id.dropFirst(oldId.count)) : nil
+            if let current = key { key = upgradedKey(current) }
+            let new = versionKey(eraName: entry.eraName, version: entry.version)
+            let legacy = legacyVersionKey(eraName: entry.eraName, version: entry.version)
+            // A link-less placeholder's old key was shared by its siblings: copy, never move.
+            if let current = key, current == legacy, legacy != new, let tally = plays[entry.artistSlug]?[legacy],
+               plays[entry.artistSlug]?[new] == nil {
+                plays[entry.artistSlug, default: [:]][new] = tally
+                key = new
+            }
+            if let final = key, "\(oldId)\(final)" != entry.id {
+                recent[index] = RecentPlay(
+                    id: "\(oldId)\(final)", artistSlug: entry.artistSlug, artistName: entry.artistName,
+                    eraName: entry.eraName, eraArt: entry.eraArt, version: entry.version
+                )
+            }
+        }
+        return Snapshot(plays: plays, recent: recent)
+    }
+
     // MARK: - Queries
 
     /// Set lookup: runs once per visible row on every scroll frame.
@@ -145,8 +210,10 @@ final class ListeningHistory {
         guard let data = try? Data(contentsOf: fileURL) else { return }
         do {
             let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
-            plays = snapshot.plays
-            recent = Array(snapshot.recent.prefix(Self.recentLimit))
+            let migrated = Self.migrating(snapshot)
+            plays = migrated.plays
+            recent = Array(migrated.recent.prefix(Self.recentLimit))
+            if migrated.plays != snapshot.plays || migrated.recent.map(\.id) != snapshot.recent.map(\.id) { save() }
         } catch {
             Self.log.error("""
                 Failed to decode listening history (\(data.count, privacy: .public) bytes): \

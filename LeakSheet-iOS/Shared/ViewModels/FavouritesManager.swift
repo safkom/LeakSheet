@@ -155,6 +155,8 @@ final class FavouritesManager {
         return "\(base)::\(discriminator)"
     }
 
+    static func discriminator(for song: Song) -> String? { discriminator(for: song.keyVersion) }
+
     /// What tells two rows with the same placeholder name apart: the file link, else (for a
     /// link-less row) its OG filename or notes: DECISIONS.md::FavouritesManager.swift::linkless-discriminator.
     static func discriminator(for version: SongVersion?) -> String? {
@@ -186,7 +188,7 @@ final class FavouritesManager {
     func isFavourited(song: Song, artistSlug: String, eraName: String) -> Bool {
         isFavourited(
             artistSlug: artistSlug, eraName: eraName, baseName: song.baseName,
-            discriminator: Self.discriminator(for: song.primary)
+            discriminator: Self.discriminator(for: song)
         )
     }
 
@@ -212,12 +214,11 @@ final class FavouritesManager {
     ) -> Bool {
         toggleEntry(
             baseName: song.baseName,
-            discriminator: Self.discriminator(for: song.primary),
+            discriminator: Self.discriminator(for: song),
             versionCount: song.versions.count,
             badge: song.computedBadge?.rawValue,
-            // The version the row shows, not versions[0] — the saved entry
-            // should look like what was hearted.
-            primaryVersion: song.bestPlayableVersion ?? song.primary,
+            // The version the key was built from: migration derives the same key from it.
+            primaryVersion: song.keyVersion,
             artistSlug: artistSlug, artistName: artistName, sourceUrl: sourceUrl,
             eraName: eraName, eraArt: eraArt
         )
