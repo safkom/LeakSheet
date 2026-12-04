@@ -197,25 +197,46 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }()
 
-    /// The parser's `Song.base_name` for this version, so favourites keyed from a bare version
-    /// (player, description sheet) agree with song rows: the name without its version tags, plus
-    /// the descriptive ones from `versionTag` or the name: DECISIONS.md::SongVersion.swift::derivedBaseName.
-    var derivedBaseName: String {
-        let text = name
-        let whole = NSRange(text.startIndex..., in: text)
-        let matches = Self.tagRegex?.matches(in: text, range: whole) ?? []
+    /// *text* without its version tags, and the tags as written.
+    nonisolated static func splitTags(_ text: String) -> (base: String, tags: [String]) {
+        let matches = tagRegex?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
         var pieces: [String] = []
         var cursor = text.startIndex
-        var nameTags: [String] = []
+        var tags: [String] = []
         for match in matches {
             guard let full = Range(match.range, in: text), let tag = Range(match.range(at: 1), in: text) else { continue }
             pieces.append(String(text[cursor..<full.lowerBound]))
-            nameTags.append(String(text[tag]))
+            tags.append(String(text[tag]))
             cursor = full.upperBound
         }
         pieces.append(String(text[cursor...]))
         let base = pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             .joined(separator: " ")
+        return (base, tags)
+    }
+
+    /// What tells two rows with the same placeholder name apart: the file link, else (for a
+    /// link-less row) its OG filename or notes: DECISIONS.md::FavouritesManager.swift::linkless-discriminator.
+    var discriminator: String? {
+        if let link = links?.first, !link.isEmpty { return link }
+        if let og = allOgFilenames.first { return "og:" + og }
+        if let notes = notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+            return "notes:" + notes
+        }
+        return nil
+    }
+
+    /// Era + name + tag + discriminator: the key of the version-to-song index
+    /// (DECISIONS.md::SongResolver.swift::owner-index).
+    func ownerKey(era: String) -> String {
+        "\(era)::\(name)::\(versionTag ?? "")::\(discriminator ?? "")".lowercased()
+    }
+
+    /// The parser's `Song.base_name` for this version, so favourites keyed from a bare version
+    /// (player, description sheet) agree with song rows: the name without its version tags, plus
+    /// the descriptive ones from `versionTag` or the name: DECISIONS.md::SongVersion.swift::derivedBaseName.
+    var derivedBaseName: String {
+        let (base, nameTags) = Self.splitTags(name)
         if Song.isPlaceholderName(base) { return base }
         // The row's tags first, the name's after: a repeated tag keeps the later spelling.
         var found: [String: String] = [:]  // lower-case key → tag as written

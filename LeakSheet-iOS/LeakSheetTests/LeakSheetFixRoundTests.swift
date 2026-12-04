@@ -288,7 +288,7 @@ struct VersionLevelFavouriteTests {
         #expect(withGroup == keys)
     }
 
-    @Test func `the sibling registry maps every discriminator of a placeholder song to its group`() throws {
+    @Test @MainActor func `the owner index maps every version of a placeholder song to its group`() throws {
         let json = """
         {"name": "T", "slug": "t", "eras": [{"name": "Era", "sections": [{"name": "S", "songs": [
           {"base_name": "???", "versions": [
@@ -298,10 +298,12 @@ struct VersionLevelFavouriteTests {
         ]}]}]}
         """
         let artist = try JSONDecoder().decode(Artist.self, from: Data(json.utf8))
-        let groups = FavouritesManager.placeholderGroups(in: artist)
-        #expect(groups.count == 2)
-        let linked = try #require(groups["t::era::https://pillows.su/f/abc123"])
-        #expect(linked == groups["t::era::og:moon_demo.mp3"])
-        #expect(linked.first == "https://pillows.su/f/abc123")
+        let owners = SongResolver(artist: artist).owners
+        #expect(owners.count == 3)
+        let versions = artist.eras[0].allSongs[0].versions
+        let first = try #require(owners[versions[0].ownerKey(era: "Era")])
+        #expect(first.discriminators.count == 2)
+        #expect(first.discriminators.first == "https://pillows.su/f/abc123")
+        #expect(owners[versions[1].ownerKey(era: "Era")]?.discriminators == first.discriminators)
     }
 }

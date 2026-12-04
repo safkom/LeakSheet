@@ -130,6 +130,7 @@ final class TrackerLoader {
         request.recents.saveTracker(artist: result.artist)
         FavouritesManager.shared.noteTracker(slug: result.artist.slug, sourceUrl: result.artist.sourceUrl)
         FavouritesManager.shared.noteSongs(of: result.artist)
+        ListeningHistory.shared.noteSongs(of: result.artist)
         return result.artist
     }
 
@@ -213,6 +214,7 @@ final class TrackerLoader {
         recents.saveTracker(artist: cachedArtist)
         FavouritesManager.shared.noteTracker(slug: cachedArtist.slug, sourceUrl: cachedArtist.sourceUrl)
         FavouritesManager.shared.noteSongs(of: cachedArtist)
+        ListeningHistory.shared.noteSongs(of: cachedArtist)
         return cachedArtist
     }
 
@@ -286,6 +288,7 @@ final class TrackerLoader {
             recents.saveTracker(artist: result.artist)
             FavouritesManager.shared.noteTracker(slug: result.artist.slug, sourceUrl: result.artist.sourceUrl)
             FavouritesManager.shared.noteSongs(of: result.artist)
+            ListeningHistory.shared.noteSongs(of: result.artist)
             return result.artist
         } catch is CancellationError {
             // The user navigated away, as in load(): no banner, no telemetry.

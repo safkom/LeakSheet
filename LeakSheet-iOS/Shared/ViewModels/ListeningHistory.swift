@@ -154,6 +154,76 @@ final class ListeningHistory {
         return Snapshot(plays: plays, recent: recent)
     }
 
+    /// Stored keys of this tracker's history that its current versions no longer produce are matched
+    /// against those versions (DECISIONS.md::ListeningHistory.swift::key-migration): a key that means
+    /// exactly one current version moves there, summing tallies; any other stays as stored.
+    static func migrating(_ snapshot: Snapshot, with resolver: SongResolver, artistSlug slug: String) -> Snapshot {
+        func resolved(era: String, version: SongVersion) -> String? {
+            resolver.versionKey(
+                era: era, name: version.name, tag: version.versionTag,
+                discriminators: SongResolver.discriminators(of: version)
+            )
+        }
+        var plays = snapshot.plays
+        var moved: [String: String] = [:]
+        for key in (snapshot.plays[slug] ?? [:]).keys where !resolver.versionKeys.contains(key) {
+            let parts = key.components(separatedBy: "::")
+            guard parts.count >= 3 else { continue }
+            let disc = parts.dropFirst(3).joined(separator: "::")
+            if let new = resolver.versionKey(
+                era: parts[0], name: parts[1], tag: parts[2],
+                discriminators: disc.isEmpty ? [] : [SongResolver.normalized(disc)]
+            ), new != key {
+                moved[key] = new
+            }
+        }
+        for (old, new) in moved {
+            guard let tally = plays[slug]?.removeValue(forKey: old) else { continue }
+            let merged = plays[slug]?[new].map { Tally(count: $0.count + tally.count, last: max($0.last, tally.last)) }
+            plays[slug, default: [:]][new] = merged ?? tally
+        }
+        var claims: [String: Int] = [:]
+        for entry in snapshot.recent { claims[entry.id, default: 0] += 1 }
+        var seen = Set<String>()
+        var recent: [RecentPlay] = []
+        for entry in snapshot.recent {
+            let prefix = "\(entry.artistSlug)::"
+            guard entry.artistSlug == slug, entry.id.hasPrefix(prefix) else {
+                if seen.insert(entry.id).inserted { recent.append(entry) }
+                continue
+            }
+            let old = String(entry.id.dropFirst(prefix.count))
+            var new = moved[old]
+            if new == nil, !resolver.versionKeys.contains(old), let key = resolved(era: entry.eraName, version: entry.version),
+               key != old {
+                new = key
+                // A shared key (link-less placeholders) names no version: only a lone claimant takes
+                // its tally, as a copy, never a guess split between siblings.
+                if claims[entry.id] == 1, let tally = plays[slug]?[old], plays[slug]?[key] == nil {
+                    plays[slug, default: [:]][key] = tally
+                }
+            }
+            let id = prefix + (new ?? old)
+            guard seen.insert(id).inserted else { continue }
+            recent.append(id == entry.id ? entry : RecentPlay(
+                id: id, artistSlug: entry.artistSlug, artistName: entry.artistName,
+                eraName: entry.eraName, eraArt: entry.eraArt, version: entry.version
+            ))
+        }
+        return Snapshot(plays: plays, recent: recent)
+    }
+
+    /// Called when a tracker loads: migrates its stored keys against the current data.
+    func noteSongs(of artist: Artist) {
+        guard plays[artist.slug] != nil || recent.contains(where: { $0.artistSlug == artist.slug }) else { return }
+        let before = Snapshot(plays: plays, recent: recent)
+        let after = Self.migrating(before, with: SongResolver(artist: artist), artistSlug: artist.slug)
+        guard after.plays != before.plays || after.recent.map(\.id) != before.recent.map(\.id) else { return }
+        plays = after.plays
+        recent = after.recent
+        save()
+    }
+
     // MARK: - Queries
 
     /// Set lookup: runs once per visible row on every scroll frame.

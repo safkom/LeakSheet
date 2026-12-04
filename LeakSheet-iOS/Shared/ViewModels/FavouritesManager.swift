@@ -159,15 +159,7 @@ final class FavouritesManager {
 
     /// What tells two rows with the same placeholder name apart: the file link, else (for a
     /// link-less row) its OG filename or notes: DECISIONS.md::FavouritesManager.swift::linkless-discriminator.
-    static func discriminator(for version: SongVersion?) -> String? {
-        guard let version else { return nil }
-        if let link = version.links?.first, !link.isEmpty { return link }
-        if let og = version.allOgFilenames.first { return "og:" + og }
-        if let notes = version.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
-            return "notes:" + notes
-        }
-        return nil
-    }
+    static func discriminator(for version: SongVersion?) -> String? { version?.discriminator }
 
     /// Every key a favourite of *song* may be stored under. A placeholder song matches the key of
     /// ANY of its versions, so a refresh that reorders versions or adds a better one keeps the heart.
@@ -195,12 +187,13 @@ final class FavouritesManager {
     }
 
     /// The keys a favourite of the song owning *version* may be stored under. `siblings` is the
-    /// owning placeholder song's discriminators (`placeholderGroups`); without them the version
+    /// owning placeholder song's discriminators (`SongResolver.owners`); without them the version
     /// stands alone. The first key is the one a new save uses.
     static func favouriteKeys(
-        forVersion version: SongVersion, siblings: [String?]?, identity: String, eraName: String
+        forVersion version: SongVersion, siblings: [String?]?, baseName owning: String? = nil,
+        identity: String, eraName: String
     ) -> [String] {
-        let baseName = version.derivedBaseName
+        let baseName = owning ?? version.derivedBaseName
         let discriminators = Song.isPlaceholderName(baseName) ? (siblings ?? [discriminator(for: version)]) : [nil]
         var seen = Set<String>()
         return discriminators
@@ -208,35 +201,25 @@ final class FavouritesManager {
             .filter { seen.insert($0).inserted }
     }
 
-    /// "slug::era::discriminator" of every placeholder version → its song's discriminators, so a
-    /// bare version (player, details sheet) finds the song it belongs to.
-    static func placeholderGroups(in artist: Artist) -> [String: [String?]] {
-        var groups: [String: [String?]] = [:]
-        for era in artist.eras {
-            for song in era.allSongs where song.isPlaceholder {
-                let group = favouriteDiscriminators(for: song)
-                for case let disc? in group { groups[groupKey(artist.slug, era.name, disc)] = group }
-            }
-        }
-        return groups
-    }
-
-    private static func groupKey(_ slug: String, _ era: String, _ disc: String) -> String {
-        "\(slug)::\(era)::\(disc)".lowercased()
-    }
-
-    /// Called when a tracker loads, beside `noteTracker`.
+    /// Called when a tracker loads, beside `noteTracker`: indexes its songs, and re-keys the
+    /// stored favourites its current data identifies (DECISIONS.md::SongResolver.swift::owner-index).
     func noteSongs(of artist: Artist) {
-        let fresh = Self.placeholderGroups(in: artist)
-        let prefix = "\(artist.slug)::".lowercased()
-        placeholderGroups = placeholderGroups.filter { !$0.key.hasPrefix(prefix) }.merging(fresh) { $1 }
+        let resolver = SongResolver(artist: artist)
+        resolvers[artist.slug.lowercased()] = resolver
+        let migrated = Self.migrating(
+            entries, with: resolver, identity: identity(forSlug: artist.slug)
+        )
+        if migrated.map(\.key) != entries.map(\.key) {
+            entries = migrated
+            save()
+        }
     }
 
-    @ObservationIgnored private var placeholderGroups: [String: [String?]] = [:]
+    @ObservationIgnored private var resolvers: [String: SongResolver] = [:]
 
-    private func siblings(of version: SongVersion, artistSlug: String, eraName: String) -> [String?]? {
-        guard let disc = Self.discriminator(for: version) else { return nil }
-        return placeholderGroups[Self.groupKey(artistSlug, eraName, disc)]
+    /// The song owning *version*, once its tracker has loaded this launch.
+    private func owner(of version: SongVersion, artistSlug: String, eraName: String) -> SongResolver.Owner? {
+        resolvers[artistSlug.lowercased()]?.owners[version.ownerKey(era: eraName)]
     }
 
     // MARK: - Queries
@@ -262,8 +245,9 @@ final class FavouritesManager {
 
     /// Whether the song owning *version* is favourited: for a placeholder, through any of its versions.
     func isFavouritedByVersion(_ version: SongVersion, artistSlug: String, eraName: String) -> Bool {
-        Self.favouriteKeys(
-            forVersion: version, siblings: siblings(of: version, artistSlug: artistSlug, eraName: eraName),
+        let owner = owner(of: version, artistSlug: artistSlug, eraName: eraName)
+        return Self.favouriteKeys(
+            forVersion: version, siblings: owner?.discriminators, baseName: owner?.baseName,
             identity: identity(forSlug: artistSlug), eraName: eraName
         ).contains { keyIndex.contains($0) }
     }
@@ -292,7 +276,7 @@ final class FavouritesManager {
     }
 
     /// Toggle favourite from a single version (e.g. from description sheet or now playing).
-    /// Derives `baseName` by stripping the version tag suffix from the version name.
+    /// The owning song's name comes from the loaded tracker, else from the version name.
     @discardableResult
     func toggleFromVersion(
         version: SongVersion,
@@ -302,15 +286,20 @@ final class FavouritesManager {
         eraName: String,
         eraArt: String?
     ) -> Bool {
-        toggleEntry(
-            baseName: version.derivedBaseName,
+        let owner = owner(of: version, artistSlug: artistSlug, eraName: eraName)
+        let baseName = owner?.baseName ?? version.derivedBaseName
+        return toggleEntry(
+            baseName: baseName,
             versionCount: 1,
             badge: version.badge,
             primaryVersion: version,
             artistSlug: artistSlug, artistName: artistName, sourceUrl: sourceUrl,
             eraName: eraName, eraArt: eraArt,
-            matchingKeys: { [siblings = siblings(of: version, artistSlug: artistSlug, eraName: eraName)] in
-                Self.favouriteKeys(forVersion: version, siblings: siblings, identity: $0, eraName: eraName)
+            matchingKeys: {
+                Self.favouriteKeys(
+                    forVersion: version, siblings: owner?.discriminators, baseName: baseName,
+                    identity: $0, eraName: eraName
+                )
             }
         )
     }

@@ -188,8 +188,13 @@ nonisolated struct Song: Codable, Identifiable, Hashable, Sendable {
         return core.lowercased().hasPrefix("unknown") && core.wholeMatch(of: /(?i)unknown\s+\[[^\]]+\]/) != nil
     }
 
+    /// *name* without the symbols and spaces in front of it.
+    nonisolated static func strippingLeadingSymbols(_ name: String) -> String {
+        String(name.unicodeScalars.drop(while: isLeadingSymbol)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// A space, emoji or other symbol (with its selector and joiner) in front of a title.
-    private nonisolated static func isLeadingSymbol(_ scalar: Unicode.Scalar) -> Bool {
+    nonisolated static func isLeadingSymbol(_ scalar: Unicode.Scalar) -> Bool {
         if scalar == "\n" { return false }
         if scalar.properties.isWhitespace || scalar == "\u{FE0F}" || scalar == "\u{200D}" { return true }
         guard scalar.value >= 0x2000 else { return false }
