@@ -164,3 +164,41 @@ def test_all_columns_hidden(frozen_rows, frozen_cols, hidden_rows):
     model = (2, 1, [[({}, "")], [({}, "")]], hidden_rows, {0}, frozen_rows, frozen_cols, [], False)
     sheet, html = _render(model)
     assert _shape(extract_grid(sheet)) == _shape(extract_table(html))
+
+
+@st.composite
+def _hidden_span_grid(draw):
+    n_rows = draw(st.integers(2, 5))
+    n_cols = draw(st.integers(1, 4))
+    cells = [[draw(_cell()) for _ in range(n_cols)] for _ in range(n_rows)]
+    r0 = draw(st.integers(0, n_rows - 2))
+    r1 = draw(st.integers(r0 + 1, n_rows))
+    c0 = draw(st.integers(0, n_cols - 1))
+    c1 = draw(st.integers(c0 + 1, n_cols))
+    hidden_rows = {r0} | draw(st.sets(st.integers(0, n_rows - 1), max_size=1))
+    frozen_rows = draw(st.integers(0, n_rows - 1))
+    frozen_cols = draw(st.integers(0, n_cols))
+    return n_rows, n_cols, cells, hidden_rows, set(), frozen_rows, frozen_cols, [(r0, r1, c0, c1)], False
+
+
+@given(_hidden_span_grid())
+def test_a_rowspan_starting_in_a_hidden_row_covers_nothing(model):
+    sheet, html = _render(model)
+    assert _shape(extract_grid(sheet)) == _shape(extract_table(html))
+
+
+@st.composite
+def _all_columns_hidden(draw):
+    n_rows = draw(st.integers(1, 4))
+    n_cols = draw(st.integers(1, 3))
+    cells = [[draw(_cell()) for _ in range(n_cols)] for _ in range(n_rows)]
+    hidden_rows = draw(st.sets(st.integers(0, n_rows - 1), max_size=2))
+    frozen_rows = draw(st.integers(0, n_rows - 1))
+    frozen_cols = draw(st.integers(0, n_cols))
+    return n_rows, n_cols, cells, hidden_rows, set(range(n_cols)), frozen_rows, frozen_cols, [], False
+
+
+@given(_all_columns_hidden())
+def test_a_grid_with_every_column_hidden_reads_the_same_as_htmlview(model):
+    sheet, html = _render(model)
+    assert _shape(extract_grid(sheet)) == _shape(extract_table(html))

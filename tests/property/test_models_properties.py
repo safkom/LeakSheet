@@ -62,6 +62,7 @@ _N = st.integers(0, 99).map(str)
 _TAG = st.one_of(
     _N.map(lambda n: f"V{n}"), _N.map(lambda n: f"v{n}"),
     st.tuples(_N, _N).map(lambda t: f"V{t[0]}-V{t[1]}"), st.tuples(_N, _N).map(lambda t: f"V{t[0]}-{t[1]}"),
+    st.tuples(_N, _N).map(lambda t: f"V{t[0]}-V??"), _N.map(lambda n: f"V{n}-??"),
     st.sampled_from(["V?", "Alt", "Alt.", "Radio Mix", "Unfinished", "Master File", "MASTER", "CD VERSION", "Album", "Clean",
                      "OG File", "Instrumental", "Rough Mix", "Final", "Remix", "Mix B", "Live", "Demo"]),
     _N.map(lambda n: f"Song {n}"), _N.map(lambda n: f"Demo {n}"), _N.map(lambda n: f"Final Mix {n}"),
