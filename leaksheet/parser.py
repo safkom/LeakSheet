@@ -499,7 +499,11 @@ def _match_column_alias(key: str) -> str | None:
 def _header_cell_column(text: str) -> str | None:
     """The canonical column a header cell names, or None."""
     raw = text.strip()
-    # Only the first word/phrase before any parenthetical (links/descriptions)
+    # An alias may hold "(" ("Link(s)"): look the whole cell up before cutting a trailing
+    # parenthetical (links/descriptions).
+    whole = re.sub(r'\s+', ' ', raw.lower()).rstrip(":").strip()
+    if whole in COLUMN_ALIASES:
+        return COLUMN_ALIASES[whole]
     paren_idx = raw.find("(")
     if paren_idx > 0:
         raw = raw[:paren_idx]
