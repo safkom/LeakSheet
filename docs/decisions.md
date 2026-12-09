@@ -700,7 +700,8 @@ Trackers keep the old tab when they rebuild one: "Unreleased" next to "Unrelease
 so `_first_tab_gid` ranks by the trailing qualifier: a qualifier that is only a newness
 marker ("[NEW]", "(Updated)", "[2.0]") first, then the plain name, then other qualifiers
 ("(WIP)"), then stale ones ("(Archive)", "(Outdated)") last. "New" must be the whole
-qualifier: "(New Leaks)" names a subset of the catalogue, not its successor.
+qualifier: "(New Leaks)" names a subset of the catalogue, not its successor. A stack of
+qualifiers ranks by its worst one: "Unreleased [NEW] (WIP)" is a work copy, below the plain tab.
 
 ## fetcher.py::duplicate-tab-keys — filtering "Recent"-style duplicate tabs
 
@@ -1227,7 +1228,9 @@ The refusal is logged at WARNING so a systematically broken tab is visible rathe
 than silent — which was the real defect here.
 
 A parse is compared with the peak, not the last write: `peak_versions` and `peak_tab_entries`
-in the meta hold the most of each written since the window last expired. Compared with the last
+in the meta hold the most of each written since the window last expired. Each peak lasts as
+long as the refusal it feeds, so the tab-entry peak lasts `COLLAPSE_GUARD_TTL` even when tab loads
+fail; otherwise a tracker with a permanently broken tab would wait a day for every edit. Compared with the last
 write, partials each 80 % of the one before ratcheted a good entry down (100, 81, 66, 53). The
 cost: real shrinks that add up to more than 20 % within one window also wait for it to expire.
 The check runs under `_entry_lock`, so it compares with a better parse another worker wrote while

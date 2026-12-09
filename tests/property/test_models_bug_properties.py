@@ -337,3 +337,14 @@ def test_tab_qualifier_stripping_is_idempotent(name, qualifier):
 @given(st.sampled_from(["Moon Tape", "Glass Era"]), st.sampled_from(["(WIP)", "[Old]", "(v2)"]), st.sampled_from(["(reup)", "[Dup]"]))
 def test_stacked_tab_qualifiers_are_all_stripped(name, first, second):
     assert fetcher._clean_tab_name(f"{name} {first} {second}") == name.lower()
+
+
+def test_artist_inference_stays_fast_on_a_title_of_stacked_qualifiers():
+    import time
+
+    from leaksheet.fetcher import _infer_artist_name
+
+    title = "Moon Tape" + " ()" * 8000
+    started = time.perf_counter()
+    _infer_artist_name(title)
+    assert time.perf_counter() - started < 0.5  # a pass per qualifier over the whole title takes seconds

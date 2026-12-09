@@ -19,6 +19,7 @@ from leaksheet.fetcher import _infer_artist_name
         ("Baby Keem Music Tracker - Google Drive", "Baby Keem"),
         ("Playboi Carti Tracker [Currently in Use] - Google Drive", "Playboi Carti"),
         ("Updated Lil Uzi Vert Tracker - Google Drive", "Lil Uzi Vert"),
+        ("\U0001f525 Moon Tape Tracker - Google Drive", "Moon Tape"),
         ("Travis Scott Tracker 2.0", "Travis Scott"),
         # 2026-07-06 census failures: qualifier after "Tracker"
         ("Playboi Carti Tracker [Official] - Google Drive", "Playboi Carti"),

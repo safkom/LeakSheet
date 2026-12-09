@@ -206,3 +206,12 @@ def test_a_stale_qualifier_anywhere_in_the_stack_never_wins_the_main_tab(stale, 
     stale_tab = " ".join(["Unreleased", *qualifiers])
     named = {"1": stale_tab, "2": current} if stale_first else {"1": current, "2": stale_tab}
     assert named[_get_unreleased_tab_gid(named)] == current
+
+
+@given(st.lists(st.sampled_from(["(WIP)", "(2)", "[Backup copy]"]), min_size=1, max_size=2),
+       st.sampled_from(["[NEW]", "(v2)", "[Updated]"]), st.booleans())
+@example(["(WIP)"], "[NEW]", True)
+def test_a_newer_mark_never_lifts_a_stack_that_holds_another_qualifier_over_the_plain_tab(others, newer, plain_first):
+    stack = " ".join(["Unreleased", newer, *others])
+    named = {"1": "Unreleased", "2": stack} if plain_first else {"1": stack, "2": "Unreleased"}
+    assert named[_get_unreleased_tab_gid(named)] == "Unreleased"

@@ -574,6 +574,10 @@ _TAB_QUALIFIER_RE = re.compile(r"[\(\[][^()\[\]]*[\)\]]\s*$")
 _SLASH_SPACING_RE = re.compile(r"(?<!\s)\s*/\s*")  # NOSONAR(S8786)
 
 
+# No artist name is this long; the cap keeps the strip-until-unchanged loops below linear.
+_MAX_TITLE_CHARS = 300
+
+
 def _infer_artist_name(title: str) -> str:
     """Infer artist name from a page title.
 
@@ -583,7 +587,7 @@ def _infer_artist_name(title: str) -> str:
          "Updated Lil Uzi Vert Tracker - Google Drive" → "Lil Uzi Vert"
          "The Guy From Degrassi Tracker (reup 12.29.25) - Google Drive" → "Drake"
     """
-    name = _html_unescape(title).strip()
+    name = _html_unescape(title).strip()[:_MAX_TITLE_CHARS]
 
     # Step 1: Strip known suffixes (" - Google Drive", " Tracker", etc.).
     name = _strip_title_suffixes(name)
@@ -773,19 +777,15 @@ _STALE_TAB_QUALIFIER_RE = re.compile(
 def _tab_qualifier_rank(name: str) -> int:
     """0 a newer copy, 1 the plain name, 2 any other qualifier, 3 a stale copy."""
     plain = re.sub(r"\s+", " ", _EMOJI_RE.sub(" ", name)).strip().lower()
-    # Every stacked qualifier counts, as _clean_tab_name strips them all: "X [Old] (WIP)" is stale.
-    # Plain means no trailing qualifier: slash spacing alone must not demote a name.
+    # The worst stacked qualifier ranks the tab, as _clean_tab_name strips them all: "X [Old] (WIP)"
+    # is stale, "X [NEW] (WIP)" a work copy. Slash spacing alone must not demote a plain name.
     qualifiers = []
     while m := _TAB_QUALIFIER_RE.search(plain):  # each pass shortens
         qualifiers.append(m.group(0))
-        plain = plain[: m.start()].rstrip()
+        plain = plain[: m.start()]
     if not qualifiers:
         return 1
-    if any(_STALE_TAB_QUALIFIER_RE.search(q) for q in qualifiers):
-        return 3
-    if any(_is_newer_qualifier(q) for q in qualifiers):
-        return 0
-    return 2
+    return max(3 if _STALE_TAB_QUALIFIER_RE.search(q) else 0 if _is_newer_qualifier(q) else 2 for q in qualifiers)
 
 
 def _first_tab_gid(named_tabs: dict[str, str], names: frozenset) -> str | None:
@@ -1186,8 +1186,9 @@ def _guarded_entry(key: str) -> tuple[dict, float] | None:
 def _peak(meta: dict) -> tuple[int, int]:
     """(versions, tab entries) a parse is checked against: the best written since the guard
     window last expired, so accepted partials cannot ratchet an entry down (docs/invariants.md #2)."""
-    return (meta.get("peak_versions", meta["total_versions"]),
-            meta.get("peak_tab_entries", meta.get("tab_entries", 0)))
+    # Never below the totals: a worker without peaks merges new totals and keeps the old peak.
+    return (max(meta.get("peak_versions", 0), meta["total_versions"]),
+            max(meta.get("peak_tab_entries", 0), meta.get("tab_entries", 0)))
 
 
 def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
@@ -1209,10 +1210,15 @@ def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
                 # and the next request is not poisoned by a transient failure.
                 logger.warning("Refusing to cache a collapsed parse for %s (%s)", url[:80], reason)
                 return
-            peak = (artist.total_versions, tab_entries)
+            peak_versions, peak_tabs = artist.total_versions, tab_entries
             entry = _guarded_entry(key)
-            if entry is not None and entry[1] <= _guard_ttl(failed_tabs):
-                peak = tuple(map(max, _peak(entry[0]), peak, strict=True))
+            if entry is not None:
+                (old_versions, old_tabs), age = _peak(entry[0]), entry[1]
+                # Each peak lasts as long as the refusal it feeds; lost tabs only count inside the short window.
+                if age <= _guard_ttl(failed_tabs):
+                    peak_versions = max(old_versions, peak_versions)
+                if age <= COLLAPSE_GUARD_TTL:
+                    peak_tabs = max(old_tabs, peak_tabs)
             # parsed_timestamp: the parse's own freshness. force_refresh skips _set_cache, so
             # without it a refreshed parse would inherit the old timestamp, or have none.
             _atomic_write_bytes(CACHE_DIR / f"{key}.parsed.json", body)
@@ -1225,8 +1231,8 @@ def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
                 "total_versions": artist.total_versions,
                 "era_count": len(artist.eras),
                 "tab_entries": tab_entries,
-                "peak_versions": peak[0],
-                "peak_tab_entries": peak[1],
+                "peak_versions": peak_versions,
+                "peak_tab_entries": peak_tabs,
             })
         artist._wire = (body, etag)
         _maybe_evict_sheet_cache()

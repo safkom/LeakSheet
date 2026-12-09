@@ -58,9 +58,19 @@ def _quota_hit(resp: httpx.Response, body: bytes) -> bool:
     return resp.status_code == 429 or (resp.status_code == 403 and b"rateLimitExceeded" in body)
 
 
+def _error_reasons(body: bytes) -> list[str]:
+    """The ``reason`` of each error detail: unlike the message, it cannot echo a tab title."""
+    try:
+        details = json.loads(body)["error"].get("details") or []
+        return [str(d.get("reason")) for d in details if isinstance(d, dict)]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
 def _key_refused(resp: httpx.Response, body: bytes) -> bool:
     """The API turned the key itself away (disabled API, restriction, invalid key): pause it."""
-    if resp.status_code != 200 and (b"SERVICE_DISABLED" in body or b"API_KEY_" in body):
+    reasons = _error_reasons(body) if resp.status_code != 200 else []
+    if any(r == "SERVICE_DISABLED" or r.startswith("API_KEY_") for r in reasons):
         _pause(_DEFAULT_BACKOFF_S)
         logger.warning("Sheets API refused the key (%d); htmlview only for a while", resp.status_code)
         return True
@@ -120,6 +130,7 @@ async def _exact_titles(get, sheet_id: str, tabs: dict[str, str]) -> dict[str, s
         # Only the quota pauses: any other failure belongs to this document, not the key.
         if _quota_hit(*got):
             _pause(_retry_after(got[0]))
+        logger.warning("Sheets API title lookup for %s answered %d", sheet_id, got[0].status_code)
         return None
     try:
         exact = {str(p.get("sheetId")): p.get("title") for p in

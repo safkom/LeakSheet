@@ -19,6 +19,10 @@ _DOCUMENT_ERRORS = {
     "deleted workbook": ((404, {"error": {"code": 404, "status": "NOT_FOUND"}}), None),
     "title lookup fails": (_PARSE_RANGE, (500, {"error": {"code": 500, "status": "INTERNAL"}})),
     "title still unknown": (_PARSE_RANGE, (200, {"sheets": []})),
+    # Google echoes the range, so a tab title can spell a key error's reason.
+    "title spells a key error": ((400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                                 "message": "Unable to parse range: 'Misc API_KEY_INVALID SERVICE_DISABLED'"}}),
+                                 (200, {"sheets": []})),
 }
 
 

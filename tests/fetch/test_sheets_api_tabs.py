@@ -22,6 +22,10 @@ from tests.conftest import make_workbook_handler, read_synthetic
 
 URL = "https://docs.google.com/spreadsheets/d/SYNTH123/htmlview"
 KEY = "test-key-not-real"
+def _reason_body(reason: str) -> bytes:
+    return json.dumps({"error": {"code": 403, "details": [{"reason": reason}]}}).encode()
+
+
 # Google's answer to a bad key: its reason, not the message, says it is the key.
 _KEY_INVALID = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "API key not valid.",
                           "details": [{"reason": "API_KEY_INVALID"}]}}
@@ -535,12 +539,12 @@ class TestApiUnits:
     def test_key_refused_pauses_on_any_non_200_that_names_the_key(self):
         from leaksheet import sheets_api
 
-        assert sheets_api._key_refused(self._resp(403), b"SERVICE_DISABLED") is True
+        assert sheets_api._key_refused(self._resp(403), _reason_body("SERVICE_DISABLED")) is True
         assert sheets_api._backoff_until > sheets_api.time.monotonic() + 50
         sheets_api._backoff_until = 0.0
-        assert sheets_api._key_refused(self._resp(201), b"API_KEY_INVALID") is True
+        assert sheets_api._key_refused(self._resp(201), _reason_body("API_KEY_INVALID")) is True
         sheets_api._backoff_until = 0.0
-        assert sheets_api._key_refused(self._resp(200), b"API_KEY_INVALID") is False
+        assert sheets_api._key_refused(self._resp(200), _reason_body("API_KEY_INVALID")) is False
         assert sheets_api._key_refused(self._resp(403), b"plain denial") is False
         assert sheets_api._backoff_until == 0.0
 

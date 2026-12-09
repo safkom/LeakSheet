@@ -150,3 +150,35 @@ def test_readers_share_the_entry_lock(monkeypatch):
     assert fetcher.get_cached_parsed_bytes(URL) is not None
     assert served and served[0] is not None  # the second read finished while the first held the lock
     second.join(5)
+
+
+def test_a_tab_edit_on_a_tracker_with_a_broken_tab_lands_after_one_window(monkeypatch):
+    clock = [fetcher.time.time()]
+    monkeypatch.setattr(fetcher.time, "time", lambda: clock[0])
+    fetcher._set_cached_parsed(URL, _artist(10, tab_entries=100), failed_tabs=1)
+    clock[0] += fetcher.COLLAPSE_GUARD_TTL + 3600  # the owner halved Misc; refused until the window expired
+    fetcher._set_cached_parsed(URL, _artist(10, tab_entries=50), failed_tabs=1)
+    clock[0] += 3600
+    fetcher._set_cached_parsed(URL, _artist(11, tab_entries=50), failed_tabs=1)  # the next edit lands at once
+    assert _cached() == 11
+
+
+def test_a_peak_older_than_the_stored_totals_never_lowers_the_guard():
+    # An older worker merges new totals but leaves the peak it does not know about.
+    fetcher._set_cached_parsed(URL, _artist(1200))
+    meta_path = fetcher.CACHE_DIR / f"{fetcher._cache_key(URL)}.meta.json"
+    meta_path.write_text(json.dumps({**json.loads(meta_path.read_text()), "peak_versions": 1000}))
+    fetcher._set_cached_parsed(URL, _artist(900))
+    assert _cached() == 1200
+
+
+@pytest.mark.parametrize(("failed_tabs", "versions", "tabs"), [(0, [100, 90, 75], [9] * 3),
+                                                          (1, [9] * 3, [100, 90, 75])])
+def test_a_write_at_the_window_edge_still_keeps_the_peak(monkeypatch, failed_tabs, versions, tabs):
+    # The refusal counts the edge as inside its window, so the peak it compares with must too.
+    clock = [1_800_000_000.0]
+    monkeypatch.setattr(fetcher.time, "time", lambda: clock[0])
+    for step, (v, t) in zip([0, fetcher.COLLAPSE_GUARD_TTL, 1], zip(versions, tabs, strict=True), strict=True):
+        clock[0] += step
+        fetcher._set_cached_parsed(URL, _artist(v, tab_entries=t), failed_tabs=failed_tabs)
+    assert (_cached(), _cached_tab_entries()) == (versions[1], tabs[1])
