@@ -163,7 +163,7 @@ class TestProber:
 
         monkeypatch.setattr(host_health, "stream_audio", fake_stream_audio)
         fetcher.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        with open(fetcher.CACHE_DIR / "host_health.probe.lock", "a") as other_worker:
+        with open(fetcher.CACHE_DIR / "host_health.probe.lock", "a") as other_worker:  # noqa: ASYNC230 (another worker)
             fcntl.flock(other_worker, fcntl.LOCK_EX)
             await host_health.probe_once()
         assert called == []

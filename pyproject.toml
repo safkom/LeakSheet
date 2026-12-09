@@ -46,11 +46,11 @@ extend-exclude = [".cache", "Trackers", "web", "LeakSheet-iOS", "mutants"]
 
 [tool.ruff.lint]
 # Correctness only: pyflakes, the pycodestyle error classes that are bugs, bugbear's
-# likely-bug checks and stale noqa comments. Explicit, because ruff's defaults include
-# style rules and CI gates on this.
-select = ["E4", "E7", "E9", "F", "B", "RUF100"]
-# E741 ("l" as a name) is taste, not a bug.
-ignore = ["E741"]
+# likely-bug checks, stale noqa comments, unreferenced tasks and blocking calls in async code.
+# Explicit, because ruff's defaults include style rules and CI gates on this.
+select = ["E4", "E7", "E9", "F", "B", "RUF100", "RUF006", "ASYNC"]
+# E741 ("l" as a name) is taste, not a bug. ASYNC109: the timeout parameters are passed on to httpx.
+ignore = ["E741", "ASYNC109"]
 
 [tool.ruff.lint.per-file-ignores]
 # Dev scripts put the repo root on sys.path before importing leaksheet.
