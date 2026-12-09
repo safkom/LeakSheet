@@ -1699,6 +1699,12 @@ async def proxy_image(
         raise HTTPException(status_code=503, detail="Image proxy error") from e
 
 
+def _ascii_int(text: str) -> int | None:
+    """*text* as an int when it is 1-19 ASCII digits: int() also takes a sign, '_' and other
+    scripts' digits, and isdigit() passes '²', which int() refuses."""
+    return int(text) if text.isascii() and text.isdigit() and len(text) <= 19 else None
+
+
 def _parse_content_length(raw: str | None) -> int | None:
     """Upstream Content-Length as an int, or None when absent or unusable.
 
@@ -1708,12 +1714,7 @@ def _parse_content_length(raw: str | None) -> int | None:
     if not raw:
         return None
     parts = {p.strip() for p in raw.split(",") if p.strip()}
-    if len(parts) != 1:
-        return None
-    try:
-        return int(parts.pop())
-    except ValueError:
-        return None
+    return _ascii_int(parts.pop()) if len(parts) == 1 else None
 
 
 async def _get_image_capped(
@@ -1835,7 +1836,8 @@ def _pillows_value(key: str, val: str):
     if key == "LOSSLESS":
         return val.lower() == "true"
     if key == _TAG_CHANNELS:
-        return int(val) if val.isdigit() else val
+        n = _ascii_int(val)
+        return val if n is None else n
     return val
 
 
@@ -1926,9 +1928,9 @@ async def _pillows_stream_head_fallback(file_url: str) -> dict | None:
         }
         if mime:
             result["mime_type"] = mime.split(";")[0].strip()
-        size = resp.headers.get("content-length")
-        if size and size.isdigit():
-            result["file_size"] = int(size)
+        size = _ascii_int(resp.headers.get("content-length") or "")
+        if size is not None:
+            result["file_size"] = size
         return result
     except Exception as exc:
         # None → caller 404s; log so a persistent provider outage is
@@ -2155,7 +2157,7 @@ class _RangePlan:
 
 # Digit runs are BOUNDED: Python caps str->int at 4300 digits, and these int() calls
 # sit outside /stream's try block. 19 digits covers any int64 offset.
-_RANGE_SPEC = re.compile(r"^bytes=(?:(\d{1,19})-(\d{0,19})|-(\d{1,19}))$")
+_RANGE_SPEC = re.compile(r"^bytes=(?:(\d{1,19})-(\d{0,19})|-(\d{1,19}))$", re.ASCII)
 
 # Discarding more than this to synthesise a 206 is worth a log line.
 _DISCARD_WARN_BYTES = 8 * 1024 * 1024
@@ -2316,10 +2318,10 @@ def _client_range(range_header: str | None) -> tuple[str | None, int, bool]:
         return None, 0, False  # malformed or inverted: ignored, never forwarded
     if not range_header:
         return None, 0, False
-    start = re.match(r"bytes=(\d{1,19})-", range_header)
+    start = re.match(r"bytes=(\d{1,19})-", range_header, re.ASCII)
     if start:
         return range_header, int(start.group(1)), False
-    return range_header, 0, bool(re.match(r"bytes=-\d+", range_header))
+    return range_header, 0, bool(re.match(r"bytes=-\d+", range_header, re.ASCII))
 
 
 def _upstream_status_exception(e: UpstreamStatusError) -> HTTPException:
@@ -2440,7 +2442,7 @@ def _passthrough_206_headers(resp: httpx.Response, ct: str | None, disposition: 
         headers["Content-Range"] = cr
         # Derive Content-Length from Content-Range: some upstreams (pillows.su) send the
         # total size even on a 206, which breaks iOS Safari. Bounded digits, as _RANGE_SPEC.
-        cr_match = re.match(r"bytes (\d{1,18})-(\d{1,18})/", cr)
+        cr_match = re.match(r"bytes (\d{1,18})-(\d{1,18})/", cr, re.ASCII)
         if cr_match and int(cr_match.group(2)) >= int(cr_match.group(1)):
             headers["Content-Length"] = str(int(cr_match.group(2)) - int(cr_match.group(1)) + 1)
     if "Content-Length" not in headers:

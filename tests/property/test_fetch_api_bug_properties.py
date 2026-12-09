@@ -237,7 +237,6 @@ def test_conflicting_content_lengths_are_unreadable(a, b):
         assert _parse_content_length(f"{a}, {b}") is None
 
 
-@pytest.mark.xfail(strict=True, reason="int() also accepts a sign, underscores and non-ASCII digits")
 @given(st.text(max_size=20))
 @example("-5")
 @example("1_000")
@@ -246,6 +245,30 @@ def test_content_length_is_ascii_digits_or_none(raw):
     got = _parse_content_length(raw)
     parts = {p.strip() for p in raw.split(",") if p.strip()}
     assert got is None or (len(parts) == 1 and next(iter(parts)).isascii() and next(iter(parts)).isdigit())
+
+
+# Every place that turns header text into a number: only ASCII digits count, never a sign,
+# an underscore, another script's digits or a digit-like symbol ("²" is isdigit() but not int()).
+_NUMERIC = st.text(st.sampled_from("0123456789-+_ ٣５²¹ⅷ"), min_size=1, max_size=8)
+
+
+def _ascii_digits(text: str) -> bool:
+    return text.isascii() and text.isdigit()
+
+
+@given(_NUMERIC, _NUMERIC)
+@example("٣", "5")
+@example("²", "²")
+def test_every_numeric_header_reads_ascii_digits_only(a, b):
+    assert _parse_content_length(a) is None or _ascii_digits(a.strip())
+    channels = api._pillows_value(api._TAG_CHANNELS, a)
+    assert channels == a or (_ascii_digits(a) and channels == int(a))
+    for header in (f"bytes={a}-{b}", f"bytes={a}-", f"bytes=-{a}"):
+        forwarded, start, _suffix = api._client_range(header)
+        assert forwarded is None or (_ascii_digits(a) and start == (int(a) if "=-" not in header else 0))
+    resp = httpx.Response(206, headers=[(b"content-range", f"bytes {a}-{b}/99".encode())])  # as upstream bytes
+    length = api._passthrough_206_headers(resp, None, None).get("Content-Length")
+    assert length is None or (_ascii_digits(a) and _ascii_digits(b))
 
 
 # ---------------------------------------------------------------------------
