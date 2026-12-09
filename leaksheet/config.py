@@ -103,6 +103,18 @@ _IMAGE_ALLOWED_PARENT_DOMAINS = {
 }
 
 
+def _url_host(url: str) -> str | None:
+    """*url*'s lowercased hostname, or None when it has none or its port is no connectable
+    number: urlparse's hostname ignores the port, which then fails only at connect time."""
+    try:
+        parsed = urlparse(url)
+        if parsed.port == 0:  # .port raises ValueError for a non-number or one past 65535
+            return None
+    except ValueError:  # also an unclosed "[" in the host
+        return None
+    return (parsed.hostname or "").lower() or None
+
+
 def _image_host_allowed(url: str) -> bool:
     """Hosts the image proxy may fetch from.
 
@@ -113,10 +125,8 @@ def _image_host_allowed(url: str) -> bool:
     """
     if _is_allowed_domain(url, _IMAGE_ALLOWED_DOMAINS, _IMAGE_ALLOWED_PARENT_DOMAINS):
         return True
-    try:
-        return curated_host_allowed(urlparse(url).hostname)
-    except ValueError:  # unclosed "[" in the host
-        return False
+    host = _url_host(url)
+    return host is not None and curated_host_allowed(host)
 
 
 def _is_allowed_domain(url: str, allowed: set[str], parent_domains: set[str] | None = None) -> bool:
@@ -125,18 +135,12 @@ def _is_allowed_domain(url: str, allowed: set[str], parent_domains: set[str] | N
     Exact match first. If parent_domains is provided, also accepts any hostname
     that is a direct or nested subdomain of one of those parent domains.
     """
-    try:
-        hostname = urlparse(url).hostname
-        if not hostname:
-            return False
-        hostname = hostname.lower()
-        if hostname in allowed:
-            return True
-        if parent_domains:
-            return any(hostname == d or hostname.endswith("." + d) for d in parent_domains)
+    hostname = _url_host(url)
+    if hostname is None:
         return False
-    except ValueError:  # an unparseable URL is never allowed
-        return False
+    if hostname in allowed:
+        return True
+    return bool(parent_domains) and any(hostname == d or hostname.endswith("." + d) for d in parent_domains)
 
 
 def sheet_host_allowed(host: str | None) -> bool:

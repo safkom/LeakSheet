@@ -12,7 +12,6 @@ from types import SimpleNamespace
 from unittest import mock
 
 import httpx
-import pytest
 from fastapi.testclient import TestClient
 from hypothesis import example, given
 from hypothesis import strategies as st
@@ -259,13 +258,18 @@ def _ascii_digits(text: str) -> bool:
 @given(_NUMERIC, _NUMERIC)
 @example("٣", "5")
 @example("²", "²")
+@example("0 ", "0")
+@example("9" * 19, "9" * 20)  # the 19-digit cap: int64 offsets, never Python's 4300-digit limit
 def test_every_numeric_header_reads_ascii_digits_only(a, b):
     assert _parse_content_length(a) is None or _ascii_digits(a.strip())
+    assert (api._ascii_int(a) is not None) == (_ascii_digits(a) and len(a) <= 19)
+    assert (api._ascii_int(b) is not None) == (_ascii_digits(b) and len(b) <= 19)
     channels = api._pillows_value(api._TAG_CHANNELS, a)
     assert channels == a or (_ascii_digits(a) and channels == int(a))
     for header in (f"bytes={a}-{b}", f"bytes={a}-", f"bytes=-{a}"):
         forwarded, start, _suffix = api._client_range(header)
-        assert forwarded is None or (_ascii_digits(a) and start == (int(a) if "=-" not in header else 0))
+        # The header is matched stripped, so a trailing blank after the digits is allowed.
+        assert forwarded is None or (_ascii_digits(a.strip()) and start == (int(a) if "=-" not in header else 0))
     resp = httpx.Response(206, headers=[(b"content-range", f"bytes {a}-{b}/99".encode())])  # as upstream bytes
     length = api._passthrough_206_headers(resp, None, None).get("Content-Length")
     assert length is None or (_ascii_digits(a) and _ascii_digits(b))
@@ -319,13 +323,21 @@ class _Unreachable:
         raise httpx.ConnectError("refused", request=None)
 
 
-@pytest.mark.xfail(strict=True, reason="a bad port on an allowlisted image host reaches the upstream fetch and answers 503")
 @given(st.sampled_from(["i.imgur.com", "lh3.googleusercontent.com", "docs.google.com"]), _BAD_PORT, _PATH)
 @example("i.imgur.com", "99999", "/x.png")
 def test_image_proxy_answers_4xx_to_a_bad_port(host, port, path):
     with mock.patch.object(api, "_get_proxy_client", lambda: _Unreachable()):
         r = _client.get("/image-proxy", params={"url": f"https://{host}:{port}{path}"})
     assert 400 <= r.status_code < 500
+
+
+@given(st.sampled_from(["i.imgur.com", "lh3.googleusercontent.com", "docs.google.com", "pillows.su"]), _BAD_PORT | st.just("0"))
+def test_no_host_allowlist_admits_a_url_with_a_bad_port(host, port):
+    from leaksheet.config import _IMAGE_ALLOWED_DOMAINS, _IMAGE_ALLOWED_PARENT_DOMAINS, _image_host_allowed, _is_allowed_domain
+
+    url = f"https://{host}:{port}/x.png"
+    assert not _image_host_allowed(url)
+    assert not _is_allowed_domain(url, _IMAGE_ALLOWED_DOMAINS | {host}, _IMAGE_ALLOWED_PARENT_DOMAINS)
 
 
 # ---------------------------------------------------------------------------
