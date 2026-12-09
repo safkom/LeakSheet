@@ -791,7 +791,7 @@ _CREDIT_FIELDS: list[tuple[str, str]] = [
      r"(?:add(?:itional)?\.?\s+|co-?\s*)?prod(?:uced|uction)?(?:\.\s*|\s+)(?:by\b\s*)?"),
     ("collaboration", r"with\.?\s+|w/\s*"),
     ("refs", r"ref(?:erence)?\.?(?:\s+|(?=/\s*(?:feat|ft)\b))"),
-    ("director", r"dir(?:ected)?\.?(?:\s+by\b)?\s+"),
+    ("director", r"dir(?:ected)?(?:\.\s*|\s+)(?:by\b\s*)?"),
     ("engineer", r"eng(?:ineer(?:ed)?)?(?:\.\s*|\s+by\b\s*)"),
 ]
 
@@ -1105,11 +1105,14 @@ def _joined_credit(values: list[str] | None) -> str | None:
     twice: a value that is already one of the names inside another value is dropped."""
     if not values:
         return None
+    # name -> indices of the multi-name values holding it: one dict lookup per value.
     names = [{n.strip().lower() for n in _CREDIT_NAME_SPLIT_RE.split(v)} for v in values]
-    kept = [
-        v for i, v in enumerate(values)
-        if not any(j != i and len(names[j]) > 1 and v.strip().lower() in names[j] for j in range(len(values)))
-    ]
+    holders: dict[str, set[int]] = {}
+    for j, ns in enumerate(names):
+        if len(ns) > 1:
+            for n in ns:
+                holders.setdefault(n, set()).add(j)
+    kept = [v for i, v in enumerate(values) if not holders.get(v.strip().lower(), set()) - {i}]
     return ", ".join(dict.fromkeys(kept))
 
 
