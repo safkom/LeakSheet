@@ -114,11 +114,12 @@ async def _exact_titles(get, sheet_id: str, tabs: dict[str, str]) -> dict[str, s
     """{gid: exact title}: the htmlview tab listing trims names, so a 400 asks for the
     exact titles by sheet id. None when that lookup fails."""
     got = await get([("fields", "sheets.properties(sheetId,title)")])
-    if got is None:
+    if got is None or _key_refused(*got):
         return None
     if got[0].status_code != 200:
-        # Without a pause, a key this lookup cannot pass costs two calls on every parse.
-        _pause(_retry_after(got[0]) if _quota_hit(*got) else _DEFAULT_BACKOFF_S)
+        # Only the quota pauses: any other failure belongs to this document, not the key.
+        if _quota_hit(*got):
+            _pause(_retry_after(got[0]))
         return None
     try:
         exact = {str(p.get("sheetId")): p.get("title") for p in
@@ -130,14 +131,15 @@ async def _exact_titles(get, sheet_id: str, tabs: dict[str, str]) -> dict[str, s
 
 
 async def _request_tabs(get, sheet_id: str, tabs: dict[str, str]) -> tuple[httpx.Response, bytes] | None:
-    """The grid-data response, retried once with exact titles after a 400."""
+    """The grid-data response, retried once with exact titles after a 400 for a range."""
     titles = tabs
     for attempt in range(2):
         params = [("includeGridData", "true"), ("fields", _FIELDS)]
         got = await get(params + [("ranges", _a1(title)) for title in titles.values()])
         if got is None or _key_refused(*got):
             return None
-        if got[0].status_code != 400 or attempt:
+        # Other 400s are the document's own (an Office file): exact titles would not help.
+        if got[0].status_code != 400 or attempt or b"Unable to parse range" not in got[1]:
             return got
         titles = await _exact_titles(get, sheet_id, tabs)
         if not titles:

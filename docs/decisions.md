@@ -1444,8 +1444,11 @@ Google APIs gzip only when the User-Agent contains "gzip"; without it, the full 
 was up to 42 MB on the wire.
 
 htmlview's tab listing trims names, so a title with edge spaces is not a valid `ranges=`
-entry and the call returns 400. That 400 triggers one metadata call for the exact titles
-by sheet id, then one retry.
+entry and the call returns 400 `Unable to parse range`. Only that 400 triggers one metadata
+call for the exact titles by sheet id, then one retry. Another 400 is the document's own (an
+Office file answers `FAILED_PRECONDITION`) and falls back to htmlview at once. The pause is per
+worker and stops the API for every tracker, so only the key or the quota sets it, never one
+document's error.
 
 The key travels only in `X-Goog-Api-Key`, and redirects are not followed, so it cannot
 reach another host. Quota is 60 reads/min per user and 300 per project. A 429 (or a 403

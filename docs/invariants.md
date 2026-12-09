@@ -7,6 +7,7 @@ Status:
 - **bounded**: no counterexample within a stated bound. That bound is either Hypothesis examples, or an
   exhaustive search of a finite event alphabet to depth *k* driven by the real code.
 - **refuted**: a counterexample exists. It is pinned as a strict `xfail` until it is fixed.
+- **fixed**: it was refuted; the fix turned the `xfail` into a passing check, which now holds it.
 - **by construction**: it follows from an OS or library guarantee, and an example test pins the use.
 
 CrossHair runs nightly: `cd tests/proofs && PYTHONPATH=../.. crosshair check --analysis_kind=asserts crosshair_checks.py`.
@@ -50,7 +51,7 @@ as a Hypothesis test in the offline gate. Model checks read `LEAKSHEET_MODEL_DEP
 |---|---|---|---|---|
 | 15 | Soft down = 3 failures in 120 s over 2 links; hard down at once; half-open after 300 s; one admitted probe per 30 s lease across workers | `host_health.py` | bounded (spec vs real code over every event sequence to depth 4: 7,381 states; 6 nightly: 597,871) | `tests/proofs/test_host_health_model.py` |
 | 16 | At most one prober per round; the lock is released on exit | `host_health.py::probe_once` | by construction (`LOCK_NB` flock inside `with`) | `tests/unit/test_host_health.py` |
-| 17 | Only the key or the quota pauses the Sheets API, never one document | `sheets_api.py::_exact_titles` | **refuted**: an Office-file sheet answers 400 `FAILED_PRECONDITION`, and the title lookup then pauses the API for every tracker in the worker for 60 s | `tests/proofs/test_sheets_api_invariants.py` |
+| 17 | Only the key or the quota pauses the Sheets API, never one document | `sheets_api.py::_exact_titles` | **fixed**: an Office-file sheet answered 400 `FAILED_PRECONDITION`, and the title lookup then paused the API for every tracker in the worker for 60 s. Now only a range 400 triggers the lookup; five document errors are checked | `tests/proofs/test_sheets_api_invariants.py` |
 
 ## Wire format and parser
 
@@ -59,13 +60,14 @@ as a Hypothesis test in the offline gate. Model checks read `LEAKSHEET_MODEL_DEP
 | 18 | Serialization is deterministic and a fixed point (validate, serialize again: same bytes) | `fetcher.py::serialize_artist` | bounded (Hypothesis; all 2,766 local corpus pages) | `test_api_invariants.py::test_serialization_is_a_fixed_point` |
 | 19 | Data rows = songs + classified non-song rows | `parser.py::parse_sheet` | bounded | `tests/property/test_parser_bug_properties.py` |
 | 20 | Every regex in `leaksheet/` runs in linear time | all modules | bounded | `tests/unit/test_regex_linear.py`, `tests/property/test_models_bug_properties.py` |
-| 21 | Name and tag cleaners are idempotent | `fetcher.py::_clean_tab_name`, `_infer_artist_name`, `_strip_title_suffixes` | **refuted**: each strips one qualifier per call (`"Moon Tape (WIP) (v2)"`, `"()[]"`) | `tests/property/test_url_and_tab_properties.py`, `test_models_bug_properties.py` |
+| 21 | Name and tag cleaners are idempotent | `fetcher.py::_clean_tab_name`, `_infer_artist_name`, `_strip_title_suffixes` | **fixed**: each stripped one qualifier per call (`"Moon Tape (WIP) (v2)"`, `"()[]"`); each now loops to a fixed point | `tests/property/test_url_and_tab_properties.py`, `test_models_bug_properties.py` |
 
 ## Other counterexamples found by the bug-class properties
 
-Each is pinned as a strict `xfail` in `tests/property/`:
-- A `dir.` credit needs a space after the dot: `"Moon Tape (dir.Ana Vex)"` keeps the credit in the title.
-- The `og link(s)` column alias is unreachable, because the header lookup cuts at `(`.
-- `parse_song_credits` is quadratic on unclosed `(prod.` lines: 64 KB takes 0.7 s.
-- `/image-proxy` answers 503, not 4xx, to a bad port on an allowlisted host.
-- `_parse_content_length` accepts `-5`, `+5`, `1_000` and non-ASCII digits.
+All are **fixed**; the property in `tests/property/` that found each now holds:
+- A `dir.` credit needed a space after the dot: `"Moon Tape (dir.Ana Vex)"` kept the credit in the title.
+- The `og link(s)` column alias was unreachable, because the header lookup cut at `(`. A notice line
+  holding `(` above a column name hid that column too.
+- `parse_song_credits` was quadratic on unclosed `(prod.` lines: 64 KB took 0.7 s.
+- `/image-proxy` answered 503, not 4xx, to a bad port on an allowlisted host.
+- `_parse_content_length` accepted `-5`, `+5`, `1_000` and non-ASCII digits.

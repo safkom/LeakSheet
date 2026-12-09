@@ -22,6 +22,9 @@ from tests.conftest import make_workbook_handler, read_synthetic
 
 URL = "https://docs.google.com/spreadsheets/d/SYNTH123/htmlview"
 KEY = "test-key-not-real"
+# Google's answer to a bad key: its reason, not the message, says it is the key.
+_KEY_INVALID = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "API key not valid.",
+                          "details": [{"reason": "API_KEY_INVALID"}]}}
 WORKBOOK = {
     "100": read_synthetic("main_tab"),
     "200": read_synthetic("misc_tab"),
@@ -161,11 +164,9 @@ class TestFallback:
         assert await _parse(again, patch_sheets_client) == htmlview_only
         assert again.api_requests() == []  # the quota is still spent: no call inside the window
 
-    async def test_a_key_the_title_lookup_rejects_is_not_retried_on_every_parse(
-        self, with_key, htmlview_only, patch_sheets_client
-    ):
+    async def test_a_rejected_key_is_not_retried_on_every_parse(self, with_key, htmlview_only, patch_sheets_client):
         def api(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(400, json={"error": {"message": "API key not valid"}})
+            return httpx.Response(400, json=_KEY_INVALID)
 
         assert await _parse(Recorder(api=api), patch_sheets_client) == htmlview_only
         again = Recorder(api=api)
@@ -616,15 +617,17 @@ class TestApiUnits:
         assert await sheets_api._exact_titles(get, "S", {"200": "Misc"}) is None
         assert asked == [[("fields", "sheets.properties(sheetId,title)")]]
 
-    @pytest.mark.parametrize(("status", "expected"), [(429, 120.0), (400, 60.0)])
-    async def test_a_failed_title_lookup_pauses_for_the_quota_wait_only_on_a_quota_hit(self, status, expected):
+    @pytest.mark.parametrize(("status", "body", "expected"), [
+        (429, {}, 120.0), (400, _KEY_INVALID, 60.0), (400, {}, 0.0), (500, {}, 0.0),
+    ])
+    async def test_a_failed_title_lookup_pauses_only_for_the_key_or_the_quota(self, status, body, expected):
         from leaksheet import sheets_api
 
         async def get(params):
-            return httpx.Response(status, headers={"Retry-After": "120"}), bytearray(b"{}")
+            return httpx.Response(status, headers={"Retry-After": "120"}), bytearray(json.dumps(body).encode())
 
         assert await sheets_api._exact_titles(get, "S", {"200": "Misc"}) is None
-        assert expected - 5 < sheets_api._backoff_until - sheets_api.time.monotonic() <= expected
+        assert expected - 5 < max(sheets_api._backoff_until - sheets_api.time.monotonic(), 0.0) <= expected
 
     async def test_fetch_tabs_needs_a_key_and_tabs(self, monkeypatch):
         from leaksheet import sheets_api
