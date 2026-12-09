@@ -231,3 +231,18 @@ def test_an_unbalanced_quote_does_not_keep_the_alias_list_whole():
     c = parse_song_credits('Moon Tape\n(Alpha 12", Beta, Gamma)')
     assert c.alt_titles == ['Alpha 12"', "Beta", "Gamma"]
     assert parse_song_credits('Moon Tape\n("x, y", Alpha 12", Beta)').alt_titles == ['"x, y"', 'Alpha 12"', "Beta"]
+
+
+@pytest.mark.parametrize("values,joined", [
+    (["Ana", "Ana, Bo"], "Ana, Bo"),
+    (["ana", "Ana & Bo"], "Ana & Bo"),
+    (["Ana, Bo"], "Ana, Bo"),
+    (["Ana, Bo", "Ana, Bo"], "Ana, Bo"),
+    (["Ana, Bo", "Cy"], "Ana, Bo, Cy"),
+    (["Ana", "Bo, Cy"], "Ana, Bo, Cy"),
+    (["Ana, Bo", "Bo, Cy"], "Ana, Bo, Bo, Cy"),
+])
+def test_a_credit_already_inside_another_value_is_not_repeated(values, joined):
+    from leaksheet.models import _joined_credit
+
+    assert _joined_credit(values) == joined
