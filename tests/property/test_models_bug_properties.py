@@ -225,15 +225,7 @@ _FIX_SPELLINGS = {
     "Description / Notes": "notes",
     "Дата cлива": "leak_date",
 }
-_SPELLINGS = {
-    **{key: field for key, field in COLUMN_ALIASES.items() if "(" not in key},
-    **_FIX_SPELLINGS,
-}
-# Parenthesised aliases whose cut-down form does not reach the same field: these can never match.
-_DEAD_PAREN_ALIASES = [
-    key for key in COLUMN_ALIASES
-    if "(" in key and COLUMN_ALIASES.get(key.split("(")[0].strip()) != COLUMN_ALIASES[key]
-]
+_SPELLINGS = {**COLUMN_ALIASES, **_FIX_SPELLINGS}
 _CASES = [str.lower, str.upper, str.title, lambda s: s]
 _PADS = ["", " ", "  "]
 _COLONS = ["", ":", " :"]
@@ -245,6 +237,7 @@ _COLONS = ["", ":", " :"]
     st.sampled_from(_PADS),
     st.sampled_from(_COLONS),
 )
+@example("og link(s)", str.title, "", ":")  # the whole cell, colon cut, is the alias
 def test_alias_maps_under_case_padding_and_colon(spelling, case, pad, colon):
     header = f"{pad}{case(spelling)}{colon}{pad}"
     assert parser._header_cell_column(header) == _SPELLINGS[spelling], header
@@ -270,9 +263,25 @@ def test_an_aliased_header_is_never_reported_dropped(spellings):
         assert parser._header_label(cell) not in unknown, cell.text
 
 
-@pytest.mark.parametrize("alias", _DEAD_PAREN_ALIASES)
-def test_parenthesised_alias_is_reachable(alias):
-    assert parser._header_cell_column(alias) == COLUMN_ALIASES[alias]
+@given(
+    st.sampled_from(sorted(k for k in _SPELLINGS if " " in k)),
+    st.sampled_from(_CASES),
+    st.sampled_from(["\n", "  ", " \n ", "\t"]),
+)
+def test_a_multi_word_alias_maps_across_line_breaks(spelling, case, gap):
+    header = case(spelling).replace(" ", gap)
+    assert parser._header_cell_column(header) == _SPELLINGS[spelling], repr(header)
+
+
+@given(
+    st.sampled_from(sorted(_SPELLINGS)),
+    st.sampled_from(_CASES),
+    st.sampled_from(["[notice]", "Read (important)", "(i)", "Click here (links below)"]),
+)
+@example("notes", str.title, "Read (important)")
+def test_a_notice_line_above_never_hides_the_column(spelling, case, notice):
+    header = f"{notice}\n{case(spelling)}"
+    assert parser._header_cell_column(header) == _SPELLINGS[spelling], repr(header)
 
 
 # ---------------------------------------------------------------------------

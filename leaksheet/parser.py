@@ -498,29 +498,28 @@ def _match_column_alias(key: str) -> str | None:
 
 def _header_cell_column(text: str) -> str | None:
     """The canonical column a header cell names, or None."""
-    raw = text.strip()
-    # An alias may hold "(" ("Link(s)"): look the whole cell up before cutting a trailing
-    # parenthetical (links/descriptions).
-    whole = re.sub(r'\s+', ' ', raw.lower()).rstrip(":").strip()
-    if whole in COLUMN_ALIASES:
-        return COLUMN_ALIASES[whole]
-    paren_idx = raw.find("(")
-    if paren_idx > 0:
-        raw = raw[:paren_idx]
-    # Normalize internal whitespace ('file \ndate' → 'file date'); colon-suffixed
-    # headers ('Track Titles:') must still match their alias.
-    key = re.sub(r'\s+', ' ', raw.strip().lower()).rstrip(":").strip()
-    canonical = _match_column_alias(key)
-    if canonical:
-        return canonical
-    # No match on the full cell: try each line, for a column name on its own line
-    # among notice text (e.g. "[notice]\nNotes").
-    for line in raw.split("\n"):
-        line_key = re.sub(r'\s+', ' ', line.strip().lower())
-        canonical = _match_column_alias(line_key) if line_key else None
+    # The whole cell first, then each line, for a column name on its own line among
+    # notice text ("[notice]\nNotes"), a "(" on the notice line included.
+    for part in dict.fromkeys([text, *text.split("\n")]):
+        canonical = _header_text_column(part)
         if canonical:
             return canonical
     return None
+
+
+def _header_text_column(text: str) -> str | None:
+    # An alias may hold "(" ("Link(s)"): look the whole text up before cutting a trailing
+    # parenthetical (links/descriptions).
+    whole = _header_key(text)
+    if whole in COLUMN_ALIASES:
+        return COLUMN_ALIASES[whole]
+    return _match_column_alias(_header_key(text.partition("(")[0]))
+
+
+def _header_key(text: str) -> str:
+    """*text* lowercased, whitespace runs as one space ('file \ndate' → 'file date'), and no
+    trailing colon ('Track Titles:')."""
+    return re.sub(r"\s+", " ", text).strip().lower().rstrip(":").strip()
 
 
 def detect_columns(header_row: list[_Cell]) -> dict[str, int]:
