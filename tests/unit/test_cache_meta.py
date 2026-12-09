@@ -351,7 +351,8 @@ class TestLostContentTabsDoNotReplaceAGoodEntry:
         _set_cached_parsed(URL, self._artist_with_tab_entries(50))
         meta_path = fetcher.CACHE_DIR / f"{_cache_key(URL)}.meta.json"
         meta = json.loads(meta_path.read_text())
-        del meta["tab_entries"]
+        for field in ("tab_entries", "peak_tab_entries", "peak_versions"):  # an entry older than all three
+            del meta[field]
         meta_path.write_text(json.dumps(meta))
         _set_cached_parsed(URL, self._artist_with_tab_entries(0), failed_tabs=1)
         assert self._stored_tab_entries() == 0

@@ -28,6 +28,8 @@ class CacheMachine(RuleBasedStateMachine):
         self.url = f"https://docs.google.com/spreadsheets/d/model-{next(_URLS)}/htmlview"
         self.key = fetcher._cache_key(self.url)
         self.now = 1_000_000.0
+        # The oracle's own peak: the most versions written since the guard window last expired.
+        self.peak: int | None = None
         # Only time() is faked: the rest of the clock module stays real.
         clock = SimpleNamespace(time=lambda: self.now)
         self._patch = mock.patch.object(fetcher, "time", mock.Mock(wraps=real_time, **{"time.side_effect": clock.time}))
@@ -58,12 +60,14 @@ class CacheMachine(RuleBasedStateMachine):
     @rule()
     def drop(self):
         fetcher.drop_cached_entry(self.url)
+        self.peak = None
         assert self._body() is None
         assert fetcher.get_cached_parsed_bytes(self.url) is None
 
     @rule()
     def lose_parsed_file(self):
         (fetcher.CACHE_DIR / f"{self.key}.parsed.json").unlink(missing_ok=True)
+        self.peak = None
         assert fetcher.get_cached_parsed_bytes(self.url) is None
 
     def _write(self, n: int, failed: int) -> None:
@@ -72,11 +76,13 @@ class CacheMachine(RuleBasedStateMachine):
         if before_body is None:
             # Nothing to protect: only an empty parse is refused.
             assert (self._body() is not None) == (n > 0)
+            self.peak = n or None
             return
         old = before_meta.get("total_versions")
         age = self.now - before_meta.get("parsed_timestamp", 0)
+        # Compared with the peak, not the last write: accepted partials must not ratchet it down.
         refused = n == 0 or (
-            old is not None and old > 0 and age <= fetcher.COLLAPSE_GUARD_TTL and n < old * fetcher.CACHE_COLLAPSE_RATIO
+            self.peak is not None and age <= fetcher.COLLAPSE_GUARD_TTL and n < self.peak * fetcher.CACHE_COLLAPSE_RATIO
         )
         if refused:
             assert self._body() == before_body
@@ -87,6 +93,15 @@ class CacheMachine(RuleBasedStateMachine):
             assert (failed and age <= fetcher.SERVE_STALE_TTL) or (old == n and age == 0)
         else:
             assert self._meta()["total_versions"] == n
+            expired = age > (fetcher.SERVE_STALE_TTL if failed else fetcher.COLLAPSE_GUARD_TTL)
+            self.peak = n if expired or self.peak is None else max(self.peak, n)
+
+    @invariant()
+    def entry_never_drops_below_the_peak(self):
+        # Each accepted write either clears the ratio against the peak or, past the window, resets it.
+        body = self._body()
+        if body is not None and self.peak:
+            assert json.loads(body)["total_versions"] >= self.peak * fetcher.CACHE_COLLAPSE_RATIO
 
     @invariant()
     def stored_entry_is_never_empty(self):

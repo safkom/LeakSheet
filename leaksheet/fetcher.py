@@ -1043,20 +1043,20 @@ def _read_meta(key: str) -> dict:
 
 
 @contextmanager
-def _entry_lock(key: str):
+def _entry_lock(key: str, *, shared: bool = False):
     """Exclusive across the gunicorn workers, which share this cache.
 
     Held around every meta read-modify-write, and around a parsed body plus
     the content_hash describing it: two revalidations of one tracker could
     otherwise leave one's hash over the other's bytes (a false 304 for every
-    client holding the old ones). Not re-entrant — flock on a second fd of
-    the same file blocks even within one process.
+    client holding the old ones). A reader of that pair holds it *shared*.
+    Not re-entrant — flock on a second fd of the same file blocks even within one process.
     """
     CACHE_DIR.mkdir(exist_ok=True)
     path = CACHE_DIR / f"{key}.meta.lock"
     while True:
         with open(path, "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            fcntl.flock(lock, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
             # Eviction may have unlinked this file while we waited: lock the live one.
             try:
                 if os.stat(path).st_ino != os.fstat(lock.fileno()).st_ino:
@@ -1122,11 +1122,16 @@ def _current_wire(meta: dict) -> bool:
 CACHE_COLLAPSE_RATIO = 0.8
 
 
+def _guard_ttl(failed_tabs: int) -> int:
+    """How long an entry is protected from a smaller parse: longer when tab loads failed."""
+    return SERVE_STALE_TTL if failed_tabs else COLLAPSE_GUARD_TTL
+
+
 def _refuses_collapse(
     new: int, failed_tabs: int, tab_entries: int, age: float, old: int, old_tab_entries: int
 ) -> bool:
     """The decision of _collapse_reason against a current entry, without I/O: docs/invariants.md #1."""
-    if age > (SERVE_STALE_TTL if failed_tabs else COLLAPSE_GUARD_TTL):
+    if age > _guard_ttl(failed_tabs):
         return False
     # Failed tabs with the songs intact: the content tabs are what went missing. Only inside
     # the short window: a tab that fails forever must not freeze a real edit for the week.
@@ -1149,28 +1154,12 @@ def _collapse_reason(
     """
     if new <= 0 and (not tab_entries or failed_tabs):  # a tabs-only tracker is a real one
         return f"empty parse, {new_eras} eras"
-    parsed_file = CACHE_DIR / f"{key}.parsed.json"
-    if not parsed_file.exists():
+    entry = _guarded_entry(key)
+    if entry is None:
         return None
-
-    try:
-        meta = json.loads((CACHE_DIR / f"{key}.meta.json").read_text())
-    except (OSError, json.JSONDecodeError):
-        meta = {}
-    if not _current_wire(meta):
-        return None
-    try:
-        age = time.time() - _parsed_timestamp(meta)
-    except TypeError:
-        age = 0.0
-
-    # The counts live in the small meta sidecar, sparing a multi-MB json.loads per write.
-    old = meta.get("total_versions")
-    old_eras = meta.get("era_count")
-    if old is None or old_eras is None:
-        return None
-
-    old_tab_entries = meta.get("tab_entries", 0)
+    meta, age = entry
+    old, old_tab_entries = _peak(meta)
+    old_eras = meta["era_count"]
     if not _refuses_collapse(new, failed_tabs, tab_entries, age, old, old_tab_entries):
         return None
 
@@ -1178,6 +1167,27 @@ def _collapse_reason(
         f"{new} tracks / {new_eras} eras / {tab_entries} tab entries vs cached "
         f"{old} / {old_eras} / {old_tab_entries}, {failed_tabs} failed tabs"
     )
+
+
+def _guarded_entry(key: str) -> tuple[dict, float] | None:
+    """The meta and age of the parse the collapse guard protects, or None when there is none."""
+    if not (CACHE_DIR / f"{key}.parsed.json").exists():
+        return None
+    meta = _read_meta(key)
+    # The counts live in the small meta sidecar, sparing a multi-MB json.loads per write.
+    if not _current_wire(meta) or meta.get("total_versions") is None or meta.get("era_count") is None:
+        return None
+    try:
+        return meta, time.time() - _parsed_timestamp(meta)
+    except TypeError:
+        return meta, 0.0
+
+
+def _peak(meta: dict) -> tuple[int, int]:
+    """(versions, tab entries) a parse is checked against: the best written since the guard
+    window last expired, so accepted partials cannot ratchet an entry down (docs/invariants.md #2)."""
+    return (meta.get("peak_versions", meta["total_versions"]),
+            meta.get("peak_tab_entries", meta.get("tab_entries", 0)))
 
 
 def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
@@ -1189,23 +1199,22 @@ def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     key = _cache_key(url)
     try:
-        # The collapse check needs two counts, not the whole dump — so it runs
-        # before any serialization, and a refused parse costs none.
         tab_entries = sum(len(t.entries) for t in artist.tabs)
-        reason = _collapse_reason(
-            key, artist.total_versions, len(artist.eras), failed_tabs, tab_entries
-        )
-        if reason is not None:
-            # Served to this caller, but not persisted: the good copy stays,
-            # and the next request is not poisoned by a transient failure.
-            logger.warning(
-                "Refusing to cache a collapsed parse for %s (%s)", url[:80], reason
-            )
-            return
         body, etag = serialize_artist(artist)
-        # parsed_timestamp: the parse's own freshness. force_refresh skips _set_cache, so
-        # without it a refreshed parse would inherit the old timestamp, or have none.
         with _entry_lock(key):
+            # Checked under the lock, so a better parse written meanwhile is the one compared with.
+            reason = _collapse_reason(key, artist.total_versions, len(artist.eras), failed_tabs, tab_entries)
+            if reason is not None:
+                # Served to this caller, but not persisted: the good copy stays,
+                # and the next request is not poisoned by a transient failure.
+                logger.warning("Refusing to cache a collapsed parse for %s (%s)", url[:80], reason)
+                return
+            peak = (artist.total_versions, tab_entries)
+            entry = _guarded_entry(key)
+            if entry is not None and entry[1] <= _guard_ttl(failed_tabs):
+                peak = tuple(map(max, _peak(entry[0]), peak, strict=True))
+            # parsed_timestamp: the parse's own freshness. force_refresh skips _set_cache, so
+            # without it a refreshed parse would inherit the old timestamp, or have none.
             _atomic_write_bytes(CACHE_DIR / f"{key}.parsed.json", body)
             _merge_meta(key, {
                 "content_hash": etag,
@@ -1216,6 +1225,8 @@ def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
                 "total_versions": artist.total_versions,
                 "era_count": len(artist.eras),
                 "tab_entries": tab_entries,
+                "peak_versions": peak[0],
+                "peak_tab_entries": peak[1],
             })
         artist._wire = (body, etag)
         _maybe_evict_sheet_cache()
@@ -1321,14 +1332,17 @@ def get_cached_parsed_bytes(
     if not parsed_file.exists() or not meta_file.exists():
         return None
     try:
-        meta = json.loads(meta_file.read_text())
-        ts = _parsed_timestamp(meta)
-        if ts <= 0 or not meta.get("content_hash") or not _servable(meta):
-            return None
-        age = time.time() - ts
-        if age > max_age:
-            return None
-        return parsed_file.read_bytes(), meta["content_hash"], age
+        # Shared: a writer between the meta read and the body read would pair new bytes with the
+        # old hash, a 304 for bytes the client never got (docs/invariants.md #4a).
+        with _entry_lock(key, shared=True):
+            meta = json.loads(meta_file.read_text())
+            ts = _parsed_timestamp(meta)
+            if ts <= 0 or not meta.get("content_hash") or not _servable(meta):
+                return None
+            age = time.time() - ts
+            if age > max_age:
+                return None
+            return parsed_file.read_bytes(), meta["content_hash"], age
     except (OSError, json.JSONDecodeError):
         return None
 

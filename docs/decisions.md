@@ -1226,6 +1226,13 @@ genuinely shrunken tracker recovers on its own instead of being frozen for days.
 The refusal is logged at WARNING so a systematically broken tab is visible rather
 than silent — which was the real defect here.
 
+A parse is compared with the peak, not the last write: `peak_versions` and `peak_tab_entries`
+in the meta hold the most of each written since the window last expired. Compared with the last
+write, partials each 80 % of the one before ratcheted a good entry down (100, 81, 66, 53). The
+cost: real shrinks that add up to more than 20 % within one window also wait for it to expire.
+The check runs under `_entry_lock`, so it compares with a better parse another worker wrote while
+this one was serializing.
+
 A parse that recorded failed tab loads is also refused when its content-tab entries fall
 under the same ratio of the stored count, even with the songs intact: a revalidation that
 lost its Misc or Stems tabs otherwise replaced a complete entry for an hour. This clause
