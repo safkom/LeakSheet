@@ -2177,8 +2177,16 @@ def _plan_synthesized_range(range_header: str | None, total_size: int | None) ->
         return _RangePlan("full")
 
     first, last, suffix = m.groups()
+    return _plan_range(
+        None if first is None else int(first), int(last) if last else None,
+        None if suffix is None else int(suffix), total_size,
+    )
+
+
+def _plan_range(first: int | None, last: int | None, suffix: int | None, total_size: int | None) -> _RangePlan:
+    """The plan for parsed bounds: *suffix* for 'bytes=-N', else *first* and an optional *last*."""
     if suffix is not None:
-        n = int(suffix)
+        n = suffix
         if n == 0 or total_size == 0:
             return _RangePlan("unsatisfiable")  # names no bytes, or the file has none
         if total_size is None:
@@ -2188,10 +2196,10 @@ def _plan_synthesized_range(range_header: str | None, total_size: int | None) ->
         start = max(0, total_size - n)
         return _RangePlan("partial", start, total_size - 1)
 
-    start = int(first)
+    start = first
     if total_size is not None and start >= total_size:
         return _RangePlan("unsatisfiable")
-    if not last:
+    if last is None:
         # Open-ended 'bytes=start-'
         if total_size is None:
             # Unknown total: a synthesised 206 needs a Content-Range end. Serve 200 from byte 0
@@ -2199,7 +2207,7 @@ def _plan_synthesized_range(range_header: str | None, total_size: int | None) ->
             return _RangePlan("full")
         return _RangePlan("partial", start, total_size - 1)
 
-    end = int(last)
+    end = last
     if end < start:
         return _RangePlan("full")  # malformed → ignore the header
     if total_size is None:

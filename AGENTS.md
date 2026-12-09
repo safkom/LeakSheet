@@ -27,6 +27,8 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
   `tests/mutation_baseline.json`. `--update` only after a clean full run (`rm -rf mutants && uv run mutmut run`).
 - `HYPOTHESIS_PROFILE=nightly uv run pytest tests/property` — property tests at 2,000 examples;
   profiles are `dev` (100, default), `ci` (set when `CI` is) and `nightly`. The schema fuzz scales too.
+- `cd tests/proofs && PYTHONPATH=../.. uv run crosshair check --analysis_kind=asserts crosshair_checks.py` —
+  the CrossHair proofs of `docs/invariants.md` (minutes per contract).
 - CI runs these in the `nightly-hardening` job when `NIGHTLY=1` is set on a scheduled or web pipeline.
 - iOS: the Xcode MCP (`mcp__xcode__*`: BuildProject, RunAllTests) or
   `xcodebuild test -project LeakSheet-iOS/LeakSheet.xcodeproj -scheme LeakSheet -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`.
@@ -104,4 +106,6 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `docs/decisions.md`, `LeakSheet-iOS/DECISIONS.md` — why non-obvious code is the way it
   is, keyed `file::symbol`; source sites carry a one-line pointer.
 - `README.md`, `LeakSheet-iOS/README.md`. Local, untracked notes may live in `AGENTS.local.md`.
+- `docs/invariants.md` — implicit invariants, each proved, bounded or refuted, and the check in
+  `tests/proofs/` or `tests/property/` that holds it.
 - `docs/ROADMAP.md` — deferred work (e.g. a .NET rewrite) and what would trigger it.

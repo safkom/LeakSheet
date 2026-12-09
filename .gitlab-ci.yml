@@ -81,7 +81,9 @@ nightly-hardening:
       paths: [.uv-cache]
   script:
     - uv sync --locked
-    - HYPOTHESIS_PROFILE=nightly uv run pytest tests/property tests/api/test_schema_fuzz.py
+    - HYPOTHESIS_PROFILE=nightly uv run pytest tests/property tests/proofs tests/api/test_schema_fuzz.py
+    # The proofs of docs/invariants.md; "Not confirmed" passes, a counterexample fails the job.
+    - (cd tests/proofs && PYTHONPATH="$CI_PROJECT_DIR" uv run crosshair check --analysis_kind=asserts --per_condition_timeout=300 crosshair_checks.py)
     - uv run mutmut run
     - uv run mutmut export-cicd-stats
     - uv run python -m tests.tools.mutation_gate

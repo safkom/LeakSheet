@@ -1110,6 +1110,21 @@ def _current_wire(meta: dict) -> bool:
 CACHE_COLLAPSE_RATIO = 0.8
 
 
+def _refuses_collapse(
+    new: int, failed_tabs: int, tab_entries: int, age: float, old: int, old_tab_entries: int
+) -> bool:
+    """The decision of _collapse_reason against a current entry, without I/O: docs/invariants.md #1."""
+    if age > (SERVE_STALE_TTL if failed_tabs else COLLAPSE_GUARD_TTL):
+        return False
+    # Failed tabs with the songs intact: the content tabs are what went missing. Only inside
+    # the short window: a tab that fails forever must not freeze a real edit for the week.
+    lost_tabs = (
+        failed_tabs and age <= COLLAPSE_GUARD_TTL
+        and tab_entries < old_tab_entries * CACHE_COLLAPSE_RATIO
+    )
+    return not ((old <= 0 or new >= old * CACHE_COLLAPSE_RATIO) and not lost_tabs)
+
+
 def _collapse_reason(
     key: str, new: int, new_eras: int, failed_tabs: int, tab_entries: int = 0
 ) -> str | None:
@@ -1136,8 +1151,6 @@ def _collapse_reason(
         age = time.time() - _parsed_timestamp(meta)
     except TypeError:
         age = 0.0
-    if age > (SERVE_STALE_TTL if failed_tabs else COLLAPSE_GUARD_TTL):
-        return None
 
     # The counts live in the small meta sidecar, sparing a multi-MB json.loads per write.
     old = meta.get("total_versions")
@@ -1146,13 +1159,7 @@ def _collapse_reason(
         return None
 
     old_tab_entries = meta.get("tab_entries", 0)
-    # Failed tabs with the songs intact: the content tabs are what went missing. Only inside
-    # the short window: a tab that fails forever must not freeze a real edit for the week.
-    lost_tabs = (
-        failed_tabs and age <= COLLAPSE_GUARD_TTL
-        and tab_entries < old_tab_entries * CACHE_COLLAPSE_RATIO
-    )
-    if (old <= 0 or new >= old * CACHE_COLLAPSE_RATIO) and not lost_tabs:
+    if not _refuses_collapse(new, failed_tabs, tab_entries, age, old, old_tab_entries):
         return None
 
     return (

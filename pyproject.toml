@@ -32,6 +32,7 @@ dev = [
     "mutmut==3.8.1",
     "hypothesis>=6.170.17",
     "schemathesis>=4.34.2",
+    "crosshair-tool>=0.0.116",
 ]
 
 [tool.uv]
