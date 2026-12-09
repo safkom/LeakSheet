@@ -17,6 +17,23 @@ Revisit when production `sheet_timing` log lines show the `parse` phase taking m
 than half of cold-request time, or when the Python runtime itself becomes the
 operational problem.
 
+### Open findings from the 2026-12-09 practices audit
+
+Confirmed in code, Low severity, not yet fixed.
+
+- **Upstream stream left open**: `_UpstreamBody` closes `resp` in a generator's `finally`, which
+  never runs if the client leaves before the body starts; `sniff` catches `Exception`, so a
+  `CancelledError` skips `aclose`. Close it through the response's `background` task as well, and
+  catch `BaseException` in `sniff`. Needs a check of Starlette's disconnect path first.
+- **Lifespan shutdown**: the prober task is cancelled but not awaited, outside `try/finally`.
+- **No fsync before `os.replace`**: a power cut can leave an empty `.parsed.json`. Decide whether
+  the reader must reject one, or fsync the file (not the directory) before the rename.
+- **Gunicorn heartbeat on overlayfs** in plain `docker-compose.yml` (CasaOS mounts tmpfs): add
+  `--worker-tmp-dir /dev/shm` to the image's command.
+- **Hypothesis `ci` profile** is the library's built-in one: register it next to `dev` and `nightly`.
+
+Pick these up with the next fix batch.
+
 ### Open findings from the 2026-11-10 review
 
 Confirmed in code, not yet fixed. Each needs a live check or an owner decision first.
