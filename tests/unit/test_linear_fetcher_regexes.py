@@ -20,7 +20,8 @@ def _old_clean_tab_name(name: str) -> str:
     from leaksheet.fetcher import _EMOJI_RE
 
     clean = _EMOJI_RE.sub(" ", name).strip().lower()
-    clean = re.sub(r"[\(\[][^)\]]*[\)\]]\s*$", "", clean).strip()
+    while (stripped := re.sub(r"[\(\[][^)\]]*[\)\]]\s*$", "", clean).strip()) != clean:
+        clean = stripped
     clean = re.sub(r"\s*/\s*", " / ", clean)
     return re.sub(r"\s+", " ", clean).strip()
 

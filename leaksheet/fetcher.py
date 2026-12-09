@@ -434,10 +434,13 @@ _SUFFIXES_LONGEST_FIRST = sorted(TITLE_SUFFIXES, key=len, reverse=True)
 
 
 def _strip_title_suffixes(name: str) -> str:
-    for suffix in _SUFFIXES_LONGEST_FIRST:
-        if name.lower().endswith(suffix.lower()):
-            name = name[: -len(suffix)].strip()
-    return name
+    while True:  # stacked suffixes ("... Tracker [x] - Google Drive"); each pass shortens
+        before = name
+        for suffix in _SUFFIXES_LONGEST_FIRST:
+            if name.lower().endswith(suffix.lower()):
+                name = name[: -len(suffix)].strip()
+        if name == before:
+            return name
 
 
 # ---------------------------------------------------------------------------
@@ -585,17 +588,22 @@ def _infer_artist_name(title: str) -> str:
     # Step 1: Strip known suffixes (" - Google Drive", " Tracker", etc.).
     name = _strip_title_suffixes(name)
 
-    # Step 1b: strip qualifiers after the word Tracker ("Tracker 2.0", "Tracker v3",
-    # "Tracker PUBLIC", "Tracker [Official]"), then re-apply suffix stripping.
-    name = _strip_title_suffixes(_TRACKER_QUALIFIER_RE.sub("", name).strip())
+    # Steps 1b and 2 repeat: stripping a trailing "(WIP)" can expose a "Tracker [Official]".
+    while True:
+        before = name
+        # Step 1b: strip qualifiers after the word Tracker ("Tracker 2.0", "Tracker v3",
+        # "Tracker PUBLIC", "Tracker [Official]"), then re-apply suffix stripping.
+        name = _strip_title_suffixes(_TRACKER_QUALIFIER_RE.sub("", name).strip())
 
-    # Step 2: Strip trailing parenthetical/bracketed metadata like
-    # "(reup 12.29.25)" or "[Official]" that prevents suffix stripping
-    paren_match = _TRAILING_BRACKET_RE.search(name)
-    if paren_match:
-        stripped = _strip_title_suffixes(name[: paren_match.start()].strip())
-        if stripped:
-            name = stripped
+        # Step 2: Strip trailing parenthetical/bracketed metadata like
+        # "(reup 12.29.25)" or "[Official]" that prevents suffix stripping
+        paren_match = _TRAILING_BRACKET_RE.search(name)
+        if paren_match:
+            stripped = _strip_title_suffixes(name[: paren_match.start()].strip())
+            if stripped:
+                name = stripped
+        if name == before:
+            break
 
     # Step 3: Strip known prefixes ("Updated ", etc.)
     for prefix in TITLE_PREFIXES:
@@ -723,7 +731,8 @@ def _clean_tab_name(name: str) -> str:
     Use _display_tab_name for anything a user sees.
     """
     clean = _EMOJI_RE.sub(" ", name).strip().lower()
-    clean = _TAB_QUALIFIER_RE.sub("", clean).strip()
+    while (stripped := _TAB_QUALIFIER_RE.sub("", clean).strip()) != clean:  # each pass shortens
+        clean = stripped
     clean = _SLASH_SPACING_RE.sub(" / ", clean)
     return re.sub(r"\s+", " ", clean).strip()
 

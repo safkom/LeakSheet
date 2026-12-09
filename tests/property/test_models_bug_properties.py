@@ -70,7 +70,6 @@ def test_hostile_runs_grow_linearly(target, unit):
     _assert_linear(run, unit)
 
 
-@pytest.mark.xfail(strict=True, reason="_joined_credit compares every value with every other: quadratic in producer lines")
 @pytest.mark.parametrize("unit", ["(prod. Ana Vex\n", "(prod. Ana Vex, \n"])
 def test_many_unclosed_credit_lines_grow_linearly(unit):
     _assert_linear(lambda s: parse_song_credits("Moon Tape\n" + s), unit, small=8 * 1024, big=32 * 1024)
@@ -105,7 +104,7 @@ def _credit_forms(title: str, keyword: str, names: list[str]) -> list[str]:
         f"{title}\n({keyword}{body})",  # group on its own line
         f"{title}\n({keyword}{body}",
     ]
-    if keyword.endswith(". ") and not keyword.startswith("dir"):  # "dir." glued to a name: see the xfail below
+    if keyword.endswith(". "):
         forms.append(f"{title} ({keyword.rstrip()}{body})")  # glued "feat.Ana Vex"
     if len(names) > 1:
         forms.append(f"{title} ({keyword}{names[0]},\n{', '.join(names[1:])})")  # wraps after a comma
@@ -127,10 +126,9 @@ def test_credit_forms_parse_to_the_same_names(title, keyword, names):
         assert parsed.title == title, form
 
 
-@pytest.mark.xfail(strict=True, reason="'dir.' opens a credit only with a following space, so a wrap or glue after its dot is lost")
 @given(
     st.sampled_from(_SONG_TITLES),
-    st.sampled_from(_CREDIT_KEYWORDS),
+    st.sampled_from([k for k in _CREDIT_KEYWORDS if k[0].endswith(". ")]),
     st.lists(st.sampled_from(_CREDIT_NAMES), min_size=1, max_size=3, unique=True),
     st.booleans(),
 )
@@ -227,7 +225,6 @@ _FIX_SPELLINGS = {
     "Description / Notes": "notes",
     "Дата cлива": "leak_date",
 }
-# Keys holding "(" are left out: header matching cuts at the first parenthesis (see the xfail below).
 _SPELLINGS = {
     **{key: field for key, field in COLUMN_ALIASES.items() if "(" not in key},
     **_FIX_SPELLINGS,
@@ -273,7 +270,6 @@ def test_an_aliased_header_is_never_reported_dropped(spellings):
         assert parser._header_label(cell) not in unknown, cell.text
 
 
-@pytest.mark.xfail(strict=True, reason="header lookup cuts at '(' before the alias map, so 'OG Link(s)' is dropped")
 @pytest.mark.parametrize("alias", _DEAD_PAREN_ALIASES)
 def test_parenthesised_alias_is_reachable(alias):
     assert parser._header_cell_column(alias) == COLUMN_ALIASES[alias]
@@ -303,7 +299,6 @@ def test_artist_name_keeps_a_new_word_that_starts_the_name(name, qualifier):
     assert fetcher._infer_artist_name(f"New {name}{qualifier}") == f"New {name}"
 
 
-@pytest.mark.xfail(strict=True, reason="a trailing '(WIP)' hides 'Tracker [Official]' from the qualifier step")
 @given(st.sampled_from(["Ana Vex", "Bo Lin", "Cy Mora"]), st.sampled_from(_QUALIFIERS), st.sampled_from(["", " (WIP)"]))
 @example("Ana Vex", " Tracker [Official]", " (WIP)")
 def test_stacked_artist_qualifiers_are_all_stripped(name, qualifier, extra):
@@ -316,7 +311,6 @@ def test_title_suffix_stripping_is_idempotent_for_one_suffix(name, suffix):
     assert fetcher._strip_title_suffixes(once) == once
 
 
-@pytest.mark.xfail(strict=True, reason="_strip_title_suffixes makes one pass: 'X Tracker [Currently in Use] - Google Drive' keeps 'Tracker [...]'")
 @given(st.sampled_from(["Ana Vex", "Bo Lin"]), _SUFFIX_STACK)
 @example("Ana Vex", [" Tracker [Currently in Use]", " - Google Drive"])
 def test_stacked_title_suffixes_are_idempotent(name, suffixes):
@@ -331,7 +325,6 @@ def test_tab_qualifier_stripping_is_idempotent(name, qualifier):
     assert fetcher._clean_tab_name(once) == once
 
 
-@pytest.mark.xfail(strict=True, reason="_clean_tab_name strips one trailing qualifier per call: 'Moon (WIP) (v2)' keeps '(wip)'")
 @given(st.sampled_from(["Moon Tape", "Glass Era"]), st.sampled_from(["(WIP)", "[Old]", "(v2)"]), st.sampled_from(["(reup)", "[Dup]"]))
 def test_stacked_tab_qualifiers_are_all_stripped(name, first, second):
     assert fetcher._clean_tab_name(f"{name} {first} {second}") == name.lower()

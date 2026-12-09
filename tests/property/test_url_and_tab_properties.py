@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -52,7 +51,6 @@ _TAB_NAMES = ["Misc", "Released", "🎨 Art", "Unreleased", "Best Of", "Grails /
 _NAME = st.sampled_from(_TAB_NAMES) | st.text(max_size=12)
 
 
-@pytest.mark.xfail(strict=True, reason="a name of only empty brackets cleans to '()' then to ''")
 @given(st.text())
 @example("  Misc (WIP) ")
 @example("A/B  /C")
