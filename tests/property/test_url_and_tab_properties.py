@@ -192,3 +192,17 @@ def test_excluded_tab_never_becomes_the_main_tab(excluded, plain, rnd):
     if set(gids) - barred:
         assert not set(ordered) & barred
         assert set(ordered) == set(gids) - barred
+
+
+_STALE = st.sampled_from(["(Old)", "[OLD]", "(Backup)", "(Archived)", "[Do Not Use]"])
+_OTHER_QUALIFIERS = st.lists(st.sampled_from(["(WIP)", "[v2]", "(New)", "(2)", "[Updated]"]), max_size=2)
+
+
+@given(_STALE, _OTHER_QUALIFIERS, st.integers(0, 2), st.sampled_from(["Unreleased", "Unreleased (WIP)"]), st.booleans())
+@example("[OLD]", ["(WIP)"], 0, "Unreleased (WIP)", True)
+@example("(Backup)", ["[v2]"], 0, "Unreleased", True)
+def test_a_stale_qualifier_anywhere_in_the_stack_never_wins_the_main_tab(stale, others, at, current, stale_first):
+    qualifiers = [*others[:at], stale, *others[at:]]
+    stale_tab = " ".join(["Unreleased", *qualifiers])
+    named = {"1": stale_tab, "2": current} if stale_first else {"1": current, "2": stale_tab}
+    assert named[_get_unreleased_tab_gid(named)] == current

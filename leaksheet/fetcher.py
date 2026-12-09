@@ -773,14 +773,17 @@ _STALE_TAB_QUALIFIER_RE = re.compile(
 def _tab_qualifier_rank(name: str) -> int:
     """0 a newer copy, 1 the plain name, 2 any other qualifier, 3 a stale copy."""
     plain = re.sub(r"\s+", " ", _EMOJI_RE.sub(" ", name)).strip().lower()
+    # Every stacked qualifier counts, as _clean_tab_name strips them all: "X [Old] (WIP)" is stale.
     # Plain means no trailing qualifier: slash spacing alone must not demote a name.
-    m = _TAB_QUALIFIER_RE.search(plain)
-    if not m:
+    qualifiers = []
+    while m := _TAB_QUALIFIER_RE.search(plain):  # each pass shortens
+        qualifiers.append(m.group(0))
+        plain = plain[: m.start()].rstrip()
+    if not qualifiers:
         return 1
-    qualifier = m.group(0)
-    if _STALE_TAB_QUALIFIER_RE.search(qualifier):
+    if any(_STALE_TAB_QUALIFIER_RE.search(q) for q in qualifiers):
         return 3
-    if _is_newer_qualifier(qualifier):
+    if any(_is_newer_qualifier(q) for q in qualifiers):
         return 0
     return 2
 
