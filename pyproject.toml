@@ -87,7 +87,7 @@ skip_covered = true
 source_paths = ["leaksheet/"]
 # test_ops_config reads nginx/compose/deploy files and exercises no package code.
 pytest_add_cli_args_test_selection = [
-    "tests/unit", "tests/parse", "tests/fetch", "tests/api",
+    "tests/unit", "tests/parse", "tests/fetch", "tests/api", "tests/property", "tests/proofs",
     "--ignore=tests/unit/test_ops_config.py", "--ignore=tests/api/test_schema_fuzz.py",
 ]
 mutate_only_covered_lines = true

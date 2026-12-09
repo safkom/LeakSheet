@@ -1556,11 +1556,23 @@ exercises no package code, and copying web/ into `mutants/` would drag in a larg
 `node_modules`. `tests/api/test_schema_fuzz.py` is left out too: Schemathesis builds its items
 at run time, so mutmut cannot re-select them by node id, and fuzzing does not kill mutants.
 `also_copy` covers `scripts` and the Swift contract fixtures that tests read.
-`mutate_only_covered_lines` skips lines no test reaches, which would only survive. Log calls
+The property and proof suites are selected too: they kill mutants the example tests miss, such
+as a digit cap's boundary. `mutate_only_covered_lines` skips lines no test reaches, which would only survive. Log calls
 are not mutated: a changed message or level has no behaviour to kill, and the few tests that
 read log fields (`failed_tabs`, `sheet_timing`) cover the surrounding code anyway. Tests
 compare `coro.__name__`, not `cr_code.co_name`, because mutmut's trampoline renames the code
 object.
+
+## tests/tools/mutation_diff.py — only the changed functions
+
+A full run takes over 10 minutes, so before a commit only the functions changed since
+`merge-base(main, HEAD)` are mutated, the way a `--since` run works in other tools. mutmut's
+own incremental rerun cannot stand in for it: with `mutate_only_covered_lines` it measures
+coverage on the stale mutated copy in a warm `mutants/`, so a changed file keeps mutants for only
+a few functions and drops every other verdict. The script therefore starts from an empty
+`mutants/`. The bar is the module's baseline score: changed code must be tested at least as well as
+the module around it. Module-level code (constants, compiled regexes) is never mutated, and the
+script lists those changed lines instead. The nightly full run still catches eroded tests.
 
 ## tests/tools/mutation_gate.py — scores and the ratchet
 

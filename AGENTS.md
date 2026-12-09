@@ -23,6 +23,8 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `uv run mutmut run "leaksheet.<module>*"` — mutation testing of one module; then
   `uv run mutmut results` and `uv run mutmut show <name>` for survivors. Never run it bare on a
   laptop for a quick check (about 9 minutes).
+- `uv run python -m tests.tools.mutation_diff [--base main]` — mutation-test only the functions
+  changed since `main` (a few minutes), against each module's baseline score. Run it before a commit.
 - `uv run python -m tests.tools.mutation_gate [--update]` — the ratchet against
   `tests/mutation_baseline.json`. `--update` only after a clean full run (`rm -rf mutants && uv run mutmut run`).
 - `HYPOTHESIS_PROFILE=nightly uv run pytest tests/property` — property tests at 2,000 examples;
@@ -80,6 +82,11 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - **Commits:** subject line plus a body of at most 8 lines.
 - **Concurrency, caching and parsing changes** need a failing test first, and an
   adversarial review of the diff before merging, not another review round after it.
+- **Plans and reviews:** every plan names its quality focus. On every change that is functional
+  suitability, security, reliability and maintainability (ISO 25010). It adds interaction capability
+  when the change touches iOS/macOS/tvOS views. Every review asks two questions. Does the change add
+  a layer leak (an upward import, or a module using another's `_private` names)? And for each
+  network call, where does its failure show?
 - **Fix bug classes, not instances:** when one input shape breaks, add a test that covers
   every place the shape can reach (e.g. `tests/unit/test_regex_linear.py` times every
   compiled regex in `leaksheet/`).
