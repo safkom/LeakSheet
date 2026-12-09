@@ -255,6 +255,26 @@ def _ascii_digits(text: str) -> bool:
     return text.isascii() and text.isdigit()
 
 
+@given(
+    st.integers(0, 10**12), st.integers(-3, 10**6), st.integers(1, 10**12), st.booleans(),
+    st.sampled_from([None, "audio/mpeg"]), st.sampled_from([None, 'attachment; filename="a.mp3"']),
+)
+@example(7, 0, 100, True, None, None)  # a one-byte range: end == start
+@example(10, 9, 100, True, "audio/mpeg", None)  # start > 0: the length is end - start + 1
+def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, span, total, ranged, ct, disposition):
+    upstream = {"content-length": str(total)}  # pillows.su sends the total size on a 206
+    expected = {"Accept-Ranges": "bytes", "Content-Length": str(total)}
+    if ranged:
+        upstream["content-range"] = expected["Content-Range"] = f"bytes {start}-{start + span}/{total}"
+        if span >= 0:
+            expected["Content-Length"] = str(span + 1)
+    if ct:
+        expected["Content-Type"] = ct
+    if disposition:
+        expected["Content-Disposition"] = disposition
+    assert api._passthrough_206_headers(httpx.Response(206, headers=upstream), ct, disposition) == expected
+
+
 @given(_NUMERIC, _NUMERIC)
 @example("٣", "5")
 @example("²", "²")

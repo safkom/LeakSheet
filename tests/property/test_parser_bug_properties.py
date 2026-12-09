@@ -85,15 +85,20 @@ def _cell_urls(draw):
     separator there is the wrapper's own tail by design (docs/decisions.md::parser.py::_split_links).
     """
     urls = draw(st.lists(_LINK_FORMS, min_size=1, max_size=5))
-    text = urls[0]
+    text, kept = urls[0], []
     for prev, url in zip(urls, urls[1:], strict=False):
         after_wrapper = prev.startswith("https://www.google.com/url") and not url.startswith("https://www.google.com/url")
-        text += draw(_RAW_SEPARATOR if after_wrapper else _SEPARATOR) + url
-    return text, list(dict.fromkeys(_clean_link(u) for u in urls))
+        separator = draw(_RAW_SEPARATOR if after_wrapper else _SEPARATOR)
+        # A glued URL the next one extends is an abandoned paste, dropped by design.
+        kept.append(separator != "" or not url.startswith(prev))
+        text += separator + url
+    return text, list(dict.fromkeys(_clean_link(u) for u, keep in zip(urls, [*kept, True], strict=True) if keep))
 
 
 @given(_cell_urls())
 @example(("https://a.example/x https://a.example/x", ["https://a.example/x"]))
+@example(("https://a.example/0https://a.example/0/0", ["https://a.example/0/0"]))
+@example(("https://a.example/0 https://a.example/0/0", ["https://a.example/0", "https://a.example/0/0"]))
 def test_several_urls_in_one_cell_split_to_one_link_each_in_order(case):
     text, expected = case
     assert _split_links(text) == expected

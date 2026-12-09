@@ -41,7 +41,7 @@ def changed_lines(base: str) -> dict[Path, set[int]]:
 def mutmut_functions(path: Path) -> list[tuple[str, int, int]]:
     """(mutmut's mangled name, first line, last line) for each function mutmut mutates in *path*."""
     out = []
-    for node in ast.parse((ROOT / path).read_text()).body:
+    for node in ast.parse((ROOT / path).read_text()).body:  # mutmut mutates top-level functions and methods
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             out.append((f"x_{node.name}", _first_line(node), node.end_lineno))
         elif isinstance(node, ast.ClassDef):
@@ -60,8 +60,12 @@ def changed_functions(base: str) -> tuple[list[str], list[str]]:
     for path, lines in sorted(changed_lines(base).items()):
         module = ".".join(path.with_suffix("").parts)
         spans = mutmut_functions(path)
+        source = (ROOT / path).read_text().splitlines()
         hit = {name for name, first, last in spans if any(first <= n <= last for n in lines)}
-        outside = sorted(n for n in lines if not any(first <= n <= last for _, first, last in spans))
+        outside = sorted(
+            n for n in lines
+            if n <= len(source) and source[n - 1].strip() and not any(first <= n <= last for _, first, last in spans)
+        )
         globs += [f"{module}.{name}__mutmut_*" for name in sorted(hit)]
         if outside:
             shown = ", ".join(map(str, outside[:8])) + (" ..." if len(outside) > 8 else "")
@@ -102,7 +106,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{len(globs)} changed functions")
     # A warm mutants/ measures coverage on the old mutated copy, so changed files lose results.
     shutil.rmtree(ROOT / MUTANTS.name, ignore_errors=True)
-    subprocess.run(["mutmut", "run", *globs], cwd=ROOT, stdout=subprocess.DEVNULL, check=False)
+    run = subprocess.run(["mutmut", "run", *globs], cwd=ROOT, capture_output=True, text=True, check=False)
+    if run.returncode:
+        print(run.stdout[-3000:], run.stderr[-1000:], sep="\n")
+        return 2
     current, baseline = score_changed(globs), json.loads(BASELINE.read_text())
     failed = False
     for module, row in sorted(current.items()):

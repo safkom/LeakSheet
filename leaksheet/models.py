@@ -1105,15 +1105,10 @@ def _joined_credit(values: list[str] | None) -> str | None:
     twice: a value that is already one of the names inside another value is dropped."""
     if not values:
         return None
-    # name -> indices of the multi-name values holding it: one dict lookup per value.
-    names = [{n.strip().lower() for n in _CREDIT_NAME_SPLIT_RE.split(v)} for v in values]
-    holders: dict[str, set[int]] = {}
-    for j, ns in enumerate(names):
-        if len(ns) > 1:
-            for n in ns:
-                holders.setdefault(n, set()).add(j)
-    kept = [v for i, v in enumerate(values) if not holders.get(v.strip().lower(), set()) - {i}]
-    return ", ".join(dict.fromkeys(kept))
+    # Names held by multi-name values; one keeps its "," or "&", so it never holds itself.
+    names = ({n.strip().lower() for n in _CREDIT_NAME_SPLIT_RE.split(v)} for v in values)
+    held = {n for ns in names if len(ns) > 1 for n in ns}
+    return ", ".join(dict.fromkeys(v for v in values if v.strip().lower() not in held))
 
 
 def _credit_alt_titles(lines: list[str], collected: dict[str, list[str]]) -> list[str]:

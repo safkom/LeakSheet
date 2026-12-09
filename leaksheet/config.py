@@ -112,7 +112,7 @@ def _url_host(url: str) -> str | None:
             return None
     except ValueError:  # also an unclosed "[" in the host
         return None
-    return (parsed.hostname or "").lower() or None
+    return parsed.hostname
 
 
 def _image_host_allowed(url: str) -> bool:
