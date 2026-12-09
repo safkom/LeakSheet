@@ -17,6 +17,26 @@ Revisit when production `sheet_timing` log lines show the `parse` phase taking m
 than half of cold-request time, or when the Python runtime itself becomes the
 operational problem.
 
+### Open findings from the 2026-12-09 correctness audit
+
+Reproduced (scripts in the audit's ledger entry), Low severity, not yet fixed.
+
+- **Body and hash split by a failed write**: `_set_cached_parsed` replaces the body before the
+  meta, so a crash between the two leaves new bytes under the old ETag, and a client holding
+  the old copy gets a 304. Name a content-addressed body file in the meta, so that the meta
+  replace is the only commit point.
+- **304 past the serve window**: `_validated_304` reads the tag and the age in two unlocked meta
+  reads; a write between them pairs the old tag with the new age. Read both from one meta read.
+- **Cover `?v=` lags one parse**: the era-art warm bumps the version after the payload is
+  written, so the first payload with a new cover still names the old version
+  (`decisions.md::_era_art_base` says the payload changes exactly when the cover does).
+- **Base page with a table skips secondary tabs**: `_parse_base_page` returns without
+  `run.load_secondary`, so Misc, Art and content tabs are dropped. Not yet seen in production.
+- **Silent network failures**: `_fetch_gid_page` drops the status (a 429 reads as an empty tab);
+  cover warm downloads log at DEBUG.
+
+Pick these up with the next fix batch.
+
 ### Open findings from the 2026-12-09 practices audit
 
 Confirmed in code, Low severity, not yet fixed.
