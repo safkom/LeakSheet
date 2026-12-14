@@ -85,14 +85,6 @@ class _Cell:
         self.link_lines = link_lines or []
         self.images = images or []
 
-    def __repr__(self) -> str:
-        parts = [f"Cell({self.text!r}"]
-        if self.links:
-            parts.append(f", links={len(self.links)}")
-        if self.images:
-            parts.append(f", imgs={len(self.images)}")
-        return "".join(parts) + ")"
-
 
 _XML_DECLARATION = re.compile(r"\A\s*<\?xml[^>]*>")
 
