@@ -724,10 +724,29 @@ be the Misc/Music-Videos tab itself, the code falls through to full discovery, w
 finds the real main tab and parses this one correctly via `parse_misc_tab`.
 
 The same holds for the tabs in `_EXCLUDED_TAB_NAMES` (Recent, Tracklist, …), in both
-the gid path and discovery (`_prioritize_gids`). A gid-specific parse is cached under
-the gid-less URL every user reads, so a `#gid=<Recent>` link once replaced the whole
-catalogue with the Recent subset for 1-24 h; and an excluded tab with more songs than
-the real main tab could win discovery outright.
+the gid path and discovery (`_prioritize_gids`). A gid that falls through shares the
+gid-less entry every user reads (`fetcher.py::gid-cache-entries`), so a `#gid=<Recent>`
+link must never parse the Recent subset as the tracker; and an excluded tab with more
+songs than the real main tab could otherwise win discovery outright.
+
+## fetcher.py::gid-cache-entries — a gid shares the tracker's entry only when proven
+
+A gid can pick the content: a link copied while viewing a side tab, or a catalogue entry
+that names one artist's tab in a multi-artist workbook. So a gid URL reads the plain URL's
+cache entry only when the gid is proven to open the tracker: its tab is named Unreleased,
+or it is a tab that fell through to discovery (a content, excluded or songless tab). The
+tracker's meta lists those gids (`gids`, the last 32) and every tab gid the base page shows
+(`tabs`). A gid that names no tab reads the plain entry without being listed, so made-up
+gids cost one parse and evict nothing; a gid past 10 digits is no gid, as Google mints
+int32. Any other tab, and the fallback that re-reads the requested tab, is cached under
+`<url>#gid=<gid>`, which only that gid reads, and keeps its covers in its own slots so a
+side tab never repaints the tracker's. Listing a gid deletes its own entry, so a lost
+listing cannot bring an old answer back. Nothing is routed when the requested tab failed,
+as a 5xx proves nothing about where it leads, nor stored when the base page that names
+the tabs failed. Single-flight and the revalidation backoff key on `request_key`, which
+keeps the gid, so a plain open never joins a gid parse. The costs: a gid tab that is the
+tracker but not named Unreleased is parsed apart from the plain URL's entry, and a tab
+added after the last plain parse reads the tracker's entry until the next one.
 
 ## fetcher.py::gid-fetch-priority — Unreleased first, the rest only if needed
 

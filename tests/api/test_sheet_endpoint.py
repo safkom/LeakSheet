@@ -645,8 +645,8 @@ class TestOneParsePerTracker:
             ))
             await asyncio.sleep(0)
             # A joiner that gives up must not cancel the parse the first awaits.
-            quitter = asyncio.create_task(api._parse_once(
-                URL + "?gid=0", cache_ttl=0, use_cache=False, write_cache=False,
+            quitter = asyncio.create_task(api._parse_once(  # another spelling; a gid would parse apart
+                URL.replace("htmlview", "edit") + "#", cache_ttl=0, use_cache=False, write_cache=False,
             ))
             second = asyncio.create_task(api._parse_once(
                 URL, cache_ttl=0, use_cache=False, write_cache=True,
@@ -663,6 +663,34 @@ class TestOneParsePerTracker:
         assert a1 is a2 is artist
         assert first_events == [{"type": "progress", "stage": "fetching", "message": "Opening the tracker"}]
         assert api._parses == {}
+
+    def test_other_trackers_and_a_gid_parse_apart(self, artist, monkeypatch):
+        import asyncio
+
+        calls: list[str] = []
+        release = asyncio.Event()
+
+        async def fake_fetch(url, **kwargs):
+            calls.append(url)
+            await release.wait()
+            return artist
+
+        async def fake_warm(artist, url):
+            return None
+
+        monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
+        monkeypatch.setattr(api, "_warm_era_art", fake_warm)
+        urls = [URL, URL.replace("SHEETABC", "SHEETXYZ"), URL + "#gid=5"]
+
+        async def scenario():
+            tasks = [asyncio.create_task(api._parse_once(u, cache_ttl=0, use_cache=False, write_cache=False))
+                     for u in urls]
+            await asyncio.sleep(0)
+            release.set()
+            await asyncio.gather(*tasks)
+
+        asyncio.run(scenario())
+        assert sorted(calls) == sorted(urls)
 
     def test_a_finished_parse_is_not_reused(self, artist, monkeypatch):
         import asyncio

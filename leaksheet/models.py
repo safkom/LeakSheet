@@ -538,6 +538,8 @@ class Artist(BaseModel):
     _art_candidates: dict[str, str] = PrivateAttr(default_factory=dict)
     # Title-logo era -> a content tab's header image for it, its preferred cover.
     _tab_art: dict[str, str] = PrivateAttr(default_factory=dict)
+    # The URL whose cover slots this parse fills: the tracker's, or a gid's own tab's.
+    _art_namespace: str = PrivateAttr(default="")
     name: str = Field(..., description="Artist name")
     slug: str = Field(..., description="URL-safe identifier")
     source_url: str | None = Field(None, description="Original Google Sheets URL")

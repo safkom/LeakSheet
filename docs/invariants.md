@@ -29,6 +29,7 @@ as a Hypothesis test in the offline gate. Model checks read `LEAKSHEET_MODEL_DEP
 | 4a | A reader never pairs one write's bytes with another's hash | `fetcher.py::get_cached_parsed_bytes` | **fixed**: meta and body were read without `_entry_lock`, so a write between the reads served new bytes under the old ETag. The reader now holds the lock shared | `test_cache_write_model.py::test_a_reader_never_pairs_new_bytes_with_the_old_hash` |
 | 5 | `_entry_lock` never has two holders, eviction unlinking idle locks included | `fetcher.py::_entry_lock`, `_remove_idle_lock` | bounded (forced interleaving + 3-thread run) | `tests/proofs/test_eviction_invariants.py` |
 | 6 | Eviction never touches image, pointer, shared-state, held-lock or in-flight files; keeps or drops an entry whole; ends at or under the cap; evicts by last write; stops as soon as it is under | `fetcher.py::_evict_sheet_cache` | bounded (Hypothesis; 8 of 8 mutants caught) | `test_eviction_invariants.py` |
+| 6a | A cached answer to a URL is what a fresh parse of that URL gives, gids included | `fetcher.py::_entry_url`, `_FetchRun.store` | **fixed**: a gid open on a workbook with no tab named Unreleased stored its tab under the gid-less key, so `#gid=<Snippets>` replaced the tracker for every user; a stale entry's revalidation did it past the guard window. A gid now shares the entry only when proven to open the tracker | `tests/fetch/test_gid_cache_entries.py` |
 
 `eraart_*.json` files in old caches have no writer left. Eviction treats them as ordinary entries, which is harmless.
 

@@ -393,7 +393,8 @@ SHEET_ID_PATTERN = re.compile(
 )
 
 # Regex to extract GID from URL fragment (#gid=...) or query param (?gid=...)
-_URL_GID_PATTERN = re.compile(r"[#?&]gid=(\d+)")
+# Google mints gids as int32: a longer run of digits names no tab.
+_URL_GID_PATTERN = re.compile(r"[#?&]gid=(\d{1,10})(?!\d)")
 
 TITLE_PATTERN = re.compile(r"<title>([^<]+)</title>", re.IGNORECASE)
 
@@ -641,6 +642,18 @@ def _extract_gid_from_url(url: str) -> str | None:
     """
     m = _URL_GID_PATTERN.search(url)
     return m.group(1) if m else None
+
+
+def _gid_entry_url(url_norm: str, gid: str) -> str:
+    """The cache entry of a requested tab not proven to be the tracker (gid-cache-entries)."""
+    return f"{url_norm}#gid={gid}"  # a normalized URL has no fragment, so no plain URL is this
+
+
+def request_key(url: str) -> str:
+    """The key a request parses and backs off under: the gid stays, as it may pick the tab."""
+    url_norm = _normalize_url(url)
+    gid = _extract_gid_from_url(url)
+    return _gid_entry_url(url_norm, gid) if gid else url_norm
 
 
 def _discover_gids(html: str) -> list[str]:
@@ -1290,10 +1303,43 @@ def _servable(meta: dict) -> bool:
     return _current_wire(meta) and (meta.get("total_versions") != 0 or meta.get("tab_entries", 0) > 0)
 
 
+# Bounds the meta of a workbook whose many tabs each open the tracker.
+_MAX_ROUTED_GIDS = 32
+
+
+def _entry_url(url: str, gid: str | None = None) -> str:
+    """The URL whose cache entry answers a request for *url*: see
+    docs/decisions.md::fetcher.py::gid-cache-entries."""
+    url_norm = _normalize_url(url)
+    gid = gid or _extract_gid_from_url(url)
+    if gid is None:
+        return url_norm
+    meta = _read_meta(_cache_key(url_norm))
+    if gid in meta.get("gids", ()) or gid not in meta.get("tabs", (gid,)):
+        return url_norm
+    return _gid_entry_url(url_norm, gid)
+
+
+def _route_gid(url_norm: str, gid: str | None, *, to_tracker: bool, tabs: set[str] | None = None) -> None:
+    """List *gid* in the tracker's meta when it opens the tracker's entry, else unlist it,
+    and record the workbook's *tabs* when known."""
+    key = _cache_key(url_norm)
+    with _entry_lock(key):
+        meta = _read_meta(key)
+        updates = {"tabs": sorted(tabs)} if tabs and meta.get("tabs") != sorted(tabs) else {}
+        listed = meta.get("gids", [])
+        gids = [g for g in listed if g != gid] + ([gid] if gid is not None and to_tracker else [])
+        if gids[-_MAX_ROUTED_GIDS:] != listed:
+            updates["gids"] = gids[-_MAX_ROUTED_GIDS:]
+        if updates:
+            _merge_meta(key, updates)
+    if gid is not None and to_tracker:
+        _unlink_entry(_cache_key(_gid_entry_url(url_norm, gid)))
+
+
 def get_cached_etag(url: str) -> str | None:
     """Return the content hash (ETag) for a cached parsed result, or None."""
-    url_norm = _normalize_url(url)
-    key = _cache_key(url_norm)
+    key = _cache_key(_entry_url(url))
     meta_file = CACHE_DIR / f"{key}.meta.json"
     if meta_file.exists():
         try:
@@ -1306,8 +1352,7 @@ def get_cached_etag(url: str) -> str | None:
 
 def get_cached_age(url: str) -> float | None:
     """Return seconds since the URL was last fetched, or None if not cached."""
-    url_norm = _normalize_url(url)
-    key = _cache_key(url_norm)
+    key = _cache_key(_entry_url(url))
     meta_file = CACHE_DIR / f"{key}.meta.json"
     if meta_file.exists():
         try:
@@ -1331,8 +1376,7 @@ def get_cached_parsed_bytes(
     ETag the full path would compute for the same data (both hash the bytes
     written at cache time).
     """
-    url_norm = _normalize_url(url)
-    key = _cache_key(url_norm)
+    key = _cache_key(_entry_url(url))
     parsed_file = CACHE_DIR / f"{key}.parsed.json"
     meta_file = CACHE_DIR / f"{key}.meta.json"
     if not parsed_file.exists() or not meta_file.exists():
@@ -1358,7 +1402,10 @@ def drop_cached_entry(url: str) -> None:
 
     For a source that is gone or private: see docs/decisions.md::api.py::serve-stale-window.
     """
-    key = _cache_key(_normalize_url(url))
+    _unlink_entry(_cache_key(_entry_url(url)))
+
+
+def _unlink_entry(key: str) -> None:
     # The meta goes first: every reader needs it, so none sees a half-deleted entry.
     with _entry_lock(key):
         for suffix in (".meta.json", ".parsed.json", ".html"):
@@ -1800,7 +1847,7 @@ class _SecondaryTabs:
         if not content_tabs or not eras:
             return {}
         verdicts = await asyncio.to_thread(
-            lambda: [_is_title_art(_era_art_base(self.url_norm, era.name)) for era in eras]
+            lambda: [_is_title_art(_era_art_base(self.artist._art_namespace or self.url_norm, era.name)) for era in eras]
         )
         titles = [era for era, title in zip(eras, verdicts, strict=True) if title]
         # API rows carry no images: reread from htmlview only the tabs whose header names a
@@ -2153,7 +2200,7 @@ def _era_art_base(tracker_url: str, era_name: str) -> str:
     Shaped like a URL so it drops straight into ``_image_cache_key`` and keeps
     the width-keyed thumbnail stable too — a resize is done once, not hourly.
     """
-    tracker = hashlib.sha256(_normalize_url(tracker_url).encode()).hexdigest()[:32]
+    tracker = hashlib.sha256(request_key(tracker_url).encode()).hexdigest()[:32]
     era = hashlib.sha256(era_name.encode()).hexdigest()[:32]
     # The version segment retires slots filled under older adoption rules.
     return f"leaksheet:art/v2/{tracker}/{era}"
@@ -2214,6 +2261,7 @@ def _finalize(artist: Artist, url_norm: str) -> None:
     docs/decisions.md::api.py::_era_art_base.
     """
     artist.source_url = url_norm
+    artist._art_namespace = slots = artist._art_namespace or url_norm
     artist.eras = _disambiguate_era_names(artist.eras)
     sources: dict[str, str] = {}
     for era in artist.eras:
@@ -2222,7 +2270,7 @@ def _finalize(artist: Artist, url_norm: str) -> None:
             url = "https:" + url
         if not url.startswith((_HTTP, _HTTPS)) or not _image_host_allowed(url):
             continue
-        base = _era_art_base(url_norm, era.name)
+        base = _era_art_base(slots, era.name)
         try:
             version = update_art_pointer(base, src=url)["v"]
         except OSError as e:  # a cover must never fail the parse: keep the token URL
@@ -2231,11 +2279,11 @@ def _finalize(artist: Artist, url_norm: str) -> None:
         sources[era.name] = url
         era.art_url = f"{base}?v={version}"
         if _is_title_art(base):
-            era.title_art_url, era.art_url = era.art_url, _title_era_cover(artist, era.name, url_norm, sources)
+            era.title_art_url, era.art_url = era.art_url, _title_era_cover(artist, era.name, slots, sources)
     artist._art_sources = sources
 
 
-def _title_era_cover(artist: Artist, era_name: str, url_norm: str, sources: dict[str, str]) -> str | None:
+def _title_era_cover(artist: Artist, era_name: str, slots: str, sources: dict[str, str]) -> str | None:
     """A cover slot for an era whose header image is its title logo. Blocking.
 
     A content tab's header image first, then the Art tab; each in its own slot, so one
@@ -2249,7 +2297,7 @@ def _title_era_cover(artist: Artist, era_name: str, url_norm: str, sources: dict
         url = "https:" + url if url.startswith("//") else url
         if not url.startswith((_HTTP, _HTTPS)) or not _image_host_allowed(url):
             continue
-        base = _era_art_base(url_norm, slot_name)
+        base = _era_art_base(slots, slot_name)
         if _is_title_art(base):
             continue
         try:
@@ -2268,9 +2316,15 @@ class _FetchRun:
     def __init__(
         self, url: str, url_norm: str, artist_name: str | None, client: httpx.AsyncClient, *,
         timeout: float, cache_ttl: float, use_cache: bool, write_cache: bool, t: PhaseTimer,
+        gid: str | None = None,
     ):
         self.url = url
         self.url_norm = url_norm
+        self.gid = gid
+        # The workbook's tab gids once a base page was read; listable is False once the
+        # requested tab failed, as a failure proves nothing about where it leads.
+        self.tabs: set[str] | None = None
+        self.listable = True
         self.artist_name = artist_name
         self.client = client
         self.timeout = timeout
@@ -2281,6 +2335,19 @@ class _FetchRun:
 
     def name(self, title: str) -> str:
         return _resolve_artist_name(title, self.artist_name)
+
+    def entry(self, own_tab: bool) -> str:
+        """The URL a parse is cached and keeps its covers under: *own_tab* when it is the
+        requested tab, not proven the tracker (docs/decisions.md::fetcher.py::gid-cache-entries)."""
+        return _gid_entry_url(self.url_norm, self.gid) if own_tab and self.gid else self.url_norm
+
+    async def store(self, artist: Artist, *, own_tab: bool = False) -> None:
+        if not self.write_cache:
+            return
+        gid = self.gid if self.listable else None
+        if gid or self.tabs:
+            await asyncio.to_thread(_route_gid, self.url_norm, gid, to_tracker=not own_tab, tabs=self.tabs)
+        await _async_set_cached_parsed(self.entry(own_tab), artist, t=self.t)
 
     async def load_secondary(
         self, artist: Artist, art_gid: str | None, content_tabs: list, title: str,
@@ -2297,14 +2364,17 @@ def _song_count(artist: Artist) -> int:
     return sum(len(s.songs) for era in artist.eras for s in era.sections)
 
 
-async def _base_tab_listing(run: _FetchRun) -> tuple[dict[str, str], dict[str, str]]:
-    """Named tabs and page paths of the base page; empty when it can't be fetched."""
+async def _base_tab_listing(run: _FetchRun) -> tuple[dict[str, str], dict[str, str]] | None:
+    """Named tabs and page paths of the base page, and ``run.tabs``; None when it can't be fetched."""
     try:
         with run.t.phase("base_fetch"):
             base_html, _ = await _fetch_base_html(run.client, run.url_norm, timeout=run.timeout)
-    except httpx.HTTPError:
-        return {}, {}  # Can't tell — fall back to trusting parse_sheet
-    return _discover_named_tabs(base_html), _page_path_map(base_html)
+    except httpx.HTTPError as e:
+        logger.warning("tab listing for %s failed: %r", run.url_norm[:80], e)
+        return None
+    named_tabs, page_paths = _discover_named_tabs(base_html), _page_path_map(base_html)
+    run.tabs = {*_discover_gids(base_html), *named_tabs, *page_paths} or None
+    return named_tabs, page_paths
 
 
 async def _parse_requested_gid(run: _FetchRun, gid: str) -> Artist | None:
@@ -2315,7 +2385,10 @@ async def _parse_requested_gid(run: _FetchRun, gid: str) -> Artist | None:
             run.url, gid=gid, timeout=run.timeout, cache_ttl=run.cache_ttl, use_cache=run.use_cache
         )
     # Base-page tab listing needed — see docs/decisions.md::fetcher.py::gid-subpage-discovery
-    named_tabs, base_page_paths = await _base_tab_listing(run)
+    listing = await _base_tab_listing(run)
+    named_tabs, base_page_paths = listing or ({}, {})
+    if run.tabs is not None and gid not in run.tabs:
+        return None  # no such tab: discovery answers it as the tracker
     # A content or excluded tab is never the tracker; its parse would be cached
     # under the gid-less URL every user reads (docs/decisions.md::fetcher.py::gid-subpage-discovery).
     side_tabs = {g for g, _kind, _n in _get_content_tabs(named_tabs)}
@@ -2332,6 +2405,9 @@ async def _parse_requested_gid(run: _FetchRun, gid: str) -> Artist | None:
     unreleased_tab_gid = _get_unreleased_tab_gid(named_tabs)
     if unreleased_tab_gid and unreleased_tab_gid != gid:
         return None
+    # Only a tab named Unreleased is proven the tracker; any other is the asker's tab alone.
+    own_tab = unreleased_tab_gid != gid
+    artist._art_namespace = run.entry(own_tab)
     # Load Art + content tabs here too, so a gid URL returns the same content as discovery.
     with t.phase("stage_enrich"):
         await run.load_secondary(
@@ -2339,8 +2415,8 @@ async def _parse_requested_gid(run: _FetchRun, gid: str) -> Artist | None:
         )
     _warn_failed_tabs(run.url_norm, t)
     await asyncio.to_thread(_finalize, artist, run.url_norm)
-    if run.write_cache:
-        await _async_set_cached_parsed(run.url_norm, artist, t=t)
+    if listing is not None:  # without a listing, which entry this is stays unknown
+        await run.store(artist, own_tab=own_tab)
     return artist
 
 
@@ -2355,7 +2431,7 @@ async def _parse_base_page(run: _FetchRun, base_html: str, title: str) -> Artist
     await asyncio.to_thread(_finalize, artist, run.url_norm)
     if run.write_cache:
         await _async_set_cache(run.url_norm, base_html, title)
-        await _async_set_cached_parsed(run.url_norm, artist, t=run.t)
+    await run.store(artist)
     return artist
 
 
@@ -2489,8 +2565,7 @@ async def _finish_best(
     with t.phase("cache_write"):
         if run.write_cache and ranking.best_html:
             await _async_set_cache(run.url_norm, ranking.best_html, title)
-        if run.write_cache:
-            await _async_set_cached_parsed(run.url_norm, best_artist, t=t)
+        await run.store(best_artist)
     return best_artist
 
 
@@ -2504,13 +2579,13 @@ async def _parse_fallback(
             run.url, timeout=run.timeout, cache_ttl=run.cache_ttl, use_cache=run.use_cache
         )
         artist = await asyncio.to_thread(parse_sheet, html, run.name(title), run.url_norm)
+        artist._art_namespace = run.entry(True)
         # A workbook of content tabs only (Misc, Music Videos) has no song tab to win discovery.
         await run.load_secondary(artist, art_gid, content_tabs, title, page_paths, api_tabs)
     finally:
         _warn_failed_tabs(run.url_norm, run.t)  # also when the fallback itself fails
     await asyncio.to_thread(_finalize, artist, run.url_norm)
-    if run.write_cache:
-        await _async_set_cached_parsed(run.url_norm, artist, t=run.t)
+    await run.store(artist, own_tab=True)  # the requested tab, when there is one
     return artist
 
 
@@ -2544,14 +2619,16 @@ async def async_fetch_and_parse(
     # Check parsed result cache first (skip entire parse pipeline)
     if use_cache and cache_ttl > 0:
         with t.phase("cache_read"):
-            cached_artist = await _async_get_cached_parsed(url_norm, cache_ttl)
+            cached_artist = await asyncio.to_thread(
+                lambda: _get_cached_parsed(_entry_url(url_norm, gid), cache_ttl)
+            )
         if cached_artist is not None:
             cached_artist.source_url = url_norm
             return cached_artist
 
     run = _FetchRun(
         url, url_norm, artist_name, _get_sheets_client(), timeout=timeout, cache_ttl=cache_ttl,
-        use_cache=use_cache, write_cache=use_cache if write_cache is None else write_cache, t=t,
+        use_cache=use_cache, write_cache=use_cache if write_cache is None else write_cache, t=t, gid=gid,
     )
     # A requested GID is tried first; a miss falls through to GID discovery.
     if gid:
@@ -2564,7 +2641,7 @@ async def async_fetch_and_parse(
             # 403 through instead of falling back to discovery.
             raise
         except (FetchError, httpx.HTTPError, ValueError):
-            pass  # GID failed — fall through to GID discovery
+            run.listable = False  # GID failed — fall through to GID discovery
     return await _discover_and_parse(run)
 
 
@@ -2583,9 +2660,13 @@ async def _discover_and_parse(run: _FetchRun) -> Artist:
         # The page-switcher is authoritative for both tab names and sub-page
         # URLs — see _discover_page_urls.
         page_paths = _page_path_map(base_html)
-        gids = _discover_gids(base_html) or list(page_paths) or ["0"]
+        found = _discover_gids(base_html)
+        gids = found or list(page_paths) or ["0"]
         # Prioritize the "Unreleased" tab; identify Art and content-tab GIDs
         gids, art_gid, unreleased_gid, content_tabs, named_tabs = _prioritize_gids(base_html, gids)
+        run.tabs = {*found, *page_paths, *named_tabs} or None
+        if run.gid and run.tabs and run.gid not in run.tabs:
+            run.gid, run.url = None, run.url_norm  # no such tab: the request is the tracker's
         api_tabs = _start_api_tabs(run.url_norm, content_tabs, run.client, run.timeout)
         first_tab = named_tabs.get(gids[0]) if gids else None
         t.report(

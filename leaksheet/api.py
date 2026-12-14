@@ -62,6 +62,7 @@ from leaksheet.fetcher import (
     update_art_pointer,
     _atomic_write_bytes,
     _normalize_url,
+    request_key,
     async_fetch_and_parse,
     async_get_cached_age,
     async_get_cached_etag,
@@ -599,7 +600,7 @@ async def _parse_once(
     a request field reaching it would rename the tracker for everyone.
     _parse_for_response applies the override to its own response only.
     """
-    key = _normalize_url(url)
+    key = request_key(url)
     entry = _parses.get(key)
     if entry is None:
         listeners: list[Callable[[dict], None]] = []
@@ -649,7 +650,7 @@ async def _background_revalidate(url: str) -> None:
     that failed, or whose result the cache refused, is not retried for
     _REVALIDATE_BACKOFF_S.
     """
-    key = _normalize_url(url)
+    key = request_key(url)
     if time.monotonic() < _revalidate_backoff.get(key, 0.0):
         return
     # Each worker schedules this for the same stale entry; the first to finish refreshes it.
@@ -674,7 +675,7 @@ async def _background_revalidate(url: str) -> None:
                 logger.exception("Could not drop the cached entry for %s", url[:80])
 
 
-# Per worker, like _parses. Keyed by normalized URL.
+# Per worker, like _parses. Keyed by request_key.
 _REVALIDATE_BACKOFF_S = 15 * 60.0
 _revalidate_backoff: dict[str, float] = {}
 
@@ -1518,7 +1519,7 @@ async def _warm_era_art(artist, tracker_url: str) -> None:
     covers = _warm_covers(artist)
     if not covers:
         return
-    warm = _EraArtWarm(tracker_url, artist._art_candidates)
+    warm = _EraArtWarm(artist._art_namespace or tracker_url, artist._art_candidates)
     results = await asyncio.gather(
         *(warm.warm(name, url) for name, url in covers.items()), return_exceptions=True
     )
