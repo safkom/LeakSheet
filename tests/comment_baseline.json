@@ -61,9 +61,5 @@
  "tests/property/test_parser_bug_properties.py": 20,
  "tests/property/test_ssrf_properties.py": 11,
  "tests/property/test_table_parity.py": 2,
- "tests/property/test_url_and_tab_properties.py": 9,
- "tests/quality/invariants.py": 23,
- "tests/quality/make_label.py": 5,
- "tests/quality/test_invariants.py": 15,
- "tests/quality/test_labelled.py": 8
+ "tests/property/test_url_and_tab_properties.py": 9
 }

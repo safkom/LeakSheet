@@ -1,23 +1,3 @@
-"""Draft a ground-truth label file for one tracker, for a human to verify.
-
-    uv run python -m tests.quality.make_label osamason --family flat-era
-
-Writes tests/quality/labels/<slug>.json from current parser output.
-
-THE DRAFT IS NOT GROUND TRUTH. It is a form with the fields pre-filled, so a
-human can compare each value against the rendered sheet and correct it. A draft
-committed unread is a snapshot of the parser's own behaviour, which is exactly
-the self-referential baseline this suite exists to replace — and it would pass
-forever, including through a regression.
-
-Verify against the real sheet:
-  * era names, their order, and which of them have cover art
-  * per-era song counts
-  * every spot_check value
-
-then delete the "unverified" flag.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -36,26 +16,15 @@ from leaksheet.parser import parse_sheet
 LABELS_DIR = Path(__file__).parent / "labels"
 CORPUS_DIR = os.environ.get("LEAKSHEET_CORPUS", ".cache")
 
-# Fields worth spot-checking: the ones a mislabelled column corrupts silently.
 SPOT_FIELDS = ("quality", "available_length", "track_length", "leak_date",
                "producers", "featuring", "rating", "og_filename")
 
 
 def _slug(text: str) -> str:
-    """Filename slug for a label file — NOT ``leaksheet.models.slugify``.
-
-    They look interchangeable and are not: ``slugify`` deletes non-word
-    characters and keeps non-ASCII letters, so it renames the baseline of any
-    artist with a symbol or an accent (``A$AP Rocky`` a-ap-rocky -> aap-rocky,
-    ``Beyoncé`` beyonc -> beyoncé). That silently writes a second label beside
-    the committed one instead of replacing it, and a label file is a baseline
-    — see the repo's label-vs-truth rule. Keep this ASCII-only mapping stable.
-    """
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48]
 
 
 def _candidates(needle: str):
-    """Cached tabs whose title or URL contains *needle*, best-scoring first."""
     found = []
     for path in sorted(glob.glob(os.path.join(CORPUS_DIR, "*.html"))):
         meta_path = path.replace(".html", ".meta.json")
@@ -80,7 +49,11 @@ def _candidates(needle: str):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(
+        description="Draft a ground-truth label file for one tracker, for a human to verify against the sheet.",
+        epilog="  uv run python -m tests.quality.make_label osamason --family flat-era\n\nWrites tests/quality/labels/<slug>.json.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("needle", help="substring of the tracker title or URL")
     ap.add_argument("--family", default="unknown",
                     help="layout family, e.g. flat-era, discography-stats")
@@ -126,7 +99,6 @@ def main() -> int:
 
 
 def _draft_spot_checks(artist, want: int) -> list[dict]:
-    """Pick songs with the most populated fields — they exercise the most columns."""
     out = []
     for era in artist.eras:
         for section in era.sections:

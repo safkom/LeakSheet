@@ -2279,6 +2279,51 @@ yetracker.cc orders bracket tags differently (`Song [V5] [Clean]` against our
 `Song [Clean] [V5]`), so titles match on a sorted tag list. Our parse runs against a temporary
 cache directory because every parse writes cover pointers.
 
+## tests/quality/invariants.py — properties of any correct parse
+
+The checks hold for a correct parse of any sheet, so they need no baseline and cannot be
+re-pinned to hide a regression. Each returns human-readable violations; an empty list is clean.
+The non-obvious ones:
+
+- Row accounting: every row lands in exactly one bucket, so drift means silent data loss.
+- Unknown durations (`?:??`, `N/A`) are content, not parse failures.
+- A leftover star in availability means a rating was not split off. The pattern is end-anchored
+  and applies to short values only: a star inside a description paragraph is source content.
+- Era names must be unique because the iOS client keys `Era` by name, and SwiftUI silently drops
+  the second row of a duplicate id.
+- An empty era is a defect only when its own stats claim songs; placeholder and future eras are
+  empty in the source.
+- Tab entries must be distinguishable from their siblings: clients key rows on entry identity,
+  `ForEach` keeps only the first row per duplicate id, and content alone does not identify rows
+  (a Stems tab can list several entries with the same title under one era and no date).
+- Fields the Swift models declare non-optional are checked on the serialized payload, since one
+  null for a non-optional fails the whole payload.
+- A date needs only a digit: the iOS client parses more formats than the check could list.
+
+## tests/quality/test_invariants.py — two tiers, a lazy corpus
+
+Synthetic fixtures are committed and gate CI; they are invented but use the real grammar. The
+captured corpus (`.cache/`) is real HTML, never committed, and runs the same invariants across
+every workbook when present locally (marker `accuracy`). Neither tier pins a number. `corpus_tabs`
+is a generator called lazily because a list built at import held the whole corpus in memory on
+every bare `pytest` run, as collection imports the module. `parsed_corpus` is cached so the
+corpus parses once, not once per test, and the presence check only stats the directory so the
+`skipif` can run at collection time.
+
+## tests/quality/test_labelled.py and make_label.py — labels are verified by hand
+
+The labels hold values a human read off the rendered sheet: the one thing that catches a parser
+that is confidently and consistently wrong. They carry no tracker content beyond the era and song
+names that identify a row, and record the sha256 of the tab they were read from; the test finds
+that tab in the local cache. An accuracy run with an empty corpus fails, and a label whose tab
+is missing from a populated corpus skips. `make_label` writes a draft from current parser output
+with `unverified` set: a draft committed unread is a snapshot of the parser, which passes through
+a regression. Verify era names, order, cover art, per-era song counts and every spot check
+against the sheet, then drop the flag. The label filename slug is `make_label._slug`, not
+`leaksheet.models.slugify`: `slugify` renames `A$AP Rocky` and `Beyoncé`, which would write a
+second label beside the committed one. Spot checks cover the fields a mislabelled column corrupts
+silently, drafted from the songs with the most populated fields.
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.

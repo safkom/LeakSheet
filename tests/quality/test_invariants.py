@@ -1,18 +1,3 @@
-"""Run the structural invariants over every tracker we can reach.
-
-Two tiers, deliberately:
-
-* Synthetic fixtures are committed and run in CI. They are invented content
-  (DMCA-safe) but exercise the real grammar, so CI gates on them.
-* The captured corpus (`.cache/`) is real tracker HTML and is never committed.
-  When it is present locally these same invariants run across every workbook,
-  which is the only way to see failures on layouts nobody thought to invent.
-
-Neither tier pins a number, so neither can be quietly re-pinned to hide a
-regression — the thing that made the old `tests/accuracy` baselines unable to
-tell a fix from a break.
-"""
-
 from __future__ import annotations
 
 import glob
@@ -32,7 +17,6 @@ SYNTHETIC_TABS = sorted(p.stem for p in SYNTHETIC_DIR.glob("*.html"))
 
 
 class TestSyntheticInvariants:
-    """CI gate. Every committed fixture must parse to a structurally sound tree."""
 
     @pytest.mark.parametrize("name", SYNTHETIC_TABS)
     def test_fixture_parses_cleanly(self, name):
@@ -40,13 +24,10 @@ class TestSyntheticInvariants:
         assert violations(artist) == []
 
     def test_there_are_fixtures_to_run(self):
-        # A glob that silently matches nothing would make this whole class pass
-        # while testing nothing at all.
         assert len(SYNTHETIC_TABS) >= 8
 
 
 def _corpus_paths() -> list[str]:
-    """Cached tab paths worth parsing. Cheap: stats files, reads none."""
     if not os.path.isdir(CORPUS_DIR):
         return []
     out = []
@@ -60,15 +41,6 @@ def _corpus_paths() -> list[str]:
 
 
 def corpus_tabs() -> "Iterator[tuple[str, str, str]]":
-    """Yield (html, title, url) one tab at a time.
-
-    A generator, not a list, and called lazily rather than at import. Building
-    the list at module scope read 757 MB of HTML into memory and pushed peak
-    RSS to 1.9 GB — on every bare `pytest` run, because collection imports this
-    module even though the marker deselects every test that needs the corpus.
-    Streaming also means the raw HTML is never all resident at once; only the
-    parsed models in `parsed_corpus` are kept.
-    """
     for path in _corpus_paths():
         meta_path = path.replace(".html", ".meta.json")
         title, url = "?", ""
@@ -84,20 +56,15 @@ def corpus_tabs() -> "Iterator[tuple[str, str, str]]":
             continue
 
 
-# Presence check only — stats the directory, never opens a file, so the
-# skipif can be evaluated at collection time without the memory cost.
 corpus_required = pytest.mark.skipif(
     not _corpus_paths(),
     reason=f"no captured corpus at {CORPUS_DIR} (real tracker HTML is never committed)",
 )
 
-# Parsing the whole corpus takes minutes, so do it once and share it rather
-# than once per test.
 _PARSED: "list[tuple[str, object]] | None" = None
 
 
 def parsed_corpus() -> "list[tuple[str, object]]":
-    """(title, Artist) for every cached tab that parses. Cached across tests."""
     global _PARSED
     if _PARSED is None:
         out = []
@@ -113,11 +80,8 @@ def parsed_corpus() -> "list[tuple[str, object]]":
 @pytest.mark.accuracy
 @corpus_required
 class TestCorpusInvariants:
-    """Real trackers. Marked `accuracy` so it stays out of the offline gate."""
 
     def test_no_relative_art_urls_anywhere(self):
-        """Cover art must be fetchable. 268 eras carried an unfetchable
-        "/assets/<sha>.jpg" before the URL was resolved against its tab."""
         bad = [
             f"{title}: {era.name} -> {era.art_url}"
             for title, artist in parsed_corpus()
@@ -136,7 +100,6 @@ class TestCorpusInvariants:
         assert bad == [], f"{len(bad)} row-accounting failures, e.g. {bad[:3]}"
 
     def test_no_duplicate_era_names(self):
-        """Era.id is the era name on iOS, so a duplicate makes SwiftUI drop a row."""
         bad = []
         for title, artist in parsed_corpus():
             names = [e.name for e in artist.eras]
@@ -156,7 +119,6 @@ class TestCorpusInvariants:
         assert bad == [], f"{len(bad)} rating violations, e.g. {bad[:3]}"
 
     def test_parsing_never_raises(self):
-        """A crash on one tracker is a 500 for that user."""
         bad = []
         for html, title, url in corpus_tabs():
             try:
