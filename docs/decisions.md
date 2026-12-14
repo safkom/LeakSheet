@@ -1192,6 +1192,43 @@ the next sweep does not re-litigate them (counts are workbooks):
   an era on a discography tracker and a track's parent release elsewhere, and binding
   `era` wrongly is expensive; unmapped until one meaning is shown to dominate.
 
+## config.py::TRACKER_HOST_REFRESH_INTERVAL — a miss refreshes the feed at most every 15 minutes
+
+A request for an unknown tracker host may trigger one ArtistGrid refresh; the interval
+keeps a stream of unknown hosts from becoming an amplification vector against the feed.
+
+## config.py::_IMAGE_ALLOWED_DOMAINS — what the image proxy reaches
+
+Besides Google's image CDNs, the proxy fetches Misc-tab YouTube thumbnails
+(`img.youtube.com`, `i.ytimg.com`: the client routes every thumbnail through it) and the
+image hosts that serve files for evidence screenshots shown inline (`i.imgur.com`,
+`i.ibb.co`, `i.postimg.cc`). Subdomains of the parent-domain set are allowed too.
+
+## config.py::_url_host — a port that cannot connect
+
+`urlparse(...).hostname` ignores the port, so a link with a port that is not a connectable
+number would pass the allowlist and fail only at connect time. `_url_host` returns `None`
+for port 0, a non-numeric or out-of-range port, and an unclosed `[` in the host.
+
+## config.py::COLUMN_ALIASES — header spellings and date meanings
+
+- Keys reproduce the sheets' own spelling, typos included (`availablity`, `lenght`,
+  `"avaliability!"` with its quotes and bang). `дата cлива` has a Latin `c`, as the 9mice
+  sheet does. `available type` is listed in full because a space after "available" blocks
+  the prefix rule, and prefix matching only fires on glued header text, so real
+  `date`-prefixed headers are listed explicitly too.
+- Carti's Released tab ships both `rel. era` and `rec. era`: the first in header order
+  wins, which is the release era and leads on the sheet.
+- A bare `Date` means the surfaced or leaked date in most trackers; `surface date`,
+  `surfaced date` and `og file leak date` mean when it got out, like a leak date
+  (user-confirmed).
+- `first preview`, `preview date` and `previewed` map to `preview_date`, not `leak_date`: a
+  preview predates a leak and often never becomes one (user-confirmed).
+- `shoot date` (music-video tabs) and `date recorded` are recording dates, not leak dates.
+- The normaliser strips only a trailing colon, so `alt. links` needs its own entry.
+- Dedicated original-filename columns fill `og_filenames`, merged with the
+  `OG Filename:` notes convention.
+
 ---
 
 ## parser.py::art-cover-column — the cover test reads the Project Type column
