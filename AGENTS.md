@@ -9,8 +9,8 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
   `tests/conftest.py` refuses network access.
 - `uv run pytest -m live` (real trackers) · `uv run pytest -m accuracy` (local corpus + labels)
 - `uv run ruff check .`
-- `uv run python -m tests.unit.test_comment_ban` — lower `tests/comment_baseline.json` after
-  removing comments. `cd LeakSheet-iOS && swiftlint lint --only-rule no_comments` for Swift.
+- `cd LeakSheet-iOS && swiftlint lint --only-rule no_comments` — the Swift comment ban (the
+  Python one is in the offline gate).
 - `uv run uvicorn leaksheet.api:app --reload` — local API on :8000.
 - `uv run python -m tests.parse.test_wire_contract` — regenerate the Swift contract fixture
   after an intended change to the `/sheet` wire format.

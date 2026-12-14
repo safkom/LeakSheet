@@ -2,15 +2,12 @@ from __future__ import annotations
 
 import ast
 import io
-import json
 import re
-import sys
 import tokenize
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ("leaksheet", "tests", "scripts")
-BASELINE = ROOT / "tests" / "comment_baseline.json"
 DECISIONS = ROOT / "docs" / "decisions.md"
 
 _DIRECTIVE = r"(noqa(: ?[A-Z]+[0-9]+(, ?[A-Z]+[0-9]+)*)?|NOSONAR(\(S[0-9]+(, ?S[0-9]+)*\))?|type: ignore(\[[\w-]+\])?|pragma: no cover)"
@@ -133,33 +130,13 @@ def _file_violations(path: Path) -> list[str]:
     return violations(_rel(path), path.read_text(encoding="utf-8"))
 
 
-def counts() -> dict[str, int]:
-    found = {_rel(path): len(_file_violations(path)) for path in _files()}
-    return {rel: n for rel, n in found.items() if n}
-
-
 def _decision_keys() -> set[str]:
     return {line[3:].split(" — ")[0].strip() for line in DECISIONS.read_text().splitlines() if line.startswith("## ")}
 
 
-def test_no_file_gains_a_comment():
-    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
-    over = {
-        rel: _file_violations(ROOT / rel)
-        for rel, n in counts().items()
-        if n > baseline.get(rel, 0)
-    }
-    assert not over, f"{GUIDANCE}\n" + "\n".join(f"{rel}:{v}" for rel, vs in over.items() for v in vs)
-
-
-def test_the_baseline_only_shrinks():
-    baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
-    now = counts()
-    loose = {rel: (n, now.get(rel, 0)) for rel, n in baseline.items() if now.get(rel, 0) < n}
-    assert not loose, (
-        "Comments were removed: run `uv run python -m tests.unit.test_comment_ban` to lower "
-        f"tests/comment_baseline.json. {loose}"
-    )
+def test_no_file_has_a_comment():
+    found = {_rel(path): v for path in _files() if (v := _file_violations(path))}
+    assert not found, f"{GUIDANCE}\n" + "\n".join(f"{rel}:{v}" for rel, vs in found.items() for v in vs)
 
 
 def test_every_pointer_names_a_decision():
@@ -206,7 +183,3 @@ def test_routes_and_public_models_keep_one_line_docstrings():
     found = _docstring_violations("leaksheet/x.py", tree)
     assert found == ["4: docstring longer than one line", "8: docstring"]
 
-
-if __name__ == "__main__":
-    BASELINE.write_text(json.dumps(counts(), indent=1, sort_keys=True) + "\n")
-    print(f"{sum(counts().values())} comments left in {len(counts())} files", file=sys.stderr)

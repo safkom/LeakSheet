@@ -2457,8 +2457,7 @@ stays: tool directives without prose (their tools read them), one-line docstring
 FastAPI routes and public pydantic models (they become the OpenAPI text), and a
 `# See docs/decisions.md::<key>` pointer on `POINTER_SPOTS`: code dangerous to
 simplify, as in caching, concurrency, SSRF and regex. A pointer must name a heading
-here. `tests/comment_baseline.json` holds the counts not yet removed, per file; it
-may only shrink, and goes once it is empty. Swift has the same rule in SwiftLint's
+here. Swift has the same rule in SwiftLint's
 `no_comments` (`MARK:` and `swiftlint:` stay), with no pointers.
 
 ## tests/conftest.py — Hypothesis profiles
