@@ -1,9 +1,3 @@
-"""A workbook whose main tab has no songs but whose Misc tab has entries is a real tracker.
-
-Runs the whole fetch pipeline over a synthetic workbook, so the tabs come from the real
-secondary-tab loader and not from a hand-built Artist.
-"""
-
 from __future__ import annotations
 
 from leaksheet.fetcher import async_fetch_and_parse, get_cached_parsed_bytes
@@ -31,7 +25,6 @@ async def test_misc_only_workbook_keeps_its_tab_entries_and_is_cached(
 
 
 def test_failed_tabs_keep_a_songless_parse_out_of_the_cache():
-    """A misc tab that loaded cannot vouch for song tabs that did not."""
     from leaksheet.fetcher import _collapse_reason
 
     assert _collapse_reason("k", 0, 0, 0, tab_entries=3) is None

@@ -1,5 +1,3 @@
-"""A superset hub tab after a subset tab merges only the songs main lacks."""
-
 import pytest
 
 import leaksheet.fetcher as fetcher
@@ -61,7 +59,6 @@ def _names(artist: Artist) -> list[str]:
 
 
 async def _aggregate(monkeypatch, artist, parsed, candidates, **kw):
-    """Run the merge with every tab fetched as its own gid; returns (total, fetch calls)."""
     calls = []
 
     async def fake_fetch(url, gid, title, **fetch_kw):

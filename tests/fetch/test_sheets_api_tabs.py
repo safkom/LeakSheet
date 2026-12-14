@@ -1,12 +1,3 @@
-"""Content tabs read through the Sheets API v4, end to end and offline.
-
-With LEAKSHEET_GOOGLE_API_KEY set, a docs.google.com workbook's content tabs
-(Misc, Grails / Wanted, …) come from one spreadsheets.get call instead of one
-htmlview page each; the main and Art tabs stay on htmlview for their images.
-The output must equal the htmlview-only parse, and any API failure must fall
-back to htmlview.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,7 +17,6 @@ def _reason_body(reason: str) -> bytes:
     return json.dumps({"error": {"code": 403, "details": [{"reason": reason}]}}).encode()
 
 
-# Google's answer to a bad key: its reason, not the message, says it is the key.
 _KEY_INVALID = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "API key not valid.",
                           "details": [{"reason": "API_KEY_INVALID"}]}}
 WORKBOOK = {
@@ -40,7 +30,6 @@ CONTENT_GIDS = {"200", "500"}
 
 
 def _api_sheet(gid: str) -> dict:
-    """The API's view of a synthetic tab: same cells, links as whole-cell hyperlinks."""
     rows = extract_table(WORKBOOK[gid])
     values = []
     for row in rows:
@@ -62,8 +51,6 @@ def _api_sheet(gid: str) -> dict:
 
 
 class Recorder:
-    """A mock transport serving both htmlview and the API; records every request."""
-
     def __init__(self, api=None, fail_gids=None):
         self.requests: list[httpx.Request] = []
         self._htmlview = make_workbook_handler(WORKBOOK, tab_names=TAB_NAMES, fail_gids=fail_gids)
@@ -115,7 +102,7 @@ class TestApiTabs:
         out = await _parse(rec, patch_sheets_client)
         assert len(rec.api_requests()) == 1
         assert not rec.htmlview_gids() & CONTENT_GIDS
-        assert {"100", "300"} <= rec.htmlview_gids()  # main and Art keep their images
+        assert {"100", "300"} <= rec.htmlview_gids()
         assert out == htmlview_only
         assert out["tabs"] or out["misc_entries"]
 
@@ -125,7 +112,7 @@ class TestApiTabs:
         (req,) = rec.api_requests()
         assert req.headers["X-Goog-Api-Key"] == KEY
         assert KEY not in str(req.url)
-        assert "gzip" in req.headers["User-Agent"]  # Google APIs only compress for such agents
+        assert "gzip" in req.headers["User-Agent"]
         assert sorted(req.url.params.get_list("ranges")) == ["'Grails / Wanted'", "'Misc'"]
 
     async def test_no_key_means_no_api_call(self, monkeypatch, htmlview_only, patch_sheets_client):
@@ -136,7 +123,6 @@ class TestApiTabs:
 
     @pytest.mark.parametrize("blank", ["", "   "])
     async def test_an_empty_key_means_no_api_call(self, monkeypatch, blank, htmlview_only, patch_sheets_client):
-        # deploy.sh exports every named variable, so an unset key arrives as "".
         monkeypatch.setenv("LEAKSHEET_GOOGLE_API_KEY", blank)
         rec = Recorder()
         assert await _parse(rec, patch_sheets_client) == htmlview_only
@@ -155,7 +141,7 @@ class TestFallback:
         assert CONTENT_GIDS <= rec.htmlview_gids()
         again = Recorder()
         assert await _parse(again, patch_sheets_client) == htmlview_only
-        assert again.api_requests() == []  # inside the backoff window
+        assert again.api_requests() == []
 
     async def test_a_429_on_the_title_lookup_backs_off(self, with_key, htmlview_only, patch_sheets_client):
         def api(request: httpx.Request) -> httpx.Response:
@@ -166,7 +152,7 @@ class TestFallback:
         assert await _parse(Recorder(api=api), patch_sheets_client) == htmlview_only
         again = Recorder()
         assert await _parse(again, patch_sheets_client) == htmlview_only
-        assert again.api_requests() == []  # the quota is still spent: no call inside the window
+        assert again.api_requests() == []
 
     async def test_a_rejected_key_is_not_retried_on_every_parse(self, with_key, htmlview_only, patch_sheets_client):
         def api(request: httpx.Request) -> httpx.Response:
@@ -175,7 +161,7 @@ class TestFallback:
         assert await _parse(Recorder(api=api), patch_sheets_client) == htmlview_only
         again = Recorder(api=api)
         assert await _parse(again, patch_sheets_client) == htmlview_only
-        assert again.api_requests() == []  # one bad key must not cost two calls per parse
+        assert again.api_requests() == []
 
     async def test_any_other_error_falls_back(self, with_key, htmlview_only, patch_sheets_client):
         rec = Recorder(api=lambda r: httpx.Response(400, json={"error": {"message": "Unable to parse range"}}))
@@ -196,7 +182,6 @@ class TestFallback:
         assert "200" not in rec.htmlview_gids()
 
     async def test_titles_htmlview_trims_are_looked_up_by_sheet_id(self, with_key, htmlview_only, patch_sheets_client):
-        # The tab listing strips names, so a title with edge spaces is not a valid range.
         exact = {"200": " Misc", "500": "Grails / Wanted "}
 
         def api(request: httpx.Request) -> httpx.Response:
@@ -224,14 +209,11 @@ class TestFallback:
 
 
 class TestFailedTabs:
-    """The failed_tabs count (docs/decisions.md::fetcher.py::cache-collapse-guard) covers API tabs."""
-
     async def test_tabs_read_through_the_api_are_counted_as_loaded(self, with_key, patch_sheets_client):
         from leaksheet.fetcher import PhaseTimer
 
         timer = PhaseTimer()
         await _parse(Recorder(), patch_sheets_client, timer=timer)
-        # Main and Art over htmlview, Misc and Grails / Wanted over the API.
         assert timer.tab_counts() == (0, 4)
 
     async def test_the_timing_line_says_how_many_tabs_the_api_served(self, with_key, patch_sheets_client):
@@ -254,7 +236,6 @@ class TestFailedTabs:
         assert timer.tab_counts() == (1, 4)
 
     async def test_a_tab_that_loads_but_fails_to_parse_is_a_failed_tab(self, with_key, patch_sheets_client, monkeypatch):
-        """Counted as loaded, its missing content was cached as a complete parse."""
         from leaksheet import fetcher
         from leaksheet.fetcher import PhaseTimer
 
@@ -278,7 +259,6 @@ class TestFailedTabs:
     async def test_the_collapse_guard_sees_the_api_route(
         self, with_key, patch_sheets_client, fail_gids, kept
     ):
-        """A tab lost on the API route holds a served entry just as an htmlview one does."""
         import time
 
         import leaksheet.fetcher as fetcher
@@ -346,10 +326,7 @@ class TestBoundsAndPauses:
         assert len(again.api_requests()) == 1
 
 
-
 class TestApiSheetId:
-    """Only a plain spreadsheet id reaches the API; a published (/d/e/) id falls back."""
-
     async def test_published_sheet_stays_on_htmlview(self, with_key):
         from leaksheet.fetcher import _start_api_tabs
         tabs = [("200", "misc", "Misc")]
@@ -364,10 +341,6 @@ class TestApiSheetId:
 
 
 class TestTitleEraCover:
-    """An era whose header image is a title logo takes its cover from another tab's header
-    for that era. API rows carry no images, so that tab is read once more from htmlview:
-    see docs/decisions.md::fetcher.py::_is_title_art."""
-
     LOGO = "https://docs.google.com/sheets-images-rt/debut-logo=w144-h20"
     COVER = "https://docs.google.com/sheets-images-rt/debut-cover=w134-h133"
 
@@ -418,7 +391,6 @@ class TestTitleEraCover:
 
     @staticmethod
     def _cover_for(monkeypatch, *, tab=None, art=None, logo_slots=()):
-        """(result, sources, artist) of `_title_era_cover` for a "Debut Era" with those headers."""
         import leaksheet.fetcher as fetcher
         from leaksheet.models import Artist
 
@@ -453,8 +425,8 @@ class TestTitleEraCover:
         assert cover == f"{base}?v=1"
 
     @pytest.mark.parametrize("url", [
-        "https://evil.example/cover.png",  # a scheme alone does not make a host fetchable
-        "ftp://lh3.googleusercontent.com/cover.png",  # nor does an allowed host make a scheme fetchable
+        "https://evil.example/cover.png",
+        "ftp://lh3.googleusercontent.com/cover.png",
         "/relative/cover.png",
         "",
     ])
@@ -478,7 +450,7 @@ class TestTitleEraCover:
         row = "<td>1 Full</td><td>Sophomore Era</td><td></td><td></td>"
         logo = '<td><img src="https://docs.google.com/sheets-images-rt/soph-logo=w144-h20"></td>'
         monkeypatch.setitem(WORKBOOK, "100", WORKBOOK["100"].replace(row, row[:-9] + logo, 1))
-        self._title(monkeypatch, "Sophomore Era")  # no content tab has a Sophomore header
+        self._title(monkeypatch, "Sophomore Era")
         rec = Recorder()
         await self._artist(rec, patch_sheets_client)
         assert not rec.htmlview_gids() & CONTENT_GIDS
@@ -487,7 +459,7 @@ class TestTitleEraCover:
         self, title_workbook, monkeypatch, patch_sheets_client
     ):
         monkeypatch.delenv("LEAKSHEET_GOOGLE_API_KEY", raising=False)
-        self._title(monkeypatch, "Debut Era", "Debut Era\0cover")  # that tab shows the logo too
+        self._title(monkeypatch, "Debut Era", "Debut Era\0cover")
         artist = await self._artist(Recorder(), patch_sheets_client)
         assert "Debut Era\0cover" not in artist._art_sources
         assert artist._art_sources["Debut Era\0art"].endswith("debut-hq")
@@ -502,8 +474,6 @@ class TestTitleEraCover:
 
 
 class TestApiUnits:
-    """Direct calls into leaksheet.sheets_api: the exact request, quota and pause arithmetic."""
-
     @staticmethod
     def _client(handler):
         return httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=5)
@@ -568,7 +538,7 @@ class TestApiUnits:
         async with self._client(handler) as client:
             got = await sheets_api._get(client, "S", KEY, [("a", "b")], timeout=7.0, max_bytes=100)
         (req,) = seen
-        assert got[0].status_code == 302  # handed back, not followed
+        assert got[0].status_code == 302
         assert req.method == "GET"
         assert req.headers["x-goog-api-key"] == KEY
         assert req.headers["user-agent"].endswith("(gzip)")

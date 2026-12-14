@@ -1,16 +1,3 @@
-"""End-to-end tab selection through the REAL async fetch pipeline, offline.
-
-Drives ``async_fetch_and_parse`` against a synthetic multi-tab workbook served
-by ``httpx.MockTransport`` (injected via ``_get_sheets_client``). This is the
-coverage the suite was missing: everything between "here is a URL" and
-``parse_sheet`` — base-page fetch, GID discovery, tab prioritization, the
-misc-tab-GID guard, misc-entry merge, and Art-tab image application — none of
-which the parse-only harnesses touched.
-
-All tests pass ``use_cache=False, write_cache=False`` so no run reads or writes
-the (already tmp-isolated) file cache.
-"""
-
 from __future__ import annotations
 
 import httpx
@@ -27,7 +14,6 @@ from tests.conftest import (
 
 URL = "https://docs.google.com/spreadsheets/d/SYNTH123/htmlview"
 
-# gid → tab HTML for the full synthetic workbook.
 WORKBOOK = {
     "100": read_synthetic("main_tab"),
     "200": read_synthetic("misc_tab"),
@@ -44,7 +30,6 @@ async def _fetch(client, patch_sheets_client, **kwargs):
 
 class TestPublishedSheet:
     async def test_every_request_stays_under_the_published_pubhtml_path(self, patch_sheets_client):
-        # htmlview 404s for a /d/e/ id, so one request off pubhtml fails the whole load.
         inner = make_workbook_handler(WORKBOOK, tab_names=TAB_NAMES)
         paths: list[str] = []
 
@@ -69,22 +54,17 @@ class TestPrimaryTabSelection:
         client = workbook_client(WORKBOOK, tab_names=TAB_NAMES)
         artist = await _fetch(client, patch_sheets_client)
 
-        # Main "Unreleased" tab won — not the small "Recent" landing tab.
         assert [e.name for e in artist.eras] == ["Debut Era", "Sophomore Era"]
         assert artist.total_songs == 4
 
-        # The main tab has no covers, so nothing proves the Art tab's images are them.
         assert [e.art_url for e in artist.eras] == [None, None]
 
-        # Misc tab merged into misc_entries, kept out of the era tree.
         assert [m.name for m in artist.misc_entries] == ["Music Video One", "Interview Clip"]
         assert {m.source_tab for m in artist.misc_entries} == {"misc"}
 
     async def test_unreleased_wins_even_when_not_first_discovered(
         self, workbook_client, patch_sheets_client
     ):
-        # Put Recent ahead of Unreleased in discovery order; prioritization must
-        # still move the Unreleased tab to the front.
         names = {"400": "Recent", "100": "Unreleased", "200": "Misc"}
         client = workbook_client(
             {"400": WORKBOOK["400"], "100": WORKBOOK["100"], "200": WORKBOOK["200"]},
@@ -96,8 +76,6 @@ class TestPrimaryTabSelection:
     async def test_no_unreleased_tab_picks_most_eras(
         self, workbook_client, patch_sheets_client
     ):
-        # Neither tab is named like the unreleased/main tab → the one with the
-        # most eras (the real tracker) must win over the 1-era Recent tab.
         names = {"100": "Songs", "400": "Recent"}
         client = workbook_client(
             {"100": WORKBOOK["100"], "400": WORKBOOK["400"]}, tab_names=names
@@ -108,38 +86,24 @@ class TestPrimaryTabSelection:
 
 
 class TestMiscTabGidRegression:
-    """A URL pointing straight at the Misc tab's GID must NOT be parsed as the
-    main sheet — parse_sheet can extract a plausible-but-wrong era list from the
-    misc grammar. The fetcher must recognize the GID as a misc tab and fall
-    through to full discovery. (This is the bug tests/fetch/test_gid_misc_tab.py
-    documents at the unit level; here it's verified end-to-end.)"""
-
     async def test_requested_misc_gid_falls_through_to_main(
         self, workbook_client, patch_sheets_client
     ):
         client = workbook_client(WORKBOOK, tab_names=TAB_NAMES)
-        artist = await _fetch(client, patch_sheets_client, gid="200")  # 200 == Misc
-        # Real main tab parsed, not garbage from the misc tab.
+        artist = await _fetch(client, patch_sheets_client, gid="200")
         assert [e.name for e in artist.eras] == ["Debut Era", "Sophomore Era"]
         assert artist.total_songs == 4
-        # And the misc tab is still consumed as misc entries, not lost.
         assert len(artist.misc_entries) == 2
 
     async def test_requested_main_gid_short_circuits(
         self, workbook_client, patch_sheets_client
     ):
-        # A direct link to the main tab's GID returns it immediately (and still
-        # discovers/merges the secondary tabs).
         client = workbook_client(WORKBOOK, tab_names=TAB_NAMES)
         artist = await _fetch(client, patch_sheets_client, gid="100")
         assert [e.name for e in artist.eras] == ["Debut Era", "Sophomore Era"]
 
 
 class TestExcludedTabsNeverWin:
-    """A tab the fetcher deliberately does not parse ("Recent", "Tracklist", …) must
-    not become the tracker: the result is cached under the gid-less URL every user
-    reads, so a subset would replace the whole catalogue for 1-24 h."""
-
     async def test_requested_recent_gid_falls_through_to_main(
         self, workbook_client, patch_sheets_client
     ):
@@ -151,7 +115,6 @@ class TestExcludedTabsNeverWin:
     async def test_discovery_never_picks_an_excluded_tab(
         self, workbook_client, patch_sheets_client
     ):
-        # The excluded tab is the bigger one and comes first: it still loses.
         names = {"400": "Recent", "100": "Songs"}
         client = workbook_client({"400": WORKBOOK["100"], "100": WORKBOOK["400"]}, tab_names=names)
         artist = await _fetch(client, patch_sheets_client)
@@ -159,17 +122,10 @@ class TestExcludedTabsNeverWin:
 
 
 class TestHubWorkbook:
-    """A workbook whose main tab is a hub of category descriptions, with the
-    catalogue split across unclassified sibling tabs (Avicii, 2026-07-27).
-
-    Two things had to hold: the song-less hub must not win selection, and the
-    sibling tabs must be merged in. Before both, Avicii returned 0 songs.
-    """
-
     HUB_WORKBOOK = {
-        "100": read_synthetic("hub_tab"),        # "Main" — eras, no songs
-        "500": read_synthetic("catalogue_tab"),  # unclassified, has songs
-        "400": read_synthetic("recent_tab"),     # deliberately excluded
+        "100": read_synthetic("hub_tab"),
+        "500": read_synthetic("catalogue_tab"),
+        "400": read_synthetic("recent_tab"),
     }
     HUB_NAMES = {"100": "Main", "500": "Rare & Lost", "400": "Recent"}
 
@@ -178,7 +134,6 @@ class TestHubWorkbook:
     ):
         client = workbook_client(self.HUB_WORKBOOK, tab_names=self.HUB_NAMES)
         artist = await _fetch(client, patch_sheets_client)
-        # "Catalogue Index" is the hub's own era — it must not be the answer.
         assert artist.total_songs > 0
         assert [e.name for e in artist.eras][0] != "Catalogue Index"
 
@@ -192,12 +147,9 @@ class TestHubWorkbook:
         artist = await _fetch(client, patch_sheets_client)
 
         eras = {e.name: e for e in artist.eras}
-        # main_tab's 4 songs + catalogue_tab's 3.
         assert artist.total_songs == 7
-        # Existing era gains a section named after the sibling tab.
         debut_sections = {s.name: len(s.songs) for s in eras["Debut Era"].sections}
         assert debut_sections.get("Rare & Lost") == 1
-        # New era is appended whole, with no synthetic section header.
         assert "Rarities" in eras
         assert [s.name for s in eras["Rarities"].sections] == [""]
 
@@ -209,14 +161,11 @@ class TestHubWorkbook:
         names = dict(self.HUB_NAMES, **{"600": "Leaks"})
         client = workbook_client(workbook, tab_names=names)
         artist = await _fetch(client, patch_sheets_client)
-        # gid 400 is "Recent" — a duplicate view, never extra catalogue.
         assert "Recently Added" not in [e.name for e in artist.eras]
 
     async def test_healthy_workbook_skips_aggregation(
         self, workbook_client, patch_sheets_client
     ):
-        # No hub → the unclassified "Rare & Lost" tab is left alone, so a
-        # normal tracker never pays for the extra fetches.
         workbook = {"100": read_synthetic("main_tab"), "500": read_synthetic("catalogue_tab")}
         client = workbook_client(workbook, tab_names={"100": "Unreleased", "500": "Rare & Lost"})
         artist = await _fetch(client, patch_sheets_client)
@@ -231,7 +180,7 @@ class TestHubWorkbook:
         names = dict(self.HUB_NAMES, **{"600": "Leaks"})
         client = workbook_client(workbook, tab_names=names, fail_gids={"500"})
         artist = await _fetch(client, patch_sheets_client)
-        assert artist.total_songs == 4  # main tab only, request still succeeds
+        assert artist.total_songs == 4
 
 
 class TestSourceUrlAndResilience:
@@ -243,8 +192,6 @@ class TestSourceUrlAndResilience:
     async def test_source_url_is_the_normalized_url(
         self, workbook_client, patch_sheets_client, variant
     ):
-        # The parse is shared by every URL variant of the tracker, so it must not carry
-        # whichever variant happened to trigger it into everyone's Recents.
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES))
         artist = await async_fetch_and_parse(variant, use_cache=False, write_cache=False)
         assert artist.source_url == URL
@@ -252,8 +199,6 @@ class TestSourceUrlAndResilience:
     async def test_failing_secondary_tab_does_not_break_request(
         self, workbook_client, patch_sheets_client
     ):
-        # Art tab (gid 300) 503s — the request must still succeed with the main
-        # eras and misc entries; art just isn't upgraded.
         client = workbook_client(WORKBOOK, tab_names=TAB_NAMES, fail_gids={"300"})
         artist = await _fetch(client, patch_sheets_client)
         assert artist.total_songs == 4
@@ -261,14 +206,6 @@ class TestSourceUrlAndResilience:
 
 
 class TestHubWorkbookAccounting:
-    """The merged artist's parse_metadata must describe the WHOLE artist.
-
-    parse_metadata is what makes silent data loss measurable (the identity
-    total == song + skipped + footer + other). Left describing only the
-    winning tab, it would under-report every hub workbook — and the
-    skipped-ratio health check reads it.
-    """
-
     async def test_row_accounting_covers_merged_tabs(
         self, workbook_client, patch_sheets_client
     ):
@@ -283,11 +220,9 @@ class TestHubWorkbookAccounting:
         )
         md = artist.parse_metadata
         assert md is not None
-        # Identity holds across the merge.
         assert md.total_rows == (
             md.song_rows + md.skipped_rows + md.footer_rows + md.other_rows
         )
-        # And it counts the sibling's rows, not just the winner's.
         assert md.song_rows == artist.total_versions
 
     def test_hub_tab_is_not_re_fetched_as_a_candidate(self):
@@ -302,12 +237,6 @@ class TestHubDuplicateGuard:
     async def test_mystery_titled_tab_is_not_read_as_a_duplicate(
         self, workbook_client, patch_sheets_client, tmp_path
     ):
-        """A sibling tab of unidentifiable titles must still merge.
-
-        "???" and "??" both normalise to the empty key, so comparing raw key
-        sets made a whole tab of mystery tracks look like one big duplicate of
-        any main tab that had a single "???" row.
-        """
         mystery = (
             "<html><body><table>"
             "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Available</td>"
@@ -336,9 +265,6 @@ class TestHubDuplicateGuard:
 
 class TestHubSectionIdentity:
     def test_same_named_tabs_reuse_one_section(self):
-        """Two siblings merging into one era must not create two sections
-        with the same name — the iOS row id is era+group+name, so a duplicate
-        silently drops rows from the list."""
         from leaksheet.fetcher import _merge_aggregated_eras
         from leaksheet.models import Artist, Era, Section, Song, SongVersion
 
@@ -359,15 +285,6 @@ class TestHubSectionIdentity:
 
 
 class TestPrivateSheetPropagates:
-    """A 403 from the sheet is an answer, not a failure to retry.
-
-    The gid branch caught (FetchError, httpx.HTTPError, ValueError) and fell
-    through to full discovery. AccessDeniedError is a FetchError, so "this
-    tracker is private" was swallowed and re-surfaced as whatever discovery
-    failed with — making the API's dedicated 403, the one that says the sheet
-    is private instead of echoing a provider's wording, unreachable from here.
-    """
-
     async def test_access_denied_is_not_swallowed_by_the_gid_branch(
         self, workbook_client, patch_sheets_client, monkeypatch
     ):
@@ -387,7 +304,6 @@ class TestPrivateSheetPropagates:
 
 
 def _with_cover(token: str) -> str:
-    """The main tab with a cover on its first era, signed with *token* as Google does."""
     cell = "<td>(2018) (SynthWave forms the group)</td><td></td>"
     assert cell in WORKBOOK["100"]
     return WORKBOOK["100"].replace(
@@ -399,9 +315,6 @@ def _with_cover(token: str) -> str:
 
 
 class TestStableCoverKeys:
-    """Google re-signs cover URLs on every fetch; a payload carrying them changed its
-    ETag on every revalidation. See docs/decisions.md::api.py::_era_art_base."""
-
     async def test_reparses_with_new_tokens_serialize_identically(
         self, workbook_client, patch_sheets_client
     ):
@@ -420,9 +333,6 @@ class TestStableCoverKeys:
 
 
 class TestWallClockStages:
-    """Server-Timing sums concurrent fetches, so it could not say where a slow cold
-    load spent its time; the sequential stages are timed on their own."""
-
     @pytest.mark.parametrize("gid", [None, "100"])
     async def test_stages_are_timed(self, workbook_client, patch_sheets_client, gid):
         from leaksheet.fetcher import PhaseTimer
@@ -434,8 +344,6 @@ class TestWallClockStages:
 
 
 class TestProgressEvents:
-    """The real pipeline reports what it is doing, in order, with real names."""
-
     async def test_a_discovery_parse_reports_each_stage(
         self, workbook_client, patch_sheets_client
     ):
@@ -449,7 +357,6 @@ class TestProgressEvents:
         )
 
         stages = [e["stage"] for e in events]
-        # Each stage appears, and they never go backwards.
         order = ["fetching", "parsing", "tabs", "saving"]
         assert [s for s in order if s in stages] == order
         assert [order.index(s) for s in stages] == sorted(order.index(s) for s in stages)
@@ -463,13 +370,6 @@ class TestProgressEvents:
 
 
 class TestBaseHtmlCacheIsNotTheBasePage:
-    """The HTML cache entry under the workbook URL holds the WINNING TAB's page,
-    not the base page — a Google base page carries no ``<table``. Reading it
-    back as the base page found no tab switcher, so a re-parse while that entry
-    was still fresh dropped the Art and Misc tabs and cached the damaged result
-    (same song count, so the collapse guard let it through).
-    """
-
     async def test_reparse_with_fresh_html_entry_keeps_secondary_tabs(
         self, workbook_client, patch_sheets_client
     ):
@@ -479,7 +379,6 @@ class TestBaseHtmlCacheIsNotTheBasePage:
         first = await async_fetch_and_parse(URL, use_cache=True, write_cache=True)
         assert len(first.misc_entries) == 2
 
-        # The parse entry is gone (or stale); the HTML entry is still fresh.
         key = fetcher._cache_key(fetcher._normalize_url(URL))
         (fetcher.CACHE_DIR / f"{key}.parsed.json").unlink()
 
@@ -489,10 +388,6 @@ class TestBaseHtmlCacheIsNotTheBasePage:
 
 
 class TestUnreleasedFirstSkipsOtherCatalogueTabs:
-    """A tab named Unreleased that yields songs wins without the other
-    catalogue candidates being downloaded. Starting them all in parallel took
-    Ye from 11 requests to 20 for byte-identical output."""
-
     async def test_recent_tab_is_never_fetched(self, workbook_client, patch_sheets_client):
         client = workbook_client(WORKBOOK, tab_names=TAB_NAMES)
         requested: list[str] = []
@@ -524,9 +419,6 @@ class TestCoverKeysNeverFailAParse:
 
 
 class TestPartialLoadsAreVisible:
-    """A tab that fails to load parses cleanly into a smaller tracker, so the only trace is
-    a count: one WARNING per parse and a field on the sheet_timing line."""
-
     @staticmethod
     def _partial(caplog):
         return [r for r in caplog.records if "failed_tabs=" in r.getMessage()]
@@ -541,7 +433,6 @@ class TestPartialLoadsAreVisible:
         with caplog.at_level("WARNING", logger="leaksheet.fetcher"):
             await async_fetch_and_parse(URL, use_cache=False, write_cache=False, timer=timer)
 
-        # Main tab, Misc and the failing Art tab.
         assert "failed_tabs=1/3" in timer.log_line()
         records = self._partial(caplog)
         assert len(records) == 1
@@ -560,7 +451,6 @@ class TestPartialLoadsAreVisible:
         with caplog.at_level("WARNING", logger="leaksheet.fetcher"):
             await async_fetch_and_parse(URL, use_cache=False, write_cache=False, timer=timer)
 
-        # The sibling is fetched in discovery and again by the hub merge: one tab, one failure.
         assert "failed_tabs=1/3" in timer.log_line()
         assert len(self._partial(caplog)) == 1
 
@@ -592,7 +482,6 @@ class TestPartialLoadsAreVisible:
     async def test_a_partial_parse_is_still_written(
         self, workbook_client, patch_sheets_client, tmp_path
     ):
-        # A tab that is permanently missing would otherwise keep its tracker out of the cache.
         import leaksheet.fetcher as fetcher
 
         patch_sheets_client(workbook_client(WORKBOOK, tab_names=TAB_NAMES, fail_gids={"300"}))
@@ -601,9 +490,6 @@ class TestPartialLoadsAreVisible:
 
 
 class TestPartialLoadsKeepAnOlderEntry:
-    """The pipeline hands its failed-tab count to the collapse guard on every write path,
-    so a partial revalidation of a days-old (still served) entry cannot replace it."""
-
     @staticmethod
     def _seed_bigger_entry(days: float) -> None:
         import json
@@ -639,8 +525,6 @@ class TestPartialLoadsKeepAnOlderEntry:
 
 
 class TestFallbackParse:
-    """The last-resort path: no tab holds songs, so the base sheet is parsed as-is."""
-
     VARIANT = "https://docs.google.com/spreadsheets/d/SYNTH123/edit?usp=sharing"
 
     def _song_less_workbook(self, workbook_client, patch_sheets_client):
@@ -681,9 +565,6 @@ class TestFallbackParse:
 
 
 class TestSonglessBasePage:
-    """A base page that carries a table is parsed directly. Eras without songs (a hub or
-    index) are no tracker: the parse must go on to discovery, as the gid path does."""
-
     async def test_a_hub_table_on_the_base_page_falls_through_to_discovery(
         self, workbook_client, patch_sheets_client
     ):
@@ -699,10 +580,6 @@ class TestSonglessBasePage:
 
 
 class TestRevalidationRefetchesHubSiblings:
-    """With the cache bypassed (a background revalidation, force refresh) a hub sibling
-    is fetched by the discovery probe and again by the merge. The merge's page is the one
-    whose songs are kept, so its result is the one that counts."""
-
     async def test_a_probe_success_then_a_failed_merge_fetch_is_a_failed_tab(
         self, patch_sheets_client, caplog
     ):
@@ -740,9 +617,6 @@ class TestRevalidationRefetchesHubSiblings:
 
 
 class TestFallbackReportsFailedTabs:
-    """The fallback runs when no tab yielded songs, which is exactly when a failed tab is
-    the likely cause: it must say so, or the empty result has no trace."""
-
     async def test_a_hub_whose_siblings_failed_warns_before_the_fallback(
         self, workbook_client, patch_sheets_client, caplog
     ):
@@ -773,19 +647,12 @@ class TestFallbackReportsFailedTabs:
         assert any("failed_tabs=1/1" in r.getMessage() for r in caplog.records)
 
 
-# ---------------------------------------------------------------------------
-# The ranking stage with its fetches and parses replaced by recorders.
-# ---------------------------------------------------------------------------
-
 PAGE_PATHS = {"1": "sub/1.html"}
 
 
 class TestTabRankingFold:
-    """Which parsed tab leads, and when the search may stop."""
-
     @pytest.fixture
     def rank(self, monkeypatch):
-        """consider() for a fetched (gid, html) page that parses to the artist keyed by its html."""
         import asyncio
 
         import leaksheet.fetcher as fetcher
@@ -885,8 +752,6 @@ class TestTabRankingFold:
 
 
 class TestRankTabs:
-    """Which tabs are fetched, in what waves, and that a stop leaves nothing running."""
-
     @pytest.fixture
     def stage(self, monkeypatch):
         import asyncio
@@ -956,13 +821,10 @@ class TestRankTabs:
             ["1", "2"], tabs={"1": synthetic_artist(5, 9), "2": synthetic_artist(1, 1)}, slow=["2"],
         )
         assert record["ranking"].best_gid == "1"
-        # Gone by the time the stage returns: nothing left to finish behind the response.
         assert record["cancelled"] == ["2"]
 
 
 class TestFinishBest:
-    """What happens after a tab wins: hub merge inputs, secondary tabs, cache writes."""
-
     NAMED = {"1": "Songs", "2": "Hub", "3": "Art", "4": "Misc", "5": "Early Songs", "6": "Recent"}
     CONTENT = [("4", "misc", "Misc")]
 
@@ -1010,7 +872,7 @@ class TestFinishBest:
         calls = await finish(hub_gid="2")
         artist, candidates, url_norm, title, kw = calls["aggregate"]
         assert artist is calls["ranking"].best_artist
-        assert candidates == [("5", "Early Songs")]  # not the winner, hub, Art, Misc or Recent
+        assert candidates == [("5", "Early Songs")]
         assert (url_norm, title) == ("https://tracker.example/", "Synth Title")
         assert kw == {
             "client": FETCH_CLIENT, "timeout": 7.5, "cache_ttl": 123.0, "use_cache": False,

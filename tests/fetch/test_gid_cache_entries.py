@@ -1,10 +1,3 @@
-"""A cached answer to a tracker URL is what a fresh parse of that same URL gives.
-
-A gid can pick the content (one artist's tab in a shared workbook), so a gid URL shares the
-plain URL's entry only when the gid provably resolves to the tracker:
-docs/decisions.md::fetcher.py::gid-cache-entries.
-"""
-
 from __future__ import annotations
 
 import json
@@ -81,7 +74,7 @@ def test_a_gid_open_of_a_stale_tracker_never_rewrites_the_plain_entry(
     key = fetcher._cache_key(fetcher._normalize_url(URL))
     meta_path = fetcher.CACHE_DIR / f"{key}.meta.json"
     meta = json.loads(meta_path.read_text())
-    meta["parsed_timestamp"] = time.time() - 25 * 3600  # stale, past the collapse guard's window
+    meta["parsed_timestamp"] = time.time() - 25 * 3600
     meta_path.write_text(json.dumps(meta))
     side = api_client.post("/sheet", json={"url": f"{URL}#gid=400"})
     assert _eras(side.content) == ["Recently Added"]
@@ -104,7 +97,7 @@ def _listed():
 def test_routing_lists_each_proven_gid_unlists_a_disproved_one_and_keeps_the_last_32():
     listed = _listed
     fetcher._route_gid(URL, "1", to_tracker=False)
-    assert listed() is None  # nothing to unlist writes nothing
+    assert listed() is None
     fetcher._route_gid(URL, "1", to_tracker=True)
     fetcher._route_gid(URL, "2", to_tracker=True)
     assert listed() == ["1", "2"]
@@ -174,7 +167,7 @@ async def test_a_gid_proven_the_tracker_leaves_no_stale_own_entry(workbook_clien
     await async_fetch_and_parse(f"{URL}#gid=400")
     patch_sheets_client(workbook_client({"100": SIDE, "400": MAIN}, tab_names={"100": "Songs", "400": "Unreleased"}))
     await async_fetch_and_parse(f"{URL}#gid=400", use_cache=False, write_cache=True)
-    fetcher.drop_cached_entry(URL)  # the tracker's entry goes, and its listing with it
+    fetcher.drop_cached_entry(URL)
     assert get_cached_parsed_bytes(f"{URL}#gid=400") is None
 
 
