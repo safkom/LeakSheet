@@ -1,7 +1,3 @@
-"""Every proxy endpoint answers an upstream failure with 404, 429 or 503, and logs it
-below ERROR: a host being down is not an issue of ours, and a 5xx of ours would be.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -12,7 +8,6 @@ import pytest
 import leaksheet.api as api
 import leaksheet.streaming as streaming
 
-# (endpoint, query params, upstream URL prefix the request must hit)
 _ENDPOINTS = {
     "stream-imgur": ("/stream", {"url": "https://imgur.gg/f/kYj3fdI"}),
     "stream-kraken": ("/stream", {"url": "https://krakenfiles.com/view/WS7wzkrklJ/file.html"}),
@@ -21,7 +16,6 @@ _ENDPOINTS = {
     "metadata-froste": ("/metadata", {"url": "https://music.froste.lol/song/0123456789abcdef0123456789abcdef/play"}),
 }
 
-# upstream answer -> the status the client must see
 _UPSTREAM = {
     "404": (httpx.Response(404, text="gone"), 404),
     "410": (httpx.Response(410, text="gone"), 404),
@@ -31,7 +25,6 @@ _UPSTREAM = {
     "html-200": (httpx.Response(200, text="<html>challenge</html>", headers={"content-type": "text/html"}), 503),
 }
 
-# The metadata API relays "gone" like the others; a throttle it only knows as a failure.
 _METADATA_STATUS = {429: 503}
 
 
@@ -63,7 +56,7 @@ def test_upstream_failure_maps_to_a_client_status_and_no_error_log(
     if path == "/metadata":
         expected = _METADATA_STATUS.get(expected, expected)
     if path == "/stream" and answer == "html-200" and endpoint == "stream-kraken":
-        expected = 415  # a resolver page without media is NonMediaError
+        expected = 415
     hits = upstream(response)
 
     with caplog.at_level(logging.INFO):

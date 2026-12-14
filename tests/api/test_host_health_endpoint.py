@@ -1,4 +1,3 @@
-"""/stream fails fast for a provider known to be down, and /hosts reports it."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -14,7 +13,6 @@ PILLOWS = "https://pillows.su/f/abc123"
 
 @pytest.fixture
 def clock(monkeypatch):
-    # Scoped to host_health: the module-level time.time patch would reach the whole app.
     now = [1_000_000.0]
     monkeypatch.setattr(host_health, "time", SimpleNamespace(time=lambda: now[0]))
     return now
@@ -55,7 +53,7 @@ def test_a_connect_failure_marks_the_provider_down(api_client, monkeypatch):
     monkeypatch.setattr(api, "stream_audio", refused)
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
-    assert len(calls) == 1  # the second request never waited on the dead host
+    assert len(calls) == 1
 
 
 def test_a_missing_file_does_not_mark_the_provider_down(api_client, monkeypatch):
@@ -83,7 +81,7 @@ def test_a_down_provider_is_retried_after_the_half_open_wait(api_client, monkeyp
 
     clock[0] += 1
     hosts = {h["provider"]: h for h in api_client.get("/hosts").json()["hosts"]}
-    assert hosts["pillows"]["status"] == "down"  # a let-through request is not yet a success
+    assert hosts["pillows"]["status"] == "down"
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 200
     assert len(calls) == 1
     assert host_health.down("pillows") is None
@@ -105,7 +103,7 @@ def test_a_failed_half_open_request_restarts_the_wait(api_client, monkeypatch, c
 
     clock[0] += 300 - 1
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
-    assert len(calls) == 1  # refused again without an upstream call
+    assert len(calls) == 1
 
     clock[0] += 1
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
@@ -142,8 +140,6 @@ def test_non_media_bodies_never_mark_the_provider_down(api_client, monkeypatch, 
     assert host_health.down(provider) is None
 
 
-# Every step of a stream request that can see the host's answer: the file itself (pillows),
-# the kraken view page and the imgur metadata API (both resolve the CDN URL first).
 RESOLVER_LINKS = [
     ("pillows", [PILLOWS, "https://pillows.su/f/def456"]),
     ("kraken", [
@@ -165,7 +161,7 @@ def test_a_4xx_at_any_step_reaches_the_client_and_never_marks_the_provider_down(
     api_client, monkeypatch, provider, links, code
 ):
     _serve(monkeypatch, lambda request: httpx.Response(code))
-    expected = 424 if code == 403 else code  # our own 403 is "Domain not allowed"
+    expected = 424 if code == 403 else code
     for link in (links[0], links[0], links[1]):
         assert api_client.get("/stream", params={"url": link}).status_code == expected
     assert host_health.down(provider) is None

@@ -1,11 +1,3 @@
-"""Contract tests for POST /sheet.
-
-Covers the cache-miss / hit / stale-while-revalidate / ETag-304 paths and the
-fetch-error → HTTP-status mapping. The fetch itself is stubbed
-(``async_fetch_and_parse``); the cache is the real file cache, isolated to a tmp
-dir by the autouse ``_isolate_cache`` fixture.
-"""
-
 from __future__ import annotations
 
 import json
@@ -39,16 +31,12 @@ def artist():
 
 
 def _populate_cache(url: str, artist, *, age_seconds: float = 0.0) -> str:
-    """Write a servable parsed-cache entry and return its ETag (content hash)."""
     un = _normalize_url(url)
-    _set_cache(un, "<html></html>", "SynthWave Tracker")   # writes the timestamp
-    _set_cached_parsed(un, artist)                          # writes parsed json + hash
+    _set_cache(un, "<html></html>", "SynthWave Tracker")
+    _set_cached_parsed(un, artist)
     if age_seconds:
         meta_path = api.CACHE_DIR / f"{_cache_key(un)}.meta.json"
         meta = json.loads(meta_path.read_text())
-        # Both signals: the HTML and the parse age independently, and an entry
-        # that is genuinely old is old in both. Ageing only `timestamp` left
-        # the parse looking fresh, so the endpoint answered "hit" not "stale".
         aged = time.time() - age_seconds
         meta["timestamp"] = aged
         meta["parsed_timestamp"] = aged
@@ -104,18 +92,13 @@ class TestCacheHitAndValidation:
             return artist
 
         monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
-        # Older than DEFAULT_CACHE_TTL (1h) but within SERVE_STALE_TTL (7d).
         _populate_cache(URL, artist, age_seconds=2 * 3600)
         r = api_client.post("/sheet", json={"url": URL})
         assert r.status_code == 200
         assert r.headers["X-Cache-Status"] == "stale"
-        # TestClient runs background tasks after the response — revalidation fired.
         assert calls == [URL]
 
     def test_stale_revalidation_never_writes_the_callers_name(self, api_client, artist, monkeypatch):
-        """The revalidated parse is written to the cache every client shares, so
-        a request body's artist_name must not reach it — the same rule the miss
-        path follows."""
         names: list[str | None] = []
 
         async def fake_fetch(url, **kwargs):
@@ -135,9 +118,6 @@ class TestCacheHitAndValidation:
 
 
 class TestServeStaleWindow:
-    """An entry is served (and 304'd) for a week while a background refresh runs;
-    past that the client waits for a cold parse."""
-
     DAY = 86400
 
     def test_two_day_old_entry_is_served_stale_and_revalidated(self, api_client, artist, monkeypatch):
@@ -153,7 +133,7 @@ class TestServeStaleWindow:
         assert r.status_code == 200
         assert r.headers["X-Cache-Status"] == "stale"
         assert r.json()["total_songs"] == 4
-        assert calls == [URL]  # background revalidation scheduled
+        assert calls == [URL]
 
     def test_matching_etag_at_two_days_gets_304_and_revalidates(self, api_client, artist, monkeypatch):
         calls: list[str] = []
@@ -195,10 +175,6 @@ class TestServeStaleWindow:
 
 
 class TestRevalidationDropsGoneSources:
-    """The serve window must not prolong content its source has removed (DMCA):
-    a revalidation that finds the source gone or private deletes the entry.
-    Anything that may be transient leaves the stale copy serving."""
-
     DAY = 86400
 
     @staticmethod
@@ -222,7 +198,7 @@ class TestRevalidationDropsGoneSources:
         etag = _populate_cache(URL, artist, age_seconds=2 * self.DAY)
         headers = {"If-None-Match": f'"{etag}"'} if with_etag else {}
         first = api_client.post("/sheet", json={"url": URL}, headers=headers)
-        assert first.status_code in (200, 304)  # served stale; the check runs after it
+        assert first.status_code in (200, 304)
         assert get_cached_etag(URL) is None
         assert not [p for p in api.CACHE_DIR.iterdir() if p.suffix != ".lock"]
 
@@ -232,8 +208,6 @@ class TestRevalidationDropsGoneSources:
     def test_a_private_google_sheet_is_dropped_through_the_real_fetch(
         self, api_client, artist, monkeypatch
     ):
-        """Private means a redirect to the sign-in page and a 200 without tables:
-        the whole fetch pipeline runs, only the network is faked."""
         import httpx
 
         from leaksheet import fetcher
@@ -254,7 +228,6 @@ class TestRevalidationDropsGoneSources:
         assert api_client.post("/sheet", json={"url": URL}).status_code == 403
 
     def test_a_plain_403_keeps_the_stale_copy(self, api_client, artist, monkeypatch):
-        """A Cloudflare challenge or a brief Google 403 is not a takedown."""
         from leaksheet.fetcher import get_cached_etag
 
         self._failing_fetch(monkeypatch, AccessDeniedError("Access denied (403)"))
@@ -302,9 +275,6 @@ class TestRevalidationDropsGoneSources:
 
 
 class TestEmptyTracker:
-    """A parse with no tracks is never cached, so a 200 would hand the app an empty tracker
-    to cache and list in Recents. It is a 404, like a sheet with no table data."""
-
     NDJSON = {"Accept": "application/x-ndjson, application/json"}
 
     @staticmethod
@@ -325,7 +295,6 @@ class TestEmptyTracker:
         assert last == {"type": "error", "status": 404, "detail": "No songs found in this tracker."}
 
     def test_a_tracker_with_only_tab_entries_is_served(self, api_client, monkeypatch):
-        """Misc/video-only trackers have no songs but a real content tab."""
         from leaksheet.models import MiscEntry, TabSection
 
         async def fake_fetch(url, **kwargs):
@@ -351,8 +320,6 @@ class TestEmptyTracker:
         assert api_client.post("/sheet", json={"url": URL}).status_code == 503
 
     def test_an_empty_parse_with_failed_tabs_is_a_retryable_503(self, api_client, monkeypatch):
-        """Failed tabs make it likely transient: a 5xx lets the app retry and fall back
-        to its own copy, which a 4xx forbids."""
         async def fake_fetch(url, *, timer, **kwargs):
             timer.tab_loaded("100", False)
             return self._empty()
@@ -367,7 +334,6 @@ class TestEmptyTracker:
     def test_an_empty_entry_on_disk_is_never_served(
         self, api_client, artist, monkeypatch, with_etag, age_seconds
     ):
-        """An entry written before empty parses were refused must not be served or 304'd."""
         from leaksheet.fetcher import get_cached_etag, serialize_artist
 
         _populate_cache(URL, artist, age_seconds=age_seconds)
@@ -398,11 +364,11 @@ class TestForceRefresh:
             return artist
 
         monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
-        _populate_cache(URL, artist)  # fresh cache present...
+        _populate_cache(URL, artist)
         r = api_client.post("/sheet", json={"url": URL, "force_refresh": True})
         assert r.status_code == 200
         assert r.headers["X-Cache-Status"] == "miss"
-        assert calls == [URL]  # ...but force_refresh fetched anyway
+        assert calls == [URL]
 
 
 class TestErrorMapping:
@@ -428,15 +394,8 @@ class TestErrorMapping:
 
 
 class TestSSRFGuard:
-    """/sheet fetches a caller-supplied URL, so the host allowlist is the
-    boundary between "tracker reader" and "internal HTTP client". These run
-    against the REAL fetch pipeline — nothing is stubbed — so a regression
-    that removes the guard fails here rather than silently reaching out."""
-
     @pytest.fixture(autouse=True)
     def _no_feed_refresh(self, monkeypatch):
-        # An unknown host normally buys one TrackerHub refresh; stub it so the
-        # offline gate stays offline and the assertion is about the guard.
         from leaksheet import config, fetcher
         from leaksheet.config import register_tracker_hosts
 
@@ -448,10 +407,10 @@ class TestSSRFGuard:
         monkeypatch.setattr(fetcher, "_refresh_tracker_hosts", _noop)
 
     @pytest.mark.parametrize("url", [
-        "http://169.254.169.254/latest/meta-data/",   # cloud metadata
-        "http://127.0.0.1:8000/admin",                # loopback
-        "http://10.0.0.5/internal",                   # RFC1918
-        "https://evil.example/sheet",                 # arbitrary public host
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:8000/admin",
+        "http://10.0.0.5/internal",
+        "https://evil.example/sheet",
     ])
     def test_disallowed_hosts_are_rejected(self, api_client, url):
         r = api_client.post("/sheet", json={"url": url})
@@ -470,10 +429,6 @@ class TestSSRFGuard:
 
 
 class TestSerializeOnce:
-    """A cold miss used to serialize the whole artist three times: to cache it,
-    to hash a key-sorted copy for the ETag, and to respond. The cache write now
-    leaves its bytes on the artist and the response serves them."""
-
     def _fake_fetch_that_caches(self, artist):
         async def fake_fetch(url, **kwargs):
             _set_cached_parsed(_normalize_url(url), artist)
@@ -512,10 +467,8 @@ class TestSerializeOnce:
         assert cached["name"] != "Renamed"
 
     def test_a_refused_cache_write_still_serializes(self, api_client, artist, monkeypatch):
-        """No wire bytes when the write did not happen — the response must still
-        carry the artist, not an empty or stale body."""
         async def fake_fetch(url, **kwargs):
-            return artist  # never cached, so no _wire
+            return artist
         monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
         r = api_client.post("/sheet", json={"url": URL})
         assert r.status_code == 200
@@ -523,10 +476,6 @@ class TestSerializeOnce:
 
 
 class TestProgressStream:
-    """POST /sheet with Accept: application/x-ndjson streams a cold parse as
-    progress lines, an artist header and the artist itself. Everything that is
-    not a cold parse stays plain JSON."""
-
     NDJSON = {"Accept": "application/x-ndjson, application/json"}
 
     @staticmethod
@@ -556,7 +505,6 @@ class TestProgressStream:
         assert header["type"] == "artist"
         assert header["bytes"] == len(payload)
 
-        # The payload is exactly what the JSON response and the cache carry.
         cached = (api.CACHE_DIR / f"{_cache_key(_normalize_url(URL))}.parsed.json").read_bytes()
         assert payload == cached
         from leaksheet.fetcher import get_cached_etag
@@ -598,11 +546,9 @@ class TestProgressStream:
             headers={**self.NDJSON, "Accept-Encoding": "gzip"},
         )
         assert r.headers.get("content-encoding") == "gzip"
-        # httpx decodes it; what matters is that it decodes to a valid stream.
         assert json.loads(self._lines(r)[-2])["type"] == "artist"
 
     def test_every_sheet_response_varies_on_accept(self, api_client, artist, monkeypatch):
-        """JSON or NDJSON is chosen by Accept, so a cache must key on it."""
         async def fake_fetch(url, **kwargs):
             return artist
         monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
@@ -615,9 +561,6 @@ class TestProgressStream:
 
 
 class TestOneParsePerTracker:
-    """A cold parse is shared, not repeated: the box cannot fit two Ye-sized parses
-    at once, and a client retrying a stream it lost or a second device would start one."""
-
     def test_concurrent_callers_share_one_fetch(self, artist, monkeypatch):
         import asyncio
 
@@ -644,8 +587,7 @@ class TestOneParsePerTracker:
                 timer=api.PhaseTimer(on_progress=first_events.append),
             ))
             await asyncio.sleep(0)
-            # A joiner that gives up must not cancel the parse the first awaits.
-            quitter = asyncio.create_task(api._parse_once(  # another spelling; a gid would parse apart
+            quitter = asyncio.create_task(api._parse_once(
                 URL.replace("htmlview", "edit") + "#", cache_ttl=0, use_cache=False, write_cache=False,
             ))
             second = asyncio.create_task(api._parse_once(
@@ -717,10 +659,6 @@ class TestOneParsePerTracker:
 
 
 class TestDisplayName:
-    """artist_name is the iOS app's favourites key material (via the slug), so
-    every path must apply it the same way: a warm hit that ignored it flipped
-    the slug between two opens of the same tracker."""
-
     def _fake_fetch_that_caches(self, artist):
         async def fake_fetch(url, **kwargs):
             _set_cached_parsed(_normalize_url(url), artist)
@@ -744,7 +682,6 @@ class TestDisplayName:
         plain = api_client.post("/sheet", json={"url": URL})
         renamed = api_client.post("/sheet", json={"url": URL, "artist_name": "Renamed"})
         assert plain.headers["ETag"] != renamed.headers["ETag"]
-        # A client holding the plain copy must not get a 304 for the renamed one.
         r = api_client.post(
             "/sheet", json={"url": URL, "artist_name": "Renamed"},
             headers={"If-None-Match": plain.headers["ETag"]},
@@ -800,9 +737,6 @@ def test_the_rename_splice_matches_a_full_rewrite(artist):
 
 
 class TestPartialLoadReachesTheTimingLine:
-    """The parse runs on a timer shared by every caller; the request logging sheet_timing
-    holds another, so the tab counts must be carried over or production always logs 0/0."""
-
     @pytest.mark.parametrize("headers,marker", [
         ({}, "status=miss "),
         ({"Accept": "application/x-ndjson"}, "status=miss stream"),
@@ -829,8 +763,6 @@ class TestPartialLoadReachesTheTimingLine:
 
 
 class TestSheetsApiCountReachesTheTimingLine:
-    """The shared parse timer's Sheets API counters reach the caller's timer, like the tab counts."""
-
     def test_parse_once_carries_the_api_tab_counters(self, monkeypatch):
         import asyncio
 

@@ -1,16 +1,3 @@
-"""Era covers outlive Google's image tokens.
-
-Google's `sheets-images-rt` cover URLs carry a signed token that stops working
-within minutes to tens of minutes, while a parse is served for hours and clients
-keep it for days. So covers loaded only while the parse was young: in production
-Ye and Travis showed none while freshly parsed Kendrick and Baby Keem did.
-yetracker.net makes it worse by serving Cloudflare copies up to an hour old, so
-its tokens are often dead at parse time already.
-
-The backend now downloads each era cover right after parsing, while the token
-still works, and the image proxy serves that copy afterwards.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -54,8 +41,6 @@ class _Response:
 
 
 class _Google:
-    """Serves covers only for tokens still alive; everything else is a 403."""
-
     def __init__(self):
         self.alive: set[str] = set()
         self.requested: list[str] = []
@@ -80,7 +65,6 @@ def google(monkeypatch, tmp_path):
 
 
 def _artist(*covers: tuple[str, str]) -> Artist:
-    # One song per era: a songless artist is a 404, not a tracker.
     songs = [Song(base_name="Intro", versions=[SongVersion(name="Intro")])]
     return Artist(
         name="Ye", slug="ye",
@@ -94,19 +78,18 @@ class TestWarmEraArt:
         google.alive.add(url)
         asyncio.run(api._warm_era_art(_artist(("Donda", url)), TRACKER))
 
-        google.alive.clear()  # the token dies
+        google.alive.clear()
         google.requested.clear()
         r = TestClient(app).get("/image-proxy", params={"url": url, "w": 320})
         assert r.status_code == 200
         assert r.headers["content-type"].startswith("image/")
-        assert google.requested == []  # served from the copy, not upstream
+        assert google.requested == []
 
     def test_a_dead_token_reuses_the_last_good_cover_for_that_era(self, google):
         first = _cover("parse1")
         google.alive.add(first)
         asyncio.run(api._warm_era_art(_artist(("Donda", first)), TRACKER))
 
-        # Next parse: yetracker.net served an hour-old page, token already dead.
         stale = _cover("parse2-stale")
         asyncio.run(api._warm_era_art(_artist(("Donda", stale)), TRACKER))
 
@@ -118,8 +101,6 @@ class TestWarmEraArt:
         stale = _cover("never-good")
         asyncio.run(api._warm_era_art(_artist(("Yandhi", stale)), TRACKER))
         r = TestClient(app).get("/image-proxy", params={"url": stale, "w": 320})
-        # 404, not the 403 Google gave us or a 503 that reads as an outage: an expired
-        # token is a cover that is gone.
         assert r.status_code == 404
 
     def test_covers_from_another_tracker_are_not_borrowed(self, google):
@@ -133,8 +114,6 @@ class TestWarmEraArt:
         assert r.status_code == 404
 
     def test_a_rewarm_marks_the_current_cover_recently_used(self, google):
-        """Eviction drops the oldest mtime first; a cover the live parse still
-        points at must not be dated to its first download."""
         import os
 
         url = _cover("stable")
@@ -149,8 +128,6 @@ class TestWarmEraArt:
         assert bin_path.stat().st_mtime > 1
 
     def test_a_changed_cover_replaces_the_slot_and_its_thumbnails(self, google):
-        """The sheet swapped this era's art: the next good download shows, not the old
-        copy or a thumbnail resized from it."""
         first, second = _cover("old-art"), _cover("new-art")
         google.alive.add(first)
         google.content[first] = _drawn(1, 400)
@@ -192,7 +169,7 @@ class TestWarmEraArt:
         google.content[first] = _drawn(1, 400)
         asyncio.run(api._warm_era_art(_artist(("Donda", first)), TRACKER))
         google.alive = {huge}
-        google.content[huge] = _drawn(1, 400) + b"0" * (16 * 1024 * 1024)  # over the 15 MB resize cap
+        google.content[huge] = _drawn(1, 400) + b"0" * (16 * 1024 * 1024)
         asyncio.run(api._warm_era_art(_artist(("Donda", huge)), TRACKER))
         key = api._image_cache_key(api._era_art_base(TRACKER, "Donda"), None)
         assert api._read_image_cache(key)[0] == _drawn(1, 400)
@@ -291,15 +268,6 @@ class TestWarmRunsAfterEveryServerParse:
 
 
 class TestStableCoverKeying:
-    """The cover cache is keyed on (tracker, era), not on Google's token URL.
-
-    Keying on the URL meant every hourly reparse filed the same bytes under a
-    new name and let the LRU evict the old one. A client holding a payload a
-    few hours old then asked for an evicted entry, went upstream, and got
-    Google's 403 on the expired token — 33 of 209 /image-proxy requests on
-    2026-09-21, all from the iOS app.
-    """
-
     @staticmethod
     def _covers(tmp_path):
         return sorted(p.name for p in tmp_path.glob("img_*.bin"))
@@ -310,20 +278,16 @@ class TestStableCoverKeying:
         asyncio.run(api._warm_era_art(_artist(("Donda", first)), TRACKER))
         assert len(self._covers(tmp_path)) == 1
 
-        # Next hour: same cover, freshly minted URL.
         google.alive.clear()
         google.alive.add(second)
         asyncio.run(api._warm_era_art(_artist(("Donda", second)), TRACKER))
         assert len(self._covers(tmp_path)) == 1, "a reparse must not add a second entry"
 
     def test_a_client_holding_last_hours_url_still_gets_the_cover(self, google):
-        """The exact production failure, end to end."""
         old_url, new_url = _cover("payload-the-client-cached"), _cover("current-parse")
         google.alive.add(old_url)
         asyncio.run(api._warm_era_art(_artist(("Donda", old_url)), TRACKER))
 
-        # An hour passes: the tracker is reparsed under a new token, and the
-        # token the client still holds stops working.
         google.alive.clear()
         google.alive.add(new_url)
         asyncio.run(api._warm_era_art(_artist(("Donda", new_url)), TRACKER))
@@ -336,12 +300,6 @@ class TestStableCoverKeying:
         assert google.requested == [], "must be served from the slot, not upstream"
 
     def test_the_thumbnail_survives_a_reparse_too(self, google):
-        """A resize done under one token is reused under the next.
-
-        The thumbnail is written by hand for the same reason the test above
-        does it: the solid-colour fixture does not get smaller when resized,
-        and the proxy only caches a resize that actually shrank.
-        """
         first, second = _cover("t1"), _cover("t2")
         google.alive.add(first)
         asyncio.run(api._warm_era_art(_artist(("Donda", first)), TRACKER))
@@ -355,15 +313,12 @@ class TestStableCoverKeying:
         asyncio.run(api._warm_era_art(_artist(("Donda", second)), TRACKER))
         google.requested.clear()
 
-        # Requested under the NEW token, served from the thumbnail cached
-        # under the old one — because neither is keyed on the token.
         r = TestClient(app).get("/image-proxy", params={"url": second, "w": 320})
         assert r.status_code == 200
         assert r.headers["x-cache-status"] == "hit"
         assert google.requested == []
 
     def test_an_unwarmed_url_is_unaffected(self, google):
-        """No alias, no change: a plain image still goes upstream as before."""
         url = _cover("never-warmed")
         google.alive.add(url)
         r = TestClient(app).get("/image-proxy", params={"url": url})
@@ -384,7 +339,6 @@ class TestStableCoverKeying:
 
 
 def _drawn(seed: int, size: int, fmt: str = "PNG") -> bytes:
-    """A distinct picture per seed (solid colours all hash alike), at *size* px."""
     from PIL import ImageDraw
 
     img = Image.new("RGB", (400, 400), (30, 30, 30))
@@ -398,9 +352,6 @@ def _drawn(seed: int, size: int, fmt: str = "PNG") -> bytes:
 
 
 class TestSlotKeysInThePayload:
-    """The payload carries the (tracker, era) slot, not Google's re-signed token, so
-    its bytes and ETag stay put between reparses: docs/decisions.md::api.py::_era_art_base."""
-
     def test_a_slot_key_serves_the_warmed_cover(self, google):
         url = _cover("live")
         google.alive.add(url)
@@ -424,7 +375,6 @@ class TestSlotKeysInThePayload:
         assert google.requested == [url]
         google.alive.clear()
         google.requested.clear()
-        # The original was filed under the slot: another width needs no upstream.
         assert client.get("/image-proxy", params={"url": key, "w": 640}).status_code == 200
         assert google.requested == []
 
@@ -475,7 +425,7 @@ class TestSlotKeysInThePayload:
         asyncio.run(api._warm_era_art(first, TRACKER))
         second = _artist(("Donda", b))
         fetcher._finalize(second, TRACKER)
-        assert second.eras[0].art_url.endswith("?v=1")  # not yet known to differ
+        assert second.eras[0].art_url.endswith("?v=1")
         asyncio.run(api._warm_era_art(second, TRACKER))
 
         third = _artist(("Donda", b))
@@ -494,17 +444,13 @@ class TestSlotKeysInThePayload:
 
 
 class TestArtTabUpgrade:
-    """An Art-tab cover replaces the main-tab one only when it is the same picture
-    (docs/decisions.md::fetcher.py::art-tab-identity); the comparison runs here,
-    after the response, instead of holding up a cold parse."""
-
     def test_only_a_matching_art_tab_cover_is_stored(self, google):
         main = {"A": _cover("main-a"), "B": _cover("main-b"), "C": _cover("main-c")}
         tab = {"A": _cover("tab-a"), "B": _cover("tab-b"), "C": _cover("tab-c")}
         google.content.update({
-            main["A"]: _drawn(1, 102, "JPEG"), tab["A"]: _drawn(1, 340),   # same art: upgrade
-            main["B"]: _drawn(2, 102, "JPEG"), tab["B"]: _drawn(3, 340),   # another picture
-            main["C"]: _drawn(4, 102, "JPEG"),                             # tab image dead
+            main["A"]: _drawn(1, 102, "JPEG"), tab["A"]: _drawn(1, 340),
+            main["B"]: _drawn(2, 102, "JPEG"), tab["B"]: _drawn(3, 340),
+            main["C"]: _drawn(4, 102, "JPEG"),
         })
         google.alive = {main["A"], main["B"], main["C"], tab["A"], tab["B"]}
         artist = _artist(*main.items())
@@ -518,8 +464,6 @@ class TestArtTabUpgrade:
         assert stored == {"A": _drawn(1, 340), "B": _drawn(2, 102, "JPEG"), "C": _drawn(4, 102, "JPEG")}
 
     def test_a_same_hash_picture_of_another_shape_is_not_an_upgrade(self, google):
-        """dHash squashes both to 17x16, so a title logo and a plain square cover can hash
-        alike; a different aspect ratio means a different picture."""
         main, tab = _cover("logo"), _cover("square")
         google.content.update({main: _png(1600, 398), tab: _png(1600, 1600)})
         google.alive = {main, tab}
@@ -535,7 +479,7 @@ class TestArtTabUpgrade:
         google.alive = {main}
         asyncio.run(api._warm_era_art(_artist(("Donda", main)), TRACKER))
 
-        google.content[main] = _drawn(1, 200, "JPEG")  # a new copy, so old and new are compared
+        google.content[main] = _drawn(1, 200, "JPEG")
         google.alive = {main, tab}
         calls = []
         real = api._dhash
@@ -543,7 +487,7 @@ class TestArtTabUpgrade:
         artist = _artist(("Donda", main))
         artist._art_candidates = {"Donda": tab}
         asyncio.run(api._warm_era_art(artist, TRACKER))
-        assert len(calls) == 3  # new copy, Art-tab copy, stored copy
+        assert len(calls) == 3
 
     def test_a_failed_art_tab_download_keeps_the_upgraded_cover(self, google):
         main, tab = _cover("main"), _cover("tab")
@@ -553,7 +497,7 @@ class TestArtTabUpgrade:
         first._art_candidates = {"Donda": tab}
         asyncio.run(api._warm_era_art(first, TRACKER))
 
-        google.alive = {main}  # the Art-tab token died this time
+        google.alive = {main}
         second = _artist(("Donda", main))
         second._art_candidates = {"Donda": tab}
         asyncio.run(api._warm_era_art(second, TRACKER))
@@ -562,9 +506,6 @@ class TestArtTabUpgrade:
 
 
 class TestFullSizeCovers:
-    """A sheet emits each image at its cell's size (often ~100 px); the warm stores the
-    same image at up to 1600 px (docs/decisions.md::api.py::full-size-covers)."""
-
     def test_the_url_asks_for_1600_px_and_keeps_host_and_path(self):
         url = "https://docs.google.com/sheets-images-rt/AbC-d_9=w130-h136"
         assert api._full_size_cover_url(url) == "https://docs.google.com/sheets-images-rt/AbC-d_9=w1600"
@@ -614,7 +555,6 @@ class TestFullSizeCovers:
 
 
 def test_one_cover_that_fails_to_store_does_not_fail_the_warm(monkeypatch):
-    """A full disk on one cover must not put a parse that succeeded into revalidation backoff."""
     warmed: list[str] = []
 
     async def warm(self, era_name, url):
@@ -628,10 +568,6 @@ def test_one_cover_that_fails_to_store_does_not_fail_the_warm(monkeypatch):
 
 
 class TestTitleArt:
-    """Some trackers put the era's title logo in the header row and no cover: a wide
-    transparent banner shown as album art. Only the downloaded bytes reveal its shape:
-    htmlview's =wW-hH suffix is the cell box, not the image."""
-
     @pytest.fixture
     def warmed(self, google, monkeypatch, tmp_path):
         monkeypatch.setattr(fetcher, "CACHE_DIR", tmp_path)
@@ -670,7 +606,6 @@ class TestTitleArt:
         assert self._finalized("Banner").title_art_url is not None
 
     def test_a_title_era_keeps_its_logo_warmed(self, warmed):
-        """The logo slot must keep being refreshed, or its verdict and image expire."""
         warmed("Narcissist", 1600, 398)
         artist = _artist(("Narcissist", _cover("Narcissist-next-parse")))
         fetcher._finalize(artist, TRACKER)
@@ -689,7 +624,7 @@ class TestTitleArt:
         assert era.art_url and era.art_url.split("?")[0] != era.title_art_url.split("?")[0]
 
         asyncio.run(api._warm_era_art(artist, TRACKER))
-        google.alive.clear()  # both tokens die: each slot serves its own stored copy
+        google.alive.clear()
         r = TestClient(app).get("/image-proxy", params={"url": era.art_url})
         assert r.status_code == 200 and r.content == _drawn(7, 400)
         logo = TestClient(app).get("/image-proxy", params={"url": era.title_art_url})

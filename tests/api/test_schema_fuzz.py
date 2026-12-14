@@ -1,9 +1,3 @@
-"""Schemathesis fuzzing of every documented operation, in-process and offline.
-
-Every outbound httpx client answers 404 from a MockTransport, so the app's upstream
-failure paths run; the contract is: no 5xx but a documented 503, schema-conformant bodies.
-"""
-
 import httpx
 import pytest
 import schemathesis
@@ -25,15 +19,12 @@ schema.app = app
 
 
 def no_unexpected_5xx(ctx, response, case):
-    # 503 means upstream unavailable and is declared per route; schema checks cover that.
     assert response.status_code < 500 or response.status_code == 503, response.text[:200]
 
 
 CHECKS = (no_unexpected_5xx, status_code_conformance, content_type_conformance, response_schema_conformance)
 
 
-# Random URLs die at the host allowlists; half are swapped for allowed hosts so the upstream paths run.
-# The upstream host each URL reaches is pinned by test_every_allowed_url_reaches_its_upstream.
 _ALLOWED_URLS = (
     "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde/htmlview",
     "https://pillows.su/f/abc123",
@@ -70,7 +61,7 @@ def _not_found(request: httpx.Request) -> httpx.Response:
 
 @pytest.fixture(autouse=True)
 def _stub_outbound(monkeypatch):
-    monkeypatch.setenv("LEAKSHEET_ADMIN_TOKEN", "fuzz-token")  # /cache/clear answers 401, not 503
+    monkeypatch.setenv("LEAKSHEET_ADMIN_TOKEN", "fuzz-token")
     client = httpx.AsyncClient(transport=httpx.MockTransport(_not_found))
     monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: client)
     monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
@@ -79,14 +70,13 @@ def _stub_outbound(monkeypatch):
 
 
 @schema.parametrize()
-@settings(suppress_health_check=list(HealthCheck), max_examples=settings().max_examples // 6)  # dev 16, nightly 333: keeps the gate cheap
+@settings(suppress_health_check=list(HealthCheck), max_examples=settings().max_examples // 6)
 def test_operation_contract(case):
     response = case.call()
     case.validate_response(response, checks=CHECKS)
 
 
 def test_every_allowed_url_reaches_its_upstream():
-    # The fuzz only samples _ALLOWED_URLS; this proves each entry gets past the allowlists.
     reached = set()
     with TestClient(app) as client:
         for url in _ALLOWED_URLS:

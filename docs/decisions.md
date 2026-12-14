@@ -2096,6 +2096,26 @@ fixed, never tested around.
 
 Unlinking a held `*.meta.lock` lets another worker flock a fresh file and interleave a parsed body with the other's content hash. `clear_cache` removes the entry's html and leaves the lock file.
 
+## tests/api/test_sheet_endpoint.py::_populate_cache — aged entries age both timestamps
+
+An old entry is old in both `timestamp` (the HTML) and `parsed_timestamp` (the parse). Ageing only `timestamp` leaves the parse fresh, so the endpoint answers "hit" and not "stale".
+
+## tests/api/test_host_health_endpoint.py::clock — the clock patch is scoped to host_health
+
+The fixture replaces `time` inside `host_health` only: a module-level `time.time` patch would reach the whole app.
+
+## tests/api/test_era_art_warm.py::_drawn — one distinct picture per seed
+
+Solid colours all hash alike under the cover dHash, so a fixture picture is drawn per seed. A thumbnail test writes its thumbnail by hand: a solid-colour fixture does not get smaller when resized, and the proxy caches only a resize that shrank.
+
+## tests/api/test_image_proxy.py::FakeResponse — url is the final url
+
+`url` models the address after redirects, which the proxy's post-redirect host check reads. It defaults to the requested url (no redirect); a redirect test sets it to the target. `aiter_bytes` yields two chunks so a cap mid-body sees a partial read, as a real stream gives.
+
+## tests/api/test_stream_endpoint.py::_TrickleThenHang — a real httpx.Response
+
+The upstream is a real `httpx.Response` over a stream that yields its chunks and then blocks. A fixed `aiter_bytes(chunk_size=...)` would hold the first bytes back until a full chunk arrived, which a stalled download never delivers.
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.

@@ -1,5 +1,3 @@
-"""Contract tests for GET /metadata (provider-metadata proxy)."""
-
 from __future__ import annotations
 
 
@@ -81,7 +79,7 @@ class TestMetadataEndpoint:
         api_client.get("/metadata", params={"url": "https://pillows.su/f/abc"})
         r2 = api_client.get("/metadata", params={"url": "https://pillows.su/f/abc"})
         assert r2.headers["X-Cache-Status"] == "hit"
-        assert fake.calls == 1  # second request served from cache
+        assert fake.calls == 1
 
     def test_froste_metadata_parsed(self, api_client, monkeypatch):
         _install(monkeypatch, FakeResp(json_data={
@@ -95,7 +93,6 @@ class TestMetadataEndpoint:
 
     @pytest.mark.parametrize("status", [404, 410])
     def test_a_file_the_provider_no_longer_has_is_a_404(self, api_client, monkeypatch, status):
-        """The host answered about this file: a 503 invites a retry that cannot succeed."""
         _install(monkeypatch, FakeResp(text="", status=status))
         r = api_client.get("/metadata", params={"url": "https://music.froste.lol/song/deadbeef"})
         assert r.status_code == 404
@@ -107,8 +104,6 @@ class TestMetadataEndpoint:
 
 
 class _HangingClient:
-    """A provider that accepts the connection and never answers (get, or the HEAD fallback)."""
-
     def __init__(self, get_resp=None):
         self.get_resp = get_resp
 
@@ -146,7 +141,6 @@ class TestMetadataIsBounded:
         assert not [rec for rec in caplog.records if rec.levelno >= logging.ERROR]
 
     def test_hanging_head_fallback_is_503(self, api_client, monkeypatch):
-        # The .txt endpoint 404s, then the HEAD fallback hangs: one deadline covers both calls.
         monkeypatch.setattr(api, "_METADATA_DEADLINE_S", 0.05)
         monkeypatch.setattr(
             api, "_get_shared_client", lambda: _HangingClient(FakeResp(text="", status=404))
