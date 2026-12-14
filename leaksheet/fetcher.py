@@ -5,7 +5,6 @@ import asyncio
 import fcntl
 import hashlib
 from html import unescape as _html_unescape
-import io
 import json
 import logging
 import os
@@ -1397,29 +1396,6 @@ def _file_content_tabs(
         elif entries:
             artist.tabs.append(TabSection(kind=kind, name=display_name, entries=entries))
     return badge_tabs
-
-
-_SAME_ART_MAX_DISTANCE = 40
-MAX_DECODE_PIXELS = 20_000_000
-
-
-def _dhash(data: bytes, size: int = 16) -> int | None:
-    from PIL import Image
-
-    try:
-        with Image.open(io.BytesIO(data)) as img:
-            if img.width * img.height > MAX_DECODE_PIXELS:
-                return None
-            img.draft("L", (size * 4, size * 4))
-            pixels = img.convert("L").resize((size + 1, size)).tobytes()
-    except (OSError, ValueError, Image.DecompressionBombError):
-        return None
-    bits = 0
-    for row in range(size):
-        for col in range(size):
-            left = pixels[row * (size + 1) + col]
-            bits = (bits << 1) | (left > pixels[row * (size + 1) + col + 1])
-    return bits
 
 
 def _hub_workbook_candidates(

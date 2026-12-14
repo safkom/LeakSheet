@@ -5,6 +5,7 @@ import asyncio
 import bisect
 import hashlib
 import hmac
+import io
 import json
 import logging
 import os
@@ -41,8 +42,6 @@ from leaksheet.fetcher import (
     _era_art_base,
     _image_cache_key,
     read_art_pointer,
-    _SAME_ART_MAX_DISTANCE,
-    _dhash,
     update_art_pointer,
     _atomic_write_bytes,
     _normalize_url,
@@ -58,7 +57,6 @@ from leaksheet.fetcher import (
     content_hash,
     DEFAULT_CACHE_TTL,
     InvalidURLError,
-    MAX_DECODE_PIXELS,
     NetworkError,
     NoTablesError,
     ParseError,
@@ -778,7 +776,7 @@ def _resize_slot() -> asyncio.Semaphore:
         _resize_sem = asyncio.Semaphore(_IMAGE_RESIZE_CONCURRENCY)
     return _resize_sem
 _IMAGE_DOWNLOAD_CAP = 25 * 1024 * 1024
-_IMAGE_MAX_DECODE_PIXELS = MAX_DECODE_PIXELS
+_IMAGE_MAX_DECODE_PIXELS = 20_000_000
 
 _GOOGLE_RESIZABLE_HOST_RE = re.compile(r"^lh[3-6]\.googleusercontent\.com\Z", re.IGNORECASE)
 _GOOGLE_SIZE_SUFFIX_RE = re.compile(r"=[a-zA-Z]+\d*(-[a-zA-Z]+\d*)*$")
@@ -955,7 +953,6 @@ async def _cap_original(data: bytes, content_type: str) -> tuple[bytes, str]:
 def _resize_image_bytes(data: bytes, w: int, content_type: str) -> tuple[bytes, str]:
     if len(data) > _IMAGE_RESIZE_INPUT_CAP:
         return data, content_type
-    import io
 
     from PIL import Image
 
@@ -985,7 +982,6 @@ def _resize_image_bytes(data: bytes, w: int, content_type: str) -> tuple[bytes, 
 
 
 def _fits_width(data: bytes, w: int) -> bool:
-    import io
 
     from PIL import Image
 
@@ -1022,7 +1018,6 @@ def _full_size_cover_url(url: str) -> str:
 
 
 def _image_size(data: bytes) -> tuple[int, int]:
-    import io
 
     from PIL import Image
 
@@ -1034,6 +1029,28 @@ def _image_size(data: bytes) -> tuple[int, int]:
 
 
 _SAME_ART_MAX_ASPECT_DRIFT = 1.25
+
+
+_SAME_ART_MAX_DISTANCE = 40
+
+
+def _dhash(data: bytes, size: int = 16) -> int | None:
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            if img.width * img.height > _IMAGE_MAX_DECODE_PIXELS:
+                return None
+            img.draft("L", (size * 4, size * 4))
+            pixels = img.convert("L").resize((size + 1, size)).tobytes()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    bits = 0
+    for row in range(size):
+        for col in range(size):
+            left = pixels[row * (size + 1) + col]
+            bits = (bits << 1) | (left > pixels[row * (size + 1) + col + 1])
+    return bits
 
 
 def _fingerprint(data: bytes) -> tuple[int, int | None, float]:
