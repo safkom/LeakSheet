@@ -19,7 +19,13 @@ POINTER = re.compile(r"# See docs/decisions\.md::(\S+)")
 POINTER_KEY = re.compile(r"docs/decisions\.md::([\w./\-]+(?:::[\w.\-]+)?)")
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete", "head", "options", "api_route"}
 
-POINTER_SPOTS: set[tuple[str, str]] = set()
+POINTER_SPOTS: set[tuple[str, str]] = {
+    ("leaksheet/parser.py", "parser.py::ERA_STATS_PATTERN"),
+    ("leaksheet/parser.py", "parser.py::_DISCOGRAPHY_STATS_PATTERN"),
+    ("leaksheet/parser.py", "parser.py::_STATS_LIKE_ERA_RE"),
+    ("leaksheet/parser.py", "parser.py::_clean_link"),
+    ("leaksheet/parser.py", "parser.py::_text_links"),
+}
 
 GUIDANCE = (
     "No comments or docstrings: say it in a name, a type or a test. A why that has no other home goes to "
