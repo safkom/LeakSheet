@@ -2393,6 +2393,22 @@ column read as evidence, a foreign header dropped); links on hosts `/stream` can
 host gap, not a parse break. `is_streamable` calls the production resolver so there is no second
 host list to keep in sync. The module name starts with an underscore so pytest does not collect it.
 
+## scripts/tools/ — one-off inspection scripts
+
+`diff_trackers.py` prints the detected column mappings for every tracker file and highlights where
+they differ (`uv run python scripts/tools/diff_trackers.py`). `verify_live.py` checks live trackers
+for era stats against parsed song counts, global stats, and era art URLs. Both `verify_live.py` and
+`trackerhub_sweep.py` fetch into a scratch cache: `.cache` is also the accuracy corpus whose
+labels pin tab hashes, and a live fetch there would overwrite them.
+
+`trackerhub_sweep.py` classifies a tracker's date cells with `_DATE_CLASSES`, which mirror what
+the iOS client parses: `ArtistViewModel` tries `MM/dd/yyyy`, `yyyy-MM-dd`, `MMMM yyyy`, then a bare
+four-digit-year regex, and anything else sorts as year-only or zero. `FilterPipeline.parseLeakDate`
+uses non-lenient formatters (`Sep`, not `Sept`, no trailing dot, the comma where the format has
+one), with a `normalizedDate` retry for month-name variants. The htmlview parse unsets the API key
+process-wide, so the `--parity` runs must not overlap, and `harvest_art` swaps `api.CACHE_DIR`, so
+only one may run at a time.
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.

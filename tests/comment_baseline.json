@@ -1,10 +1,4 @@
 {
- "scripts/tools/diff_trackers.py": 9,
- "scripts/tools/dump_raw_table.py": 2,
- "scripts/tools/inspect_eras.py": 1,
- "scripts/tools/inspect_songs.py": 2,
- "scripts/tools/trackerhub_sweep.py": 22,
- "scripts/tools/verify_live.py": 7,
  "tests/api/test_cache_clear.py": 4,
  "tests/api/test_era_art_warm.py": 37,
  "tests/api/test_health.py": 1,
