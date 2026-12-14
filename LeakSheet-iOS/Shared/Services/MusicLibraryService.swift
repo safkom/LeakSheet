@@ -3,8 +3,6 @@ import Foundation
 import MusicKit
 #endif
 
-/// Reads the user's Apple Music library for tracker recommendations. Stays on device:
-/// library names are matched locally and never sent to the backend.
 enum MusicLibraryService {
     enum Access { case unknown, granted, denied }
 
@@ -20,7 +18,6 @@ enum MusicLibraryService {
         #endif
     }
 
-    /// Prompts on first use, so call it from a user action. Returns false when denied.
     static func requestAccess() async -> Bool {
         #if os(tvOS)
         false
@@ -29,11 +26,8 @@ enum MusicLibraryService {
         #endif
     }
 
-    /// One read per process: every Explore open asked for the whole library again, and
-    /// opens that overlapped each held a full copy of it.
     private static var libraryRead: Task<[LibraryArtist], Never>?
 
-    /// Artists from the library's songs, with summed play counts. Empty when access is missing.
     static func libraryArtists(
         load: @escaping @Sendable () async -> [LibraryArtist] = readLibrary
     ) async -> [LibraryArtist] {
@@ -41,15 +35,12 @@ enum MusicLibraryService {
         let read = Task { await load() }
         libraryRead = read
         let artists = await read.value
-        // Empty also means "no access yet": the next call must ask again.
         if artists.isEmpty, libraryRead == read { libraryRead = nil }
         return artists
     }
 
-    /// Pull-to-refresh: the next call reads the library again.
     static func forgetLibrary() { libraryRead = nil }
 
-    /// Off the main actor: a large library is tens of thousands of songs to walk.
     @concurrent
     private nonisolated static func readLibrary() async -> [LibraryArtist] {
         #if os(tvOS)

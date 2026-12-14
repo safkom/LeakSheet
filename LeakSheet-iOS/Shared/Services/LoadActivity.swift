@@ -3,7 +3,6 @@ import Foundation
 import BackgroundTasks
 #endif
 
-/// Maps a tracker-load phase to 0...100 and the line the system progress UI shows.
 nonisolated enum LoadProgress {
     static func of(_ phase: APIClient.LoadPhase) -> (units: Int64, subtitle: String) {
         switch phase {
@@ -24,8 +23,6 @@ nonisolated enum LoadProgress {
 }
 
 #if os(iOS)
-/// Keeps a slow tracker load running after the user leaves the app, with the system's own
-/// progress Live Activity. Loads under `delay` (cache replays, warm hits) never show one.
 @MainActor
 final class LoadActivity {
     static let shared = LoadActivity()
@@ -63,7 +60,6 @@ final class LoadActivity {
     func end(success: Bool) {
         active = false
         guard let task else {
-            // Not launched yet (or never submitted): drop the pending request.
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
             return
         }
@@ -75,8 +71,6 @@ final class LoadActivity {
     private func submit() {
         if !registered {
             registered = true
-            // @Sendable: the scheduler calls this on its own queue, and a closure inheriting the
-            // main actor traps there (EXC_BREAKPOINT in _dispatch_assert_queue_fail).
             BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: nil) { @Sendable task in
                 guard let task = task as? BGContinuedProcessingTask else { return }
                 let box = TaskBox(task: task)
@@ -88,30 +82,25 @@ final class LoadActivity {
             title: title,
             subtitle: latest.subtitle
         )
-        // A stale queued load is worse than none: fail instead of waiting for room.
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            // A refused request means a backgrounded load just stops: worth knowing about.
             Telemetry.report("Load activity submit failed: \(error)", category: "LoadActivity")
         }
     }
 
     private func attach(_ task: BGContinuedProcessingTask) {
-        // The load finished while the system was launching the task.
         guard active else { task.setTaskCompleted(success: true); return }
         self.task = task
         task.progress.totalUnitCount = 100
         let box = TaskBox(task: task)
-        // @Sendable for the same reason: the system calls it off the main thread.
         task.expirationHandler = { @Sendable [weak self] in
             Task { @MainActor in self?.expire(box.task) }
         }
         push()
     }
 
-    /// The user cancelled in the system UI or the system reclaimed the task; the load itself carries on.
     private func expire(_ expired: BGContinuedProcessingTask) {
         guard task === expired else { return }
         task = nil

@@ -47,9 +47,6 @@ extension AudioEngine {
         play(target)
     }
 
-    /// Atomic equivalent of `setEraSongs` followed by `playTrack`, kept as a
-    /// single method so callers can't accidentally play a track without
-    /// the era context that drives auto-advance.
     func playInEra(
         _ version: SongVersion,
         eraName: String,
@@ -69,22 +66,16 @@ extension AudioEngine {
         play(target)
     }
 
-    /// Start playback at `index` of an ad-hoc ordered list (recents, search
-    /// results, a song's versions from the description sheet). Auto-advance
-    /// continues down the list and stops at its end.
     func playInList(_ items: [PlaybackListItem], startAt index: Int) {
         guard let target = logic.playInList(items, startAt: index) else { return }
         play(target)
     }
 
-    /// Register the ordered list of eras for the current artist so that, when the
-    /// currently-playing era ends, playback automatically continues with the next era.
     func setArtistEras(_ eras: [EraSongContext]) {
         logic.setArtistEras(eras)
     }
 
     func play(_ target: PlaybackQueueLogic.Target) {
-        // Callers move the cursor before playing, so the list position is current here.
         syncQueue()
         playTrack(
             target.version,

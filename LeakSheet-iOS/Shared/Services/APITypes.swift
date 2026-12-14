@@ -14,7 +14,6 @@ enum APIError: LocalizedError, Sendable {
     }
 }
 
-/// One provider's row in `GET /hosts`.
 nonisolated struct HostStatus: Codable, Sendable, Equatable {
     let provider: String
     let host: String
@@ -31,9 +30,6 @@ nonisolated struct ErrorResponse: Codable, Sendable {
     let detail: String
 }
 
-/// Stream file metadata from the backend /metadata endpoint. Field presence
-/// varies by provider: pillows carries full format info, froste an estimated
-/// bitrate analysis, imgur only file facts.
 nonisolated struct FileMetadata: Codable, Sendable {
     let provider: String?
     let container: String?
@@ -45,16 +41,12 @@ nonisolated struct FileMetadata: Codable, Sendable {
     let lossless: Bool?
     let channels: Int?
     let duration: String?
-    // froste analyze-quality
     let estimatedBitrate: Int?
     let frequencyCutoff: Double?
     let qualityMismatch: Bool?
-    // imgur file API
     let fileSize: Int?
     let mimeType: String?
     let filename: String?
-    /// Backend-derived "audio" | "video" | "unknown" — the only video signal
-    /// for opaque stream-host URLs (pillows always reports audio/mp4).
     let mediaKind: String?
 
     enum CodingKeys: String, CodingKey {
@@ -81,7 +73,6 @@ nonisolated struct FileMetadata: Codable, Sendable {
         sampleRate = try values.decodeIfPresent(String.self, forKey: .sampleRate)
         bitsPerSample = try values.decodeIfPresent(String.self, forKey: .bitsPerSample)
         lossless = try values.decodeIfPresent(Bool.self, forKey: .lossless)
-        // Backend emits channels as Int when numeric, String otherwise.
         if let numeric = try? values.decodeIfPresent(Int.self, forKey: .channels) {
             channels = numeric
         } else if let text = try? values.decodeIfPresent(String.self, forKey: .channels) {

@@ -3,8 +3,6 @@ import Foundation
 import MusicKit
 #endif
 
-/// Finds the Apple Music page of a released song, for versions the tracker marks as on streaming.
-/// The tracker has no ISRC, so the match is exact normalized title plus artist.
 nonisolated enum AppleMusicMatch {
     static func isMatch(artist: String, title: String, songArtist: String, songTitle: String) -> Bool {
         let want = LibraryMatcher.normalize(LibraryMatcher.searchTitle(title))
@@ -18,7 +16,6 @@ actor AppleMusicCatalog {
     static let shared = AppleMusicCatalog()
     private var cache: [String: URL?] = [:]
 
-    /// The catalog page for an exact match, nil when none or when the lookup fails (not cached).
     func songURL(artist: String, title: String) async -> URL? {
         #if os(tvOS)
         return nil

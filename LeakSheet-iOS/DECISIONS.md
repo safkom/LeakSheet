@@ -756,3 +756,81 @@ navigation pushes. A default call drops when one is running; `waitForInFlight`
 (Mac sidebar) queues behind it and re-checks cancellation before starting. Progress
 phases only move forward by `rank`; two `.downloading` updates tie, so a late chunk
 callback is also dropped when its byte count is lower.
+
+## AudioEngine+Observers.swift::item-callbacks — KVO hops to the main actor and re-checks the item
+
+`AVPlayerItem` is not `Sendable` and KVO fires on arbitrary threads, so observers capture
+plain values and hop to the main actor. A hopped callback queued before a track change must
+not act on the next track, so each re-checks the current item (and track key) first. The
+`.status` observer can fire before a progressive or FLAC/VBR body knows its duration, so the
+duration observer is separate and ignores a zero, which would destroy the duration seeded from
+the tracker's length on a quality switch.
+
+## AudioEngine+Observers.swift::stall-timeout — the load timeout is re-armed on a stall
+
+The initial load timeout is cancelled at `.readyToPlay`. A mid-track stall on a dead stream
+needs one too, so it is re-armed when the buffer runs dry and when playback waits to
+minimize stalls. A pause during a stall is the user's choice, not a timeout. At the end of
+an item with auto-advance off, playback pauses before the seek to the start, or the seek
+would loop the track.
+
+## AudioEngine.swift::seek-generation — only the newest seek clears seekInFlight
+
+A seek bumps a generation and shows the target position at once, suppressing time-observer
+writes until it lands. A superseded seek's completion still runs with `finished == false`, so
+only the newest generation may clear `seekInFlight`. Changing the track bumps it too, so the
+outgoing seek cannot freeze the new track's scrubber.
+
+## AudioEngine+NowPlaying.swift::sendable-handlers — remote commands and notifications are @Sendable
+
+Remote command handlers and the session activation completion run off the main thread.
+Unannotated closures would infer main-actor isolation and trap there, so they are
+`@Sendable` and hop to the main actor. A discrete Play uses `resumePlayback`, never the
+toggle: it must not pause. The Now Playing artwork provider is `nonisolated` for the same
+reason (MediaPlayer calls it on a background queue). Artwork is fetched once per track:
+`artworkAttemptedUrl` is set before the fetch because the info update runs every few seconds
+and a cover that 404s would be re-requested each time.
+
+## LoadActivity.swift::sendable-handlers — the background-task handlers run off the main actor
+
+The scheduler calls the launch and expiration handlers on its own queue. A closure
+inheriting the main actor traps there (`_dispatch_assert_queue_fail`), so both are
+`@Sendable`. A request that cannot be queued fails instead of waiting for room: a stale
+queued load is worse than none.
+
+## CacheService.swift::disk-layout — raw payload plus a metadata sidecar
+
+The payload file is the raw response bytes, with no envelope, so new API fields survive.
+ETag, timestamp and version live in a small sidecar, so reading an ETag does not decode a
+multi-MB payload. The payload is written first and the sidecar second: a payload without a
+sidecar reads as a miss, the safe outcome of an interrupted write. The age sweep strips the
+`_meta.json` suffix before checking the hex name, or it would delete every sidecar. Age never
+invalidates a read: an old copy is still the offline fallback and its ETag still earns a 304.
+
+## ImageCache.swift::decode-and-retry — decode off the actor, retry once
+
+The downsampled decode runs in a detached task: a `nonisolated` function called from the
+cache's actor still runs on that executor and would serialize every decode behind the cache.
+A load retries once on a 429 or 5xx, honouring a clamped `Retry-After`, because a nil result
+reads as "no such image" and callers never ask again.
+
+## APIClient.swift::streamed-download — progress lines, buffer headroom and truncation
+
+A cold parse streams NDJSON progress lines, then the artist header, then the payload bytes.
+The header's byte count is exact, while the wire `Content-Length` also covers progress lines
+and gzip bodies can exceed it, so progress drops its total rather than show more than 100%.
+The buffer reserves one extra byte for the payload line's newline, or the last append would
+reallocate a multi-MB buffer. A proxy that closes the connection cleanly mid-payload ends the
+task without an error, so the byte count is checked and reported as truncation.
+
+## PlaybackQueueLogic.swift::era-registrations — bounded per-artist lists
+
+Every registered era list holds every streamable version of every era, so only the playing
+artist plus the most recent registrations are kept. A registration for one artist resets
+cursors only for that artist, since positions into the old array are meaningless for it alone.
+
+## MusicLibraryService.swift::library-read — one read per process
+
+The library is read once and shared: overlapping opens each held a full copy of tens of
+thousands of songs. An empty result is not cached, since it can mean "no access yet", and
+the next call must ask again. The walk runs off the main actor.

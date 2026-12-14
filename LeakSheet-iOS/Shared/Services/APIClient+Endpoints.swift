@@ -3,8 +3,6 @@ import Foundation
 extension APIClient {
     // MARK: - Image Proxy
 
-    /// Proxy URL for an art image. Pass `width` (a pixel bucket) to have the backend
-    /// downscale; sized requests decode faster on device and cache better.
     nonisolated func imageProxyURL(for imageURL: String, width: Int? = nil) -> URL? {
         guard var components = URLComponents(string: "\(Self.baseURL)/image-proxy") else { return nil }
         var fullURL = imageURL
@@ -19,9 +17,6 @@ extension APIClient {
 
     // MARK: - Metadata
 
-    /// Fetch stream file metadata (codec, bitrate, …) for a file-sharing link.
-    /// Returns nil when the provider has no metadata API (e.g. krakenfiles) —
-    /// callers fall back to player-derived format info.
     func fetchMetadata(for url: String) async throws -> FileMetadata? {
         guard var components = URLComponents(string: "\(Self.baseURL)/metadata") else {
             throw APIError.invalidURL
@@ -50,8 +45,6 @@ extension APIClient {
 
     // MARK: - Trackers (discovery)
 
-    /// Fetch the artist-tracker discovery list from the backend /trackers
-    /// endpoint (ArtistGrid registry, server-cached).
     func fetchTrackers() async throws -> [DiscoveryArtist] {
         guard let url = URL(string: "\(Self.baseURL)/trackers") else {
             throw APIError.invalidURL
@@ -72,7 +65,6 @@ extension APIClient {
 
     // MARK: - Stream host health
 
-    /// Each streaming provider's status, as the backend sees it (`GET /hosts`).
     func fetchHostHealth() async throws -> [HostStatus] {
         guard let url = URL(string: "\(Self.baseURL)/hosts") else {
             throw APIError.invalidURL
@@ -91,9 +83,6 @@ extension APIClient {
         try JSONDecoder().decode(HostHealthResponse.self, from: data).hosts
     }
 
-    /// Strip the optional `W/` weak prefix and surrounding quotes from an
-    /// HTTP ETag header value, preserving inner content. Returns nil when the
-    /// header is missing or empty.
     nonisolated static func normalizeETag(_ raw: String?) -> String? {
         guard var value = raw, !value.isEmpty else { return nil }
         if value.hasPrefix("W/") { value.removeFirst(2) }
@@ -104,7 +93,6 @@ extension APIClient {
         try JSONDecoder().decode(Artist.self, from: data)
     }
 
-    /// The message for a failure whose body carried no `detail`.
     nonisolated static func bareStatusMessage(_ status: Int) -> String {
         "HTTP \(status)"
     }

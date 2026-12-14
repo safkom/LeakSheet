@@ -1,6 +1,5 @@
 import Foundation
 
-// The MusicBrainz search response, as far as alias matching reads it.
 private nonisolated struct MusicBrainzAlias: Decodable { let name: String }
 
 private nonisolated struct MusicBrainzArtist: Decodable {
@@ -14,8 +13,6 @@ private nonisolated struct MusicBrainzResponse: Decodable {
 }
 
 nonisolated enum MusicBrainzParsing {
-    /// Other names of the artist `name` refers to ("Ye" for "Kanye West"), empty when MusicBrainz
-    /// has no confident match. A hit needs a high score and `name` as its name or an alias.
     static func aliases(from data: Data, for name: String) -> [String] {
         guard let response = try? JSONDecoder().decode(MusicBrainzResponse.self, from: data) else { return [] }
         let want = LibraryMatcher.normalize(name)
@@ -28,17 +25,13 @@ nonisolated enum MusicBrainzParsing {
     }
 }
 
-/// Artist aliases from MusicBrainz, asked by the device itself so library names never reach our backend.
 actor ArtistAliasService {
     static let shared = ArtistAliasService()
 
-    /// MusicBrainz allows about one request a second.
     private static let spacing: TimeInterval = 1.1
     private var known: [String: [String]]?
     private var lastRequest = Date.distantPast
 
-    /// Aliases for each name, skipping names that failed to load. Answers are cached on disk, misses included.
-    /// shortcut: cached forever, an artist's aliases rarely change; add an expiry if one ever does.
     func aliases(for names: [String]) async -> [String: [String]] {
         var cache = known ?? Self.load()
         var out: [String: [String]] = [:]
