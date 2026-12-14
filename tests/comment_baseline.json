@@ -1,6 +1,5 @@
 {
  "leaksheet/api.py": 354,
- "leaksheet/sheets_api.py": 15,
  "leaksheet/tracker_seed.py": 1,
  "scripts/tools/diff_trackers.py": 9,
  "scripts/tools/dump_raw_table.py": 2,

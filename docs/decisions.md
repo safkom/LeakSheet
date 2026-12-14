@@ -1653,6 +1653,16 @@ reach another host. Quota is 60 reads/min per user and 300 per project. A 429 (o
 `rateLimitExceeded`) pauses the API for that worker for Retry-After, or 60 s. Any failure,
 or a tab missing from the response, falls back to that tab's htmlview page.
 
+## sheets_api.py::request-limits — payload, size, deadline and redirects
+
+`_FIELDS` asks only for what the parser reads: colours and notes would multiply the
+payload. A body over `MAX_BODY_BYTES` falls back to htmlview, because decoded JSON takes
+several times its size in memory. `TIMEOUT_S` bounds the whole call so a slow API cannot
+delay every tab's htmlview fallback. `_get` never follows a redirect: the API key header
+would go with it. `_error_reasons` reads the error `reason` rather than the message,
+because a message can echo a tab title. A tab whose grid cannot be read falls back to
+htmlview alone, without failing the others.
+
 ## parser.py::extract_grid — htmlview quirks the API rows reproduce
 
 Each rule was found by diffing API cells against `extract_table` on real workbooks.
