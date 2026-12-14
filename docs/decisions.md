@@ -2347,8 +2347,9 @@ Sheets API pause is per worker, so only the key or the quota may set it, never o
 The live tests assert the `_health.live_violations` invariants: ratios and accounting identities,
 never exact counts, so a normal daily edit of a tracker does not fail CI. A fetch failure skips
 the tracker, since availability is not the parser's fault; only a parse break fails.
-`test_most_trackers_were_reachable` runs after the parametrized fetches and fails when more than half ofthem skipped, because a blocked runner must not pass as green. `test_mass_validation.py` is
-`live` and `slow`, fetches the ArtistGrid registry inside the test (never at collection time, so
+`test_most_trackers_were_reachable` runs after the parametrized fetches and fails when more than
+half of them skipped, because a blocked runner must not pass as green. `test_mass_validation.py`
+is `live` and `slow`, fetches the ArtistGrid registry inside the test (never at collection time, so
 offline runs stay offline) and is for deliberate local sweeps. `test_feed_hosts_curated.py`
 exists because the image proxy trusts only the curated seed (plus `LEAKSHEET_EXTRA_SHEET_HOSTS`),
 not the third-party feed: a self-hosted tracker the feed lists and the seed does not opens, but
@@ -2357,6 +2358,40 @@ every era cover 403s. The test fails when the feed gains one, so the seed gets r
 `seed_cache.py` stores its synthetic tracker under a `docs.google.com` URL because that passes
 the `/sheet` host allowlist, and the cache answers before any fetch. The main tab is repeated into
 a few hundred eras so the warm `/sheet` path is measured on a mid-size payload.
+
+## tests/conftest.py — isolation and offline guards
+
+`_isolate_cache` points `fetcher.CACHE_DIR` and the name `api` re-exports (image cache) at a
+directory from `tmp_path_factory`, not the per-test `tmp_path`: tests that glob their own
+`tmp_path` for leftovers must not find the cache inside it. It also resets every process-global
+the app keeps between requests, here and only here, because a test that leaves one behind changes
+the outcome of whichever test runs next, and it drops `LEAKSHEET_GOOGLE_API_KEY` so a developer's
+real key never turns an offline test into an API call. `_no_network` records attempts as well as
+refusing them: app code often catches the error and falls back quietly, which would hide the leak.
+`_fresh_shared_clients` resets the module-global `httpx.AsyncClient`s before every test:
+pytest-asyncio gives each coroutine a fresh event loop, and a client bound to an earlier loop dies
+with "Event loop is closed". The workbook fixtures mirror the real base page, which has no
+`<table>` but a JS tab listing, so `_discover_gids`, `_discover_named_tabs` and `_prioritize_gids`
+run their real paths. Tab names in that listing are JS-escaped, not HTML-escaped: inside a
+`<script>` browsers do not decode entities, and Google emits the name raw (`Rare & Lost`).
+`workbook_client` drops its client without closing it: the loop is gone by teardown and the
+`MockTransport` holds no sockets.
+
+## tests/_health.py — one definition of a healthy parse
+
+Every check derives from the parser's own `ParseMetadata` accounting and the model fields, never
+from a re-implemented heuristic, so the live suite and ad-hoc validation share one definition. The
+row-accounting identity is delegated to `tests/quality/invariants.py`: a second copy here would
+start the divergence again. Thresholds are ratios, never exact counts, so they hold on trackers
+that change daily; `LIVE` is looser than `DEFAULT` and runs without the advisory checks (unmapped
+columns, empty eras, duplicate era names, fuzzy ratio), so only a parse break fails CI. Synthetic
+fixtures run strict. `allow_empty_eras` whitelists eras the source leaves empty. Template
+scaffolding eras (`TBA`, `Album Name 4`, `Ongoing`) carry dummy stats blocks, so a faithful parse
+has stats and no songs; live checks skip them as starved eras and strict checks still flag them.
+A tracker with fewer than 5% of versions linked most likely lost its link column (a "Source"
+column read as evidence, a foreign header dropped); links on hosts `/stream` cannot play are a
+host gap, not a parse break. `is_streamable` calls the production resolver so there is no second
+host list to keep in sync. The module name starts with an underscore so pytest does not collect it.
 
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
