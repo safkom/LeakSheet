@@ -1,5 +1,3 @@
-"""extract_table: the lxml path and the stdlib _TableExtractor fallback return identical rows."""
-
 from __future__ import annotations
 
 from html import escape
@@ -20,7 +18,6 @@ _SRC = st.sampled_from(["https://i.example/1.png", "//i.example/2.png"])
 
 @st.composite
 def _cell_html(draw):
-    """One <td> built from text, <br>, <a href> and <img> pieces, entity-escaped."""
     pieces = []
     for kind in draw(st.lists(st.sampled_from(["text", "br", "a", "img"]), max_size=5)):
         if kind == "text":

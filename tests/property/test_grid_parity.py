@@ -1,10 +1,3 @@
-"""extract_grid(API JSON) == extract_table(htmlview HTML) for one generated grid model.
-
-Excluded because they are not in the API or are documented as differing: in-cell images,
-\\r line breaks, control characters, merges that touch hidden rows/columns or cross a freezebar,
-overlapping merges, and trailing rows the API trims.
-"""
-
 from __future__ import annotations
 
 from html import escape
@@ -31,7 +24,6 @@ def _units(text: str) -> int:
 
 @st.composite
 def _cell(draw):
-    """(api_value, html_inner) for one cell; the two spell the same content."""
     kind = draw(st.sampled_from(["blank", "plain", "plain", "runs", "hyperlink", "checkbox"]))
     if kind == "blank":
         return {}, ""
@@ -83,9 +75,9 @@ def _grid(draw):
         taken |= area
         merges.append((r0, r1, c0, c1))
         if r0 in hidden_rows:
-            continue  # htmlview drops the hidden <tr> with its rowspan: later rows keep their cells
+            continue
         for r, c in area - {(r0, c0)}:
-            cells[r][c] = ({}, "")  # only the top-left keeps content
+            cells[r][c] = ({}, "")
     trim = draw(st.booleans())
     return n_rows, n_cols, cells, hidden_rows, hidden_cols, frozen_rows, frozen_cols, merges, trim
 

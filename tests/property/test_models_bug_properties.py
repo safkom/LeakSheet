@@ -1,9 +1,3 @@
-"""Input-shape properties for parser bug classes: regex growth, credits, version tags, row order, headers, qualifiers.
-
-Each property generalises one bug shape (hostile runs, wrapped or unclosed credit groups,
-version-tag ranges, shuffled rows, header spellings, stacked qualifiers). Names are invented.
-"""
-
 from __future__ import annotations
 
 import time
@@ -16,14 +10,9 @@ from leaksheet import fetcher, models, parser
 from leaksheet.config import COLUMN_ALIASES
 from leaksheet.models import Era, SongVersion, extract_badge, extract_version_tag, parse_song_credits
 
-# ---------------------------------------------------------------------------
-# C4 regex growth: doubling a hostile run must cost about 2x, where a quadratic pattern costs 4x.
-# Timing cases are parametrised, not @given: each call costs milliseconds.
-# ---------------------------------------------------------------------------
 
-FLOOR_S = 0.002  # below this timer noise dominates the ratio
+FLOOR_S = 0.002
 SMALL, BIG = 8 * 1024, 16 * 1024
-# Allowed slack over linear: a linear run grows by the size ratio, a quadratic one by its square.
 SLACK = 1.5
 
 
@@ -75,13 +64,8 @@ def test_many_unclosed_credit_lines_grow_linearly(unit):
     _assert_linear(lambda s: parse_song_credits("Moon Tape\n" + s), unit, small=8 * 1024, big=32 * 1024)
 
 
-# ---------------------------------------------------------------------------
-# C5 credits: one credit parses to the same names in every bracket and line form.
-# ---------------------------------------------------------------------------
-
 _SONG_TITLES = ["Moon Tape", "Glass Era", "Night Dust", "Ana Song 2"]
 _CREDIT_NAMES = ["Ana Vex", "Bo Lin", "Cy Mora", "Dee Null", "Ezra Quill"]
-# keyword and the SongCredits field it fills
 _CREDIT_KEYWORDS = [
     ("prod. ", "producers"),
     ("produced by ", "producers"),
@@ -99,15 +83,15 @@ def _credit_forms(title: str, keyword: str, names: list[str]) -> list[str]:
     forms = [
         f"{title} ({keyword}{body})",
         f"{title} [{keyword}{body}]",
-        f"{title} ({keyword}{body}",  # unclosed at end of text
+        f"{title} ({keyword}{body}",
         f"{title} [{keyword}{body}",
-        f"{title}\n({keyword}{body})",  # group on its own line
+        f"{title}\n({keyword}{body})",
         f"{title}\n({keyword}{body}",
     ]
     if keyword.endswith(". "):
-        forms.append(f"{title} ({keyword.rstrip()}{body})")  # glued "feat.Ana Vex"
+        forms.append(f"{title} ({keyword.rstrip()}{body})")
     if len(names) > 1:
-        forms.append(f"{title} ({keyword}{names[0]},\n{', '.join(names[1:])})")  # wraps after a comma
+        forms.append(f"{title} ({keyword}{names[0]},\n{', '.join(names[1:])})")
     return forms
 
 
@@ -141,10 +125,6 @@ def test_keyword_wrapped_or_glued_after_its_dot_still_credits(title, keyword, na
     assert getattr(parsed, field) == ", ".join(names)
 
 
-# ---------------------------------------------------------------------------
-# C6 version tags: ranges and tag lists read in full, and ordering follows the number.
-# ---------------------------------------------------------------------------
-
 _BASE = st.text("abcdefghijklmnop", min_size=1, max_size=8)
 _TAG_N = st.integers(0, 99)
 _RANGE_TAG = st.one_of(
@@ -171,10 +151,6 @@ def test_version_range_sorts_by_its_first_number(a, b, form):
     if a < b:
         assert models.version_sort_key(tag, 0) < models.version_sort_key(f"V{b}", 0)
 
-
-# ---------------------------------------------------------------------------
-# C7 identity and badges: the grouping and every song's badge ignore row order.
-# ---------------------------------------------------------------------------
 
 _IDENTITY_ROWS = [
     "Moon Tape", "moon tape", "MOON TAPE", "Moon Tape [V2]", "⭐ Moon Tape", "🗑️ Moon Tape", "🔥 Moon Tape", "🥈 Moon Tape [V3]",
@@ -203,11 +179,6 @@ def test_grouping_and_badges_ignore_row_order(case):
     assert _grouping(names, order) == _grouping(names, list(range(len(names))))
 
 
-# ---------------------------------------------------------------------------
-# C9 column aliases: every alias reads under case, padding and colon variation.
-# ---------------------------------------------------------------------------
-
-# Spellings the header-alias fixes added, with the field each one must map to.
 _FIX_SPELLINGS = {
     "Availablitity": "available_length",
     "Available Lenght": "available_length",
@@ -237,7 +208,7 @@ _COLONS = ["", ":", " :"]
     st.sampled_from(_PADS),
     st.sampled_from(_COLONS),
 )
-@example("og link(s)", str.title, "", ":")  # the whole cell, colon cut, is the alias
+@example("og link(s)", str.title, "", ":")
 def test_alias_maps_under_case_padding_and_colon(spelling, case, pad, colon):
     header = f"{pad}{case(spelling)}{colon}{pad}"
     assert parser._header_cell_column(header) == _SPELLINGS[spelling], header
@@ -283,10 +254,6 @@ def test_a_notice_line_above_never_hides_the_column(spelling, case, notice):
     header = f"{notice}\n{case(spelling)}"
     assert parser._header_cell_column(header) == _SPELLINGS[spelling], repr(header)
 
-
-# ---------------------------------------------------------------------------
-# C20 artist names: stripping is idempotent, a non-blank title never yields a blank name.
-# ---------------------------------------------------------------------------
 
 _NAME_PIECES = ["Ana Vex", "Bo", " ", "Cy-Mora", "New ", "Updated ", "Official ", "Tracker", "[", "]", "(", ")", "2.0", "&amp;"]
 _QUALIFIERS = [" Tracker", " Tracker [Official]", " Tracker PUBLIC", " Tracker v3", " (reup 12.29.25)", " [Official]", " - Google Drive"]
@@ -347,4 +314,4 @@ def test_artist_inference_stays_fast_on_a_title_of_stacked_qualifiers():
     title = "Moon Tape" + " ()" * 8000
     started = time.perf_counter()
     _infer_artist_name(title)
-    assert time.perf_counter() - started < 0.5  # a pass per qualifier over the whole title takes seconds
+    assert time.perf_counter() - started < 0.5

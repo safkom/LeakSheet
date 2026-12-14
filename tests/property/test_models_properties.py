@@ -1,5 +1,3 @@
-"""leaksheet.models: credit parsing never invents text, version ordering is total, slugs are stable."""
-
 from __future__ import annotations
 
 from hypothesis import example, given
@@ -22,11 +20,9 @@ def _alnum(text: str) -> str:
 @example("Title\n(feat. A, B & C) (prod. D)\n(AKA: Other)")
 @example("(prod. A,\nB]")
 @example("0(feat. [V1]0")
-@example("\n(feat. 0\n(feat. [V1]")  # two unclosed feat groups once came out reversed and glued
+@example("\n(feat. 0\n(feat. [V1]")
 @example("(prod. A (JPN\n))\n((prod. B\n(add. C; engineer. D) -\nE")
 def test_credits_never_raise_and_invent_no_text(raw):
-    # A subsequence of the input's letters and digits, case-insensitively: stripped credit
-    # groups glue their neighbours ("0(feat. [V1]0" -> "00") and credits are re-joined with ", ".
     c = parse_song_credits(raw)
     source = _alnum(raw)
     for out in (c.title, c.featuring, c.producers, c.collaboration, c.refs, c.director, c.engineer, *c.alt_titles):
@@ -53,9 +49,9 @@ def test_version_sort_key_is_a_total_order(items):
     for a in items:
         for b in items:
             if a is not b:
-                assert (key(a) < key(b)) != (key(b) < key(a))  # antisymmetric, no ties on distinct indices
+                assert (key(a) < key(b)) != (key(b) < key(a))
     ordered = sorted(items, key=key)
-    assert all(key(x) < key(y) for x, y in zip(ordered, ordered[1:], strict=False))  # transitive along the chain
+    assert all(key(x) < key(y) for x, y in zip(ordered, ordered[1:], strict=False))
 
 
 _N = st.integers(0, 99).map(str)

@@ -2120,6 +2120,22 @@ The upstream is a real `httpx.Response` over a stream that yields its chunks and
 
 `KNOWN_DIFFERENCES` and `KNOWN_URL_DIFFERENCES` record the links and URLs on which the Swift resolver and normalizer still answer differently from the Python rules, with the Swift answer pinned by hand; Swift may only be the stricter side. A change on either side fails a test until the entry is re-recorded, or the difference is closed and the case moves into the shared vectors.
 
+## tests/property/test_parser_bug_properties.py::_chain — what the link strategies model
+
+`_chain` builds 1-4 wrappers around one target, each level raw or percent-encoded. The raw levels cannot hold "&" or "#" (the tail would end the `q=` value), so a target with either is always encoded. In `_cell_urls` a plain URL after a wrapper splits only at raw whitespace: an encoded or glued separator there is the wrapper's own tail by design, and a glued URL the next one extends is an abandoned paste, dropped by design.
+
+## tests/property/test_parser_bug_properties.py::_tagged_tables — stats eras keep distinct names
+
+Two real stats blocks with one name are two eras by design, so the generated stats eras are distinct. Input names carry no parentheses, so a "(n)" suffix on an era can only come from a duplicate era.
+
+## tests/property/test_grid_parity.py — what the grid model leaves out
+
+The generated grid excludes what the API lacks or is documented to differ on: in-cell images, `\r` line breaks, control characters, merges that touch hidden rows or columns or cross a freezebar, overlapping merges, and trailing rows the API trims.
+
+## tests/property/test_models_properties.py::test_credits_never_raise_and_invent_no_text — output is a subsequence of the input
+
+Each credit field is a subsequence of the input's letters and digits, case-insensitively, not a substring: stripped credit groups glue their neighbours ("0(feat. [V1]0" gives "00") and credits are re-joined with ", ".
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.

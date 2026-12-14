@@ -1,5 +1,3 @@
-"""fetcher URL and tab-name normalisers are idempotent; content tabs never repeat a gid."""
-
 from __future__ import annotations
 
 from hypothesis import example, given
@@ -66,10 +64,6 @@ def test_content_tabs_never_repeat_a_gid(named):
     assert set(gids) <= set(named)
 
 
-# ---------------------------------------------------------------------------
-# One sheet, one cache key
-# ---------------------------------------------------------------------------
-
 _SPELL = st.builds(
     lambda published, host, user, port, u, sid, tail, q, f, scheme: (
         f"{scheme}://{user}{host}{port}/spreadsheets{u}/d/{'e/' if published else ''}{sid}{tail}{q}{f}",
@@ -92,7 +86,7 @@ _SPELL = st.builds(
 def test_every_spelling_of_one_sheet_shares_one_cache_key(a, b):
     (url_a, published_a, sid), (url_b, published_b, sid_b) = a, b
     if published_a != published_b:
-        return  # a published sheet is another resource
+        return
     url_b = url_b.replace(sid_b, sid)
     assert _normalize_url(url_a) == _normalize_url(url_b)
     assert _cache_key(_normalize_url(url_a)) == _cache_key(_normalize_url(url_b))
@@ -120,11 +114,6 @@ def test_non_google_spellings_share_one_key(host, path, query, frag, user, schem
     assert _cache_key(canonical) == _cache_key(_normalize_url(canonical))
 
 
-# ---------------------------------------------------------------------------
-# Tab selection
-# ---------------------------------------------------------------------------
-
-# Qualifiers by rank: 0 a newer copy, 1 plain, 2 another qualifier, 3 a stale copy.
 _QUALIFIERS = {
     0: ["[NEW]", "(New)", "(Updated)", "(v2)", "(2.0)", "(Latest!)", "(Current)", "(v10)"],
     1: [""],
