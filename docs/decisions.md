@@ -1663,6 +1663,13 @@ would go with it. `_error_reasons` reads the error `reason` rather than the mess
 because a message can echo a tab title. A tab whose grid cannot be read falls back to
 htmlview alone, without failing the others.
 
+## tracker_seed.py — the last-resort tracker list
+
+`SEED_TRACKERS` is served by `api.list_trackers` when ArtistGrid is unreachable and no live
+payload has ever succeeded. It is a snapshot of a community-reposted "all trackers" list,
+minus rows flagged broken; regenerate it by running fresh source HTML through
+`parser.extract_table`.
+
 ## parser.py::extract_grid — htmlview quirks the API rows reproduce
 
 Each rule was found by diffing API cells against `extract_table` on real workbooks.
