@@ -64,6 +64,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: SwiftLint comment ban
+        working-directory: LeakSheet-iOS
+        run: |
+          command -v swiftlint >/dev/null || brew install swiftlint
+          swiftlint lint --strict --quiet --only-rule no_comments
       # Device names shift between image releases — take an iPhone on the
       # newest iOS runtime the image ships rather than hardcoding one.
       - name: Pick a simulator
