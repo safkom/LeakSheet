@@ -80,10 +80,10 @@ async def test_secondary_tabs_cancels_the_api_task_it_started(monkeypatch):
     task = asyncio.get_running_loop().create_task(asyncio.sleep(60))
     monkeypatch.setattr(fetcher, "_start_api_tabs", lambda *a, **k: task)
 
-    async def boom(*a, **k):
+    def boom(*a, **k):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(fetcher, "_load_secondary_tabs_with", boom)
+    monkeypatch.setattr(fetcher, "_SecondaryTabs", boom)
     artist, timer = Artist(name="X", slug="x", eras=[]), PhaseTimer()
     with pytest.raises(RuntimeError):
         await _load_secondary_tabs(

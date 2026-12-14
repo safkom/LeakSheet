@@ -1251,10 +1251,21 @@ async def _load_secondary_tabs(
     if created:
         api_tabs = _start_api_tabs(url_norm, content_tabs, client, timeout)
     try:
-        await _load_secondary_tabs_with(
-            artist, art_gid, content_tabs, url_norm, title, client=client, timeout=timeout,
-            cache_ttl=cache_ttl, use_cache=use_cache, t=t, page_paths=page_paths, api_tabs=api_tabs,
-        )
+        total = len(content_tabs) + (1 if art_gid else 0)
+        t.report("tabs", f"Reading {total} extra tabs", done=0, total=total)
+        fetch_kw = {"client": client, "timeout": timeout, "cache_ttl": cache_ttl, "use_cache": use_cache, "t": t,
+                    "page_paths": page_paths}
+        loader = _SecondaryTabs(artist, url_norm, title, total, api_tabs, fetch_kw)
+        secondary = [loader.load_tab(g, k, n) for g, k, n in content_tabs]
+        if art_gid:
+            secondary.append(loader.load_art(art_gid))
+        await asyncio.gather(*secondary)
+        artist._tab_art = await loader.title_era_covers(content_tabs)
+        badge_tabs = _file_content_tabs(artist, content_tabs, loader.tab_results)
+        if badge_tabs:
+            with t.phase("badge_annotate"):
+                applied = await asyncio.to_thread(apply_badge_tabs, artist, badge_tabs)
+            logger.debug("Badge tabs %s: %d entries matched songs", [k for k, _ in badge_tabs], applied)
     finally:
         if created and api_tabs is not None and not api_tabs.done():
             api_tabs.cancel()
@@ -1386,42 +1397,6 @@ def _file_content_tabs(
         elif entries:
             artist.tabs.append(TabSection(kind=kind, name=display_name, entries=entries))
     return badge_tabs
-
-
-async def _load_secondary_tabs_with(
-    artist: Artist,
-    art_gid: str | None,
-    content_tabs: list[tuple[str, str, str]],
-    url_norm: str,
-    title: str,
-    *,
-    client: httpx.AsyncClient,
-    timeout: float,  # NOSONAR(S7483)
-    cache_ttl: float,
-    use_cache: bool,
-    t: PhaseTimer,
-    page_paths: dict[str, str] | None = None,
-    api_tabs: asyncio.Task | None = None,
-) -> None:
-    total = len(content_tabs) + (1 if art_gid else 0)
-    t.report("tabs", f"Reading {total} extra tabs", done=0, total=total)
-    fetch_kw = {"client": client, "timeout": timeout, "cache_ttl": cache_ttl, "use_cache": use_cache, "t": t,
-                "page_paths": page_paths}
-    loader = _SecondaryTabs(artist, url_norm, title, total, api_tabs, fetch_kw)
-    secondary = [loader.load_tab(g, k, n) for g, k, n in content_tabs]
-    if art_gid:
-        secondary.append(loader.load_art(art_gid))
-    if secondary:
-        await asyncio.gather(*secondary)
-    artist._tab_art = await loader.title_era_covers(content_tabs)
-    badge_tabs = _file_content_tabs(artist, content_tabs, loader.tab_results)
-    if badge_tabs:
-        with t.phase("badge_annotate"):
-            applied = await asyncio.to_thread(apply_badge_tabs, artist, badge_tabs)
-        logger.debug(
-            "Badge tabs %s: %d entries matched songs",
-            [k for k, _ in badge_tabs], applied,
-        )
 
 
 _SAME_ART_MAX_DISTANCE = 40
