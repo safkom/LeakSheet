@@ -20,6 +20,15 @@ POINTER_KEY = re.compile(r"docs/decisions\.md::([\w./\-]+(?:::[\w.\-]+)?)")
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete", "head", "options", "api_route"}
 
 POINTER_SPOTS: set[tuple[str, str]] = {
+    ("leaksheet/api.py", "api.py::_RateLimitMiddleware"),
+    ("leaksheet/api.py", "api.py::_background_revalidate"),
+    ("leaksheet/api.py", "api.py::_client_ip"),
+    ("leaksheet/api.py", "api.py::_get_image_capped"),
+    ("leaksheet/api.py", "api.py::_get_proxy_client"),
+    ("leaksheet/api.py", "api.py::_parses"),
+    ("leaksheet/api.py", "api.py::clear_fetch_cache"),
+    ("leaksheet/api.py", "api.py::image-proxy-etag"),
+    ("leaksheet/api.py", "api.py::swr-fast-path"),
     ("leaksheet/fetcher.py", "fetcher.py::WIRE_VERSION"),
     ("leaksheet/fetcher.py", "fetcher.py::_get_sheets_client"),
     ("leaksheet/fetcher.py", "fetcher.py::cache-collapse-guard"),

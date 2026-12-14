@@ -1680,6 +1680,336 @@ exists, the proxy answers 404 (and logs at INFO), not 503, which reads as an out
 alias outlives its parse for `_IMAGE_ALIAS_TTL`; URLs a client stored from an older payload
 miss once their token left the sheet and the alias aged out.
 
+## api.py::logging-setup — INFO lines need an explicit config
+
+gunicorn's UvicornWorker installs no logging config, so the root logger stays at WARNING
+and every INFO line (`sheet_timing`, cover matching) would be dropped; the module sets the
+format and the `LEAKSHEET_LOG_LEVEL` level itself. `httpx`, `httpcore` and `uvicorn.access`
+stay at WARNING: one line per upstream or client request drowns the rest, and nginx logs
+requests. Worker boot, recycle and shutdown lines stay on stdout, not in GlitchTip.
+
+## api.py::_sentry_options — what reaches GlitchTip
+
+No HTTP status is an issue by itself: 5xx answers here are upstream outages, logged where
+they happen, and an unhandled exception still reaches GlitchTip as one. `send_default_pii=False`
+scrubs X-Forwarded-For but not Cloudflare's IP headers, so those, the admin token and the
+Google key header sit on the denylist. Frame locals are scrubbed only by variable name, so
+`_scrub_secrets` also replaces the values of `_SECRET_ENV` wherever they appear in an event
+or log line; values under 8 characters are skipped because they would blank unrelated text.
+
+## api.py::_fix_audio_mime — Safari validates Content-Type against the data
+
+Hosts send `audio/m4a` and `audio/x-m4a` (not registered types) or a generic binary type,
+and Safari rejects those as "source not supported"; m4a served as `audio/mpeg` fails too.
+The explicit corrections win. For a generic type the order is the `Content-Disposition`
+filename extension (hosts such as api.pillows.su carry the real name there when the URL
+path has none), then the URL path extension (a redirect to a CDN URL keeps it), then
+`audio/mpeg`.
+
+## api.py::_sniff_audio_format — short reads are matched as prefixes
+
+A short read (Safari's `bytes=0-1` probe) counts as Ogg only when it is a genuine prefix of
+`OggS`, not any body starting with `O`, which would misclassify tiny bodies. FLAC and
+ID3-tagged MP3 get the same treatment from two bytes up: `f` or `I` alone says nothing.
+`_SNIFF_BYTES` is enough for every signature (WAVE needs 12) and the head of an HTML page.
+
+## api.py::_StreamSafeGZipMiddleware — no gzip on /stream or /image-proxy
+
+Gzip drops Content-Length on a streaming body, which breaks audio duration and Range
+seeking on iOS Safari (Range offsets refer to the raw bytes). `/image-proxy` is skipped
+too: image bytes are already compressed, so gzip only burns CPU and delays time-to-first-byte.
+Everything else is compressed at level 6, which gets about level 9's ratio on JSON for a
+fraction of the CPU. The OpenAPI schema route is off (`openapi_url=None`): nginx serves the
+API under `/api/`, so the default docs UI never loaded its schema.
+
+## api.py::_get_proxy_client — the image-proxy client refuses non-public hosts
+
+The client runs on `PublicOnlyAsyncTransport`, which refuses non-public addresses on every
+hop, so an allow-listed image URL that redirects to an internal address fails at connect.
+Its User-Agent is browser-like on purpose, not the shared LeakSheet one: Google image CDNs
+vary caching and format by UA.
+
+## api.py::_RateLimitMiddleware — buckets, ceilings and what counts
+
+Only the expensive endpoints are throttled (cold sheet fetches and the upstream proxies);
+cheap cached ones such as `/trackers` are not. `/image-proxy` has its own bucket at a
+higher ceiling because one artist screen bursts 40-120 image requests and the endpoint is
+disk-cached and size-capped. The limiter is off unless `LEAKSHEET_RATE_LIMIT_PER_MIN` is a
+positive integer, read per request. Counters are per worker, so the effective limit is up
+to workers x the setting; Cloudflare's rate rule on `/api/sheet` is the real limit.
+
+The admin ceiling is fixed and independent of that setting, and is checked first, so token
+brute force is throttled even with the limit unset. Only wrong tokens count, so guessing
+cannot lock the operator out. A hit is appended before old ones are pruned: pruning first
+would pop the entry `setdefault` just created and leave the request uncounted. The
+middleware is pure ASGI so it never buffers the streaming response body.
+
+## api.py::_parses — one parse per tracker per worker
+
+`_parse_once` joins the parse already running for a normalized URL; the first caller's
+cache flags decide, and the task is shielded so a caller that goes away never cancels a
+parse others await. A whole cold parse, every tab included, is bounded so a slow-drip host
+cannot hold it and every joiner forever, and the bound stays under Cloudflare's 125 s edge
+timeout. The parse never receives an artist name: it is cached by URL alone and shared, so
+a request field reaching it would rename the tracker for everyone; `_parse_for_response`
+applies the override to its own response only. The cover warm runs detached, so covers
+download while the response is already on its way (see `_warm_era_art` for why now).
+
+## api.py::_background_revalidate — one refresh per stale entry, backed off after failure
+
+Each worker schedules a revalidation for the same stale entry; the first to finish
+refreshes it. A revalidation already running for the URL is joined, and one that failed,
+or whose result the cache refused, is not retried for `_REVALIDATE_BACKOFF_S`. The backoff
+map is per worker, like `_parses`, keyed by `request_key`. A source that is gone or
+signed-out drops the cached copy so a stale tracker cannot outlive it
+(`serve-stale-window`); a plain 403 may be a challenge page or a blip, so it keeps the copy.
+
+## api.py::_parse_if_none_match — only the first entry is read
+
+An ETag in `If-None-Match` may be strong or weak (`W/"abc"`, RFC 7232 section 2.3), and the
+header may carry several entries or `*`. The API only ever emits one strong-shaped tag, so
+the first entry is unwrapped and compared as an opaque tag, and an empty string means no
+usable tag.
+
+## api.py::parse_sheet — request flow
+
+The URL is normalized up front because every path below does it: an invalid one must be a
+400, not a 500 out of the cache lookups. A cache hit, a stale hit and a 304 are instant and
+stay plain JSON; only a cold parse honours `Accept: application/x-ndjson` and streams
+progress. A force-refresh skips cache reads but still repopulates the cache, or the next
+normal request would pay another full cold fetch. A loaded content tab cannot vouch for
+song tabs that did not load, and a result that fails `cache-collapse-guard` is never
+cached (a 200 would put an empty tracker in the app). The bytes the cache write already
+serialized are served as they are; serialization (off the event loop) happens only when
+there are none: `use_cache` off, or the guard refused the write.
+
+## api.py::_with_display_name — the name is spliced, not re-encoded
+
+The shared cache always holds the page-inferred name, so cold, warm and 304 paths apply a
+caller's override the same way and derive the same ETag; the slug (iOS favourites key
+material) stays unchanged. A payload opens with `name` then `slug` (Artist field order),
+so those two values are spliced instead of round-tripping a multi-MB document through
+`json` on every warm hit; `_leading_name_and_slug` raises `ValueError` unless the object
+opens with exactly those keys.
+
+## api.py::_sheet_http_error — generic messages, 503 for upstream failures
+
+Several of these exceptions carry internal detail (resolved addresses, tried GIDs) that
+must stay in the log, so messages are generic and never interpolate the exception:
+`NetworkError` wraps the SSRF guard's message, which names the resolved address. `/stream`
+and `/image-proxy` follow the same rule. A provider's own wording ("401 Unauthorized",
+"410 Gone") means nothing to a user staring at a tracker that used to work. Upstream
+failures answer 503, not 502 (`upstream-503`).
+
+## api.py::_stream_sheet — the NDJSON cold path
+
+Every line is a JSON object except the last on success:
+
+    {"type": "progress", "stage": "fetching", "message": "Found 19 tabs — downloading Unreleased"}
+    {"type": "progress", "stage": "tabs", "message": "Read Misc", "done": 4, "total": 10}
+    {"type": "artist", "etag": "…", "bytes": 11333206, "timing": "…"}
+    <the artist JSON, exactly as POST /sheet returns it, on one line>
+
+On failure the last line is `{"type": "error", "status": 403, "detail": "…"}` with the
+status and message the JSON response would carry. The artist follows its header as raw
+bytes instead of nested in it, so an 11 MB payload is never re-escaped; `json.dumps` never
+emits a literal newline, so it is exactly one line, and the newline is queued separately
+because `body + b"\n"` would copy the payload. GZipMiddleware sync-flushes each chunk of a
+streaming body, so every line still arrives as it happens, and it compresses chunks of
+128 KiB and up (the artist line) off the event loop. The parse is detached from the
+response: if the client disconnects it still finishes and fills the cache. The response
+sends `X-Accel-Buffering: no` because nginx otherwise buffers upstream responses and
+holds every progress line until the buffer fills.
+
+## api.py::clear_fetch_cache — fail closed, constant-time compare
+
+With `LEAKSHEET_ADMIN_TOKEN` unset the endpoint is disabled rather than open: behind a
+reverse proxy the client IP is the proxy, so loopback checks cannot be trusted. The token
+is compared as bytes because `hmac.compare_digest` raises `TypeError` on a non-ASCII `str`,
+and the sweep runs off the event loop because it unlinks thousands of files on a busy box.
+
+## api.py::image-limits — memory and cache bounds of /image-proxy
+
+Width buckets bound the cache cardinality (clients snap to the next bucket). Resized
+results are valid for a week; an alias outlives its thumbnails because an offline client
+can hold a weeks-old payload. Era originals have their own budget since the token URL
+that made one is dead within the hour. Decodes are limited by a semaphore (each can hold a
+15 MB input plus a 20 MP decode, about 80 MB as RGBA); it holds at least 1, since a
+`Semaphore(0)` would hang every resize, and `_resize_slot` creates it lazily so it binds
+to the running loop. The download cap is checked while streaming and sits above the decode
+cap, so a large source fails in the resize path with a clear error. Compressed size says
+nothing about decoded size, so decoded pixels are capped too, from the header before the
+full-frame `load()`. Only lh3-lh6 accept arbitrary `=sNNN` sizing; lh7-rt answers 403, so
+the rest take the Pillow path (era covers are fetched full size at warm time, see
+`_full_size_cover_url`). Only raster types are served: `image/svg+xml` is a document that
+can carry script, and the proxy serves inline from the app's origin with ACAO `*`.
+
+## api.py::_read_image_alias — alias files and eviction
+
+An alias is only ever written by `_write_image_alias`; its value becomes a cache key, so a
+truncated write must not collide with a real entry and is rejected. Every warm re-writes
+the alias of each URL still in the sheet and cover tokens rotate, so `_evict_image_cache`
+also sweeps aliases not re-written within `_IMAGE_ALIAS_TTL`, or the directory would gain a
+file per era per re-parse. The eviction scan stats every `img_*.bin`, so
+`_maybe_evict_image_cache` throttles it to once a minute, like `_maybe_evict_sheet_cache`.
+An entry whose metadata is unreadable counts as a live variant, and an entry is unlinked
+only if no worker rewrote it since the scan stat it.
+
+## api.py::_resize_image_bytes — undecodable sources are served as they are
+
+A resize returns the input when the image already fits (a header-only check, cheap enough
+for the event loop), is too large to decode safely, or does not decode; the last case logs,
+because a systematically undecodable source would otherwise be invisible. `_cap_original`
+returns empty bytes when an original is still over its size limit, and callers then keep
+the cover already stored.
+
+## api.py::_image_base_headers — cover responses are readable and inert
+
+CORS is wider than the app allowlist: web clients read covers through a canvas
+(`crossorigin="anonymous"`), and reach is bounded by `_image_host_allowed`. The response
+carries a CSP so an image served from the app's own origin can never run script.
+`_image_request_headers` decides the Google Referer on the parsed hostname, not as a
+substring: `https://attacker.tld/?x=google.com` must not get a docs.google.com Referer.
+
+## api.py::_log_upstream_failure — unreachable upstreams are warnings
+
+A host timing out or failing DNS is not ours to fix, and at ERROR the GlitchTip logging
+integration files it as an issue. `NetworkError` is the fetcher's wrapper for an upstream
+non-200 or transport failure; `TimeoutError` is a deadline of ours (`asyncio.timeout`)
+that a slow upstream hit. Anything else is a bug and logs as one.
+
+## api.py::_fingerprint — shape matters as much as the hash
+
+dHash squashes every image to 17x16, so a 4:1 title logo and a square cover can hash alike
+(`fetcher.py::_is_title_art`); the aspect ratio is compared too. The tolerance
+(`_SAME_ART_MAX_ASPECT_DRIFT`) admits a 4:5 re-export of a square, while logos start at 2:1
+and covers end at 3:2. Fingerprints are decoded once per era and
+compared many times.
+
+## api.py::_EraArtWarm — keep the best copy, never downgrade
+
+The download is capped before any comparison, so a re-warm of an unchanged picture is
+byte-equal. The copy is keyed on (tracker, era), not the URL (`_era_art_base`), and the
+alias lets `/image-proxy` find it under whatever token URL a client's payload holds. A URL
+already dead here (yetracker.net serves Cloudflare copies up to an hour old) keeps the
+era's last good cover. A larger copy of the same picture already stored (an Art-tab image,
+or a full-size download that failed this time) is never downgraded. A sharper copy is a new
+version too, or clients would keep the thumbnail they hold; a warm that finished
+meanwhile and stored a sharper original is kept. One cover is never worth the parse's
+outcome, so a failed warm is swallowed; a failed thumbnail fill only costs the next width
+an upstream fetch.
+
+## api.py::_get_image_capped — redirects re-checked, bodies capped
+
+The transport refuses private addresses on every hop; the allowlist is re-checked on the
+URL the request landed on before any body is read. A body is consumed only for a 200
+`image/*`; anything else is abandoned unread, so an error page or a huge non-image never
+lands in memory. The allowlist admits `drive.usercontent.google.com`, so a plain `.get()`
+of a huge user upload could OOM the worker before any check; this mirrors the
+stream-and-stop shape of `streaming._get_text_capped`.
+
+## api.py::_original_image — the stored original serves every width
+
+A cold slot keeps its original so other widths need no upstream request, and the capping
+decode runs after the response, not before it. `_resize_image_bytes` returns its input
+untouched when it refuses to decode, so only a real resize, or an original that already
+fits, is filed under the width. A cover `_warm_era_art` downloaded while its token worked
+is read before any upstream request, but after the thumbnail hit, which never needs the
+original. Only "gone" and "slow down" upstream statuses relay; anything else, a non-image
+200 included, is 503 (Cloudflare masks a 502).
+
+## api.py::_ascii_int — digit runs are bounded
+
+`int()` also accepts a sign, `_` and other scripts' digits, and `isdigit()` passes `²`,
+which `int()` refuses, so only 1-19 ASCII digits parse. An unreadable upstream
+Content-Length only means the client gets no Content-Length; httpx joins repeated headers
+with ", ", so "123, 123" is one length and conflicting ones are not.
+
+## api.py::_pillows_stream_head_fallback — metadata when the .txt has no entry
+
+pillows' metadata `.txt` endpoint 404s for some files, notably videos, while the CDN's
+Content-Type on the stream URL is accurate, so a HEAD probe supplies mime and size
+before giving up. It returns `None` on any failure and logs, so a persistent provider
+outage is distinguishable from a genuinely missing file. A non-JSON or oddly shaped 200
+(a challenge page, a null field) is the provider's outage, not a bug of ours; a 404 or
+410 is the host answering about this file, and a 503 would invite a useless retry. Field
+names are matched longest first (`CODEC PROFILE` before `CODEC`) to avoid partial matches,
+and the text may be newline-separated or one continuous string, so it is split on the
+known names.
+
+## api.py::_derive_media_kind — the only video signal
+
+The pillows stream endpoint reports `audio/mp4` regardless of content, so metadata
+strings are the only video signal clients get for opaque stream-host URLs.
+
+## api.py::list_trackers — an outage is not amplified
+
+The endpoint is outside the rate limiter, so retrying ArtistGrid on every request during
+an outage would hammer a third party: after a failure it backs off, and serves the last
+successful payload (kept indefinitely), else the built-in seed list, so `/trackers` never
+hard-fails. Simultaneous cold fetches of the registry coalesce, per worker. Every listed
+tracker's host is also registered, which is the warm path for the `/sheet` allowlist
+(`config.sheet_host_allowed`). `/health` does no I/O and answers compact JSON, because
+uptime monitors match the keyword `"status":"ok"` in the body.
+
+## api.py::_plan_synthesized_range — Range when upstream ignores it
+
+Only single-part byte ranges are synthesised. Malformed or multi-part headers are ignored
+(a 200 with the full body) rather than rejected, since a server MAY ignore Range
+(RFC 7233). Suffix ranges (`bytes=-N`, which AVPlayer uses for trailing MP4 metadata)
+resolve against the total size when it is known; with an unknown total there is no valid
+Content-Range, so the full body is served, as for an open-ended or ranged request with an
+unknown total (`range-fallback`). Digit runs are bounded because Python caps str-to-int
+at 4300 digits and these `int()` calls sit outside `/stream`'s `try` block; 19 digits
+covers any int64 offset. Discarding more than `_DISCARD_WARN_BYTES` to reach a 206
+logs a line.
+
+## api.py::_record_stream_outcome — what counts as a host verdict
+
+A host that answered counts, whatever it answered. Our own pool being saturated says
+nothing, since the host was never asked; no connection at all means the host is
+unreachable; a bug of ours says nothing about the host. A provider known to be down is
+refused at once until a retry is due (`host_health.py`).
+
+## api.py::_open_stream — failures a client can act on
+
+Only the status code of an upstream 4xx crosses over (`UpstreamStatusError`), and never
+403, which is our own "Domain not allowed", so a client can tell them apart. Messages that
+can name internal hosts or SSRF-check internals are logged and answered generically.
+Permission-required or private gdrive files come back from `stream_audio` as a real 403
+response, not raised; an upstream 416 means it judged a valid range unsatisfiable, and is
+relayed rather than collapsed into a 503.
+
+## api.py::_client_range — malformed ranges are never forwarded
+
+Malformed or multi-part Range headers are ignored per RFC 7233 (a 200 with the full body)
+instead of forwarded, since upstreams turn garbage Range values into hard errors.
+
+## api.py::_UpstreamBody — the sniff must not leak the connection
+
+The sniffed first chunk is put back in front of the body, and every stream handed out
+closes the upstream response when done. A read error while sniffing would leak the pooled
+connection, so it is closed and surfaces as a 503. The slice for a synthesised range runs
+over the full byte-offset stream, with the sniffed chunk prepended first. Content-Length is
+derived from Content-Range because some upstreams (pillows.su) send the total size even on
+a 206, which breaks iOS Safari.
+
+## api.py::proxy_stream — when the first byte is file byte 0
+
+The range shape is parsed early because the MIME sniffing decision needs it. The first
+body byte is file byte 0 on a 200, or on a 206 whose range starts at 0; a 206 for a suffix
+range (`bytes=-N`) starts at the file tail and is never sniffed. A failure after headers
+arrived and before the body did means the success recorded on the headers was premature.
+`?download=true` adds a Content-Disposition with the corrected extension; an upstream that
+handled Range is passed through as is.
+
+## api.py::cache-control-policies — Cache-Control per endpoint family
+
+`/sheet` is short because stale-while-revalidate handles freshness (every `/sheet` response
+also carries `Vary: Accept`, as it is JSON or NDJSON by Accept). `/image-proxy` serves
+immutable art for a day. `/metadata` and `/trackers` are hourly TTL caches, and the
+`/trackers` stale fallback is shorter so clients retry sooner.
+
 ## host_health.py — pool saturation is not a host failure; the prober has its own pool
 
 `httpx.PoolTimeout` is our own pool running dry, not the provider failing, so it is never
