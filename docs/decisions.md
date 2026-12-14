@@ -1192,6 +1192,48 @@ the next sweep does not re-litigate them (counts are workbooks):
   an era on a discography tracker and a track's parent release elsewhere, and binding
   `era` wrongly is expensive; unmapped until one meaning is shown to dominate.
 
+## config.py::TRACKER_HOST_REFRESH_INTERVAL — a miss refreshes the feed at most every 15 minutes
+
+A request for an unknown tracker host may trigger one ArtistGrid refresh; the interval
+keeps a stream of unknown hosts from becoming an amplification vector against the feed.
+
+## config.py::_IMAGE_ALLOWED_DOMAINS — what the image proxy reaches
+
+Besides Google's image CDNs, the proxy fetches Misc-tab YouTube thumbnails
+(`img.youtube.com`, `i.ytimg.com`: the client routes every thumbnail through it) and the
+image hosts that serve files for evidence screenshots shown inline (`i.imgur.com`,
+`i.ibb.co`, `i.postimg.cc`). Subdomains of the parent-domain set are allowed too.
+
+## config.py::_url_host — a port that cannot connect
+
+`urlparse(...).hostname` ignores the port, so a link with a port that is not a connectable
+number would pass the allowlist and fail only at connect time. `_url_host` returns `None`
+for port 0, a non-numeric or out-of-range port, and an unclosed `[` in the host.
+
+## config.py::VERSION — one source, read at import
+
+`VERSION` is read from `pyproject.toml` at import, so the version has one source. The image
+copies `pyproject.toml` next to `leaksheet/` for that reason: without it the API fails at import.
+
+## config.py::COLUMN_ALIASES — header spellings and date meanings
+
+- Keys reproduce the sheets' own spelling, typos included (`availablity`, `lenght`,
+  `"avaliability!"` with its quotes and bang). `дата cлива` has a Latin `c`, as the 9mice
+  sheet does. `available type` is listed in full because a space after "available" blocks
+  the prefix rule, and prefix matching only fires on glued header text, so real
+  `date`-prefixed headers are listed explicitly too.
+- Carti's Released tab ships both `rel. era` and `rec. era`: the first in header order
+  wins, which is the release era and leads on the sheet.
+- A bare `Date` means the surfaced or leaked date in most trackers; `surface date`,
+  `surfaced date` and `og file leak date` mean when it got out, like a leak date
+  (user-confirmed).
+- `first preview`, `preview date` and `previewed` map to `preview_date`, not `leak_date`: a
+  preview predates a leak and often never becomes one (user-confirmed).
+- `shoot date` (music-video tabs) and `date recorded` are recording dates, not leak dates.
+- The normaliser strips only a trailing colon, so `alt. links` needs its own entry.
+- Dedicated original-filename columns fill `og_filenames`, merged with the
+  `OG Filename:` notes convention.
+
 ---
 
 ## parser.py::art-cover-column — the cover test reads the Project Type column
@@ -1616,6 +1658,23 @@ reach another host. Quota is 60 reads/min per user and 300 per project. A 429 (o
 `rateLimitExceeded`) pauses the API for that worker for Retry-After, or 60 s. Any failure,
 or a tab missing from the response, falls back to that tab's htmlview page.
 
+## sheets_api.py::request-limits — payload, size, deadline and redirects
+
+`_FIELDS` asks only for what the parser reads: colours and notes would multiply the
+payload. A body over `MAX_BODY_BYTES` falls back to htmlview, because decoded JSON takes
+several times its size in memory. `TIMEOUT_S` bounds the whole call so a slow API cannot
+delay every tab's htmlview fallback. `_get` never follows a redirect: the API key header
+would go with it. `_error_reasons` reads the error `reason` rather than the message,
+because a message can echo a tab title. A tab whose grid cannot be read falls back to
+htmlview alone, without failing the others.
+
+## tracker_seed.py — the last-resort tracker list
+
+`SEED_TRACKERS` is served by `api.list_trackers` when ArtistGrid is unreachable and no live
+payload has ever succeeded. It is a snapshot of a community-reposted "all trackers" list,
+minus rows flagged broken; regenerate it by running fresh source HTML through
+`parser.extract_table`.
+
 ## parser.py::extract_grid — htmlview quirks the API rows reproduce
 
 Each rule was found by diffing API cells against `extract_table` on real workbooks.
@@ -1672,6 +1731,72 @@ Connecting to the vetted address (with the original host in SNI and `Host`) woul
 deferred, because the allowlists bound what hostnames reach this path at all.
 Lookups run on their own thread pool (`_DNS_EXECUTOR`) so a resolver stall cannot starve
 `asyncio.to_thread` callers.
+
+## streaming.py::_ip_is_public — is_global, plus embedded IPv4
+
+`_ip_is_public` uses `is_global` rather than a deny-list, so shared address space
+(100.64.0.0/10: CGNAT, Tailscale, some cloud metadata endpoints) is rejected too. IPv6
+forms that carry an IPv4 address (IPv4-mapped, the deprecated IPv4-compatible `::a.b.c.d`
+and NAT64 `64:ff9b::/96`) are judged by the embedded IPv4, which the IPv6 flags do not
+do. Site-local `fec0::/10` is refused explicitly because `is_global` lets it through.
+Both the transport and the imgur `cdnUrl` guard use it.
+
+## streaming.py::redirect-vetting — every hop and the final URL
+
+`PublicOnlyAsyncTransport` refuses every non-public hop at connect, so
+`assert_public_redirect_target` only requires the final URL of a followed redirect to be
+https: it adds no DNS check, and closes the response before raising. Google Drive follows
+redirects by hand (`_gdrive_get`), so each hop is checked against the fixed host
+allowlist before it is requested, up to `_GDRIVE_MAX_REDIRECTS` hops.
+
+## streaming.py::transport-details — lookups, error mapping and limits
+
+`_getaddrinfo` retries once on `EAI_AGAIN`: a resolver hiccup (they cluster after a host
+reboot) is not a name that does not exist. The transport turns `OSError` (the
+`socket.gaierror` from a lookup) and `ValueError` into `httpx.ConnectError`; unwrapped, a
+`gaierror` slips past every `except httpx.HTTPError` and a DNS blip becomes a 500. In
+`new_stream_client` the connection limits sit on the transport, because a custom transport
+bypasses the client-level `limits`, and connect stays at 10 s so a dead host fails in
+seconds.
+
+## streaming.py::resolve-coalescing — one shared resolve per key
+
+Resolved CDN URLs (imgur.gg, krakenfiles.com) are cached because AVPlayer sends many range
+requests per track and each uncached resolve costs an API round-trip plus DNS lookups.
+`_cached_resolve` runs one task per key, awaited through `asyncio.shield`, so a caller that
+disconnects (routine for AVPlayer) does not cancel work the others share. The task runs in
+a copy of the context with `_client_override` cleared: it is shared, so it must not use one
+caller's private client. The done-callback pops the in-flight entry and fills the cache in
+one step, so no key is ever in neither; it also reads the exception, so a resolve whose
+callers all disconnected does not warn "exception was never retrieved". The dicts are
+process-local: a cold key resolves once per gunicorn worker.
+
+## streaming.py::ALLOWED_STREAM_HOSTS — resolver and allowlist cannot drift
+
+`ALLOWED_STREAM_HOSTS` is every host `resolve_stream_url` can emit, and the API's
+stream-proxy allowlist is this set. `imgur.gg` is the primary API host and `temp.imgur.gg`
+the resolver's fallback. The kraken entry is the canonical view URL (a `www.` host is off
+the allowlist); its CDN URL is resolved lazily in `stream_audio` and validated by
+`_KRAKEN_CDN_AUDIO_PATTERN`, which is also the SSRF gate on the scraped URL. Drive's entry
+is the `uc?export=download` form; the usercontent confirm retry is validated inside
+`_fetch_gdrive`. The froste pattern ends in a lookahead so a non-hex id does not resolve
+to its hex prefix, while `&sa=…` tracking glued onto the path still matches.
+
+## streaming.py::stream-response-rules — encoding, types and statuses
+
+`_stream_headers` sends `Accept-Encoding: identity`: the body is relayed byte-for-byte
+with the upstream's `Content-Length` / `Content-Range` (gdrive included), so it must not
+arrive content-encoded, which httpx would decode. `_AUDIO_MIMES` accepts `video/` because
+some hosts (imgur.gg) label audio in an mp4/webm container as video; the gate rejects HTML
+error pages and does not police containers. `UpstreamStatusError` carries only the status
+code and no upstream text, because messages on this path can name internal hosts.
+
+## streaming.py::resolve_imgur_cdn_url — fallback and status
+
+A `ValueError` from the SSRF pre-flight (even for a transient DNS failure) still moves on
+to the `temp.imgur.gg` fallback. When every host answered 4xx, that is the answer and not
+an outage: the raised `UpstreamStatusError` prefers a relayed status (404, 410, 429) over
+any other 4xx, and among those the larger one (429 "try later" over 410 over 404).
 
 ## api.py::proxy_image — a dead Google cover token is 404
 
@@ -2016,6 +2141,16 @@ immutable art for a day. `/metadata` and `/trackers` are hourly TTL caches, and 
 recorded. Recovery probes run on a small private client, or a saturated shared pool would
 keep failing them and the host would stay down.
 
+## host_health.py::shared-state — re-reads and the half-open lease
+
+`_cache` holds `(path, inode, mtime_ns, state)` and `_read` parses the file again only when
+that triple changes, which means another worker wrote it: every write goes through
+`os.replace`, so the inode changes even within one mtime tick. `refusing` admits exactly
+one request once a down provider is due a retry, across workers: it sets `retry_at` to
+`_PROBE_LEASE_S` ahead under the lock, and the others keep being refused until that request
+reports or the lease runs out. Every distinct failing link is stored as a probe candidate,
+so one broken file cannot keep a recovered host down.
+
 ## web/nginx.conf — the tunnel peer is trusted by subnet
 
 `$leak_xff` keeps the incoming X-Forwarded-For only from 172.16.0.0/12 (the docker bridge
@@ -2205,6 +2340,59 @@ Special or Grail badge. Owner decision (commit 90bc2a2, pinned by
 and the grouped-version test in `test_song_row_edge.py`): an AI version must never look
 genuine, and a badge a tracker stacks on top is decoration. Every other stack keeps the
 highest-priority badge.
+
+## models.py::_BADGE_PRIORITY — display precedence
+
+`_BADGE_PRIORITY` ranks the badges of a song's versions; the lowest number wins. iOS
+`Badge.displayPriority` (`TrackerContent.swift`) repeats the same order, so a change to
+one needs the other.
+
+## models.py::EraStats.total — a computed field, not a dict() override
+
+`total` is a `computed_field` because pydantic-core serialises nested models without
+calling Python-level overrides: a `dict()` override on `EraStats` would drop it from
+every era. "Total Full" (Carti-style) already contains the OG files, unlike plain "Full",
+so `og_files` is added only in the latter case. A stated total wins when present.
+Discography-style counts (`4 Singles / 7 Album Track(s)`) do not map onto the leak-status
+fields, so `release_types` keeps them verbatim as `{label: count}`.
+
+## models.py::dict-overrides — Era and Artist serialise their children by hand
+
+`Era.dict` and `Artist.dict` exclude `sections` / `eras` from the native `model_dump()` and
+rebuild them through the children's own `dict()`: the native pass would serialise that
+subtree a second time, and does not call the children's overrides. The cached bytes are
+the wire bytes (see `models.py — fields kept on the wire with no client reader`).
+
+## models.py::Artist — private cache fields
+
+`_wire` holds the (JSON bytes, ETag) written to the parse cache so the API serves them
+without re-serialising. `model_copy` carries it along, so a copy that is then mutated must
+not reuse it. `_art_sources`, `_art_candidates`, `_tab_art` and `_art_namespace` carry the
+cover slots of one parse to the cover warm in `api.py`; the namespace is the tracker URL,
+or a gid's own tab URL.
+
+## models.py::Era._credit_names — header credit lines
+
+A header credit line (`Collaboration with X`) gives the era no alt name, but a song row
+may name the era by that credit, so the parser keeps the names to match rows against.
+
+## models.py::version_sort_key — unrecognised tags
+
+Untagged and unrecognised tags sort after every recognised family, in sheet order.
+Inventing an order for them would be worse than leaving the sheet's.
+
+## models.py::linear-regex-guards — scans that must not go quadratic
+
+- `_ARTIST_TRAILING_AND_RE` and `_ARTIST_NOISE_RES` start with `(?<!\s)`, so a long
+  whitespace run is scanned once from its first character, not once from every character.
+  The noise patterns use `DOTALL` because a `.+$` that stops at a newline rescans the line
+  from every start.
+- The possessive samples pattern (`Samples Rufus & Chaka Khan's 'Ain't Nobody'`) is
+  matched at its own lead-in over a window of `_POSSESSIVE_MAX_CHARS`, so a line of many
+  `Samples` leads is not rescanned. Its closing quote must sit on a word boundary so
+  apostrophes inside the title survive.
+- `_quoted_samples` reads titles lazily with one title of lookahead: materialising every
+  later title would make a line of many `Samples` quadratic.
 
 ## parser.py::_add_version_to_era — a later version stays in the song's first section
 

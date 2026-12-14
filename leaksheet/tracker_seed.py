@@ -1,10 +1,3 @@
-"""Last-resort fallback tracker list, used when ArtistGrid is unreachable
-and no live payload has ever succeeded (see api.list_trackers).
-
-A snapshot of a community-reposted "all trackers" list, minus rows flagged
-broken. Regenerate by running fresh source HTML through leaksheet.parser.extract_table.
-"""
-
 from __future__ import annotations
 
 SEED_TRACKERS: list[tuple[str, str]] = [
