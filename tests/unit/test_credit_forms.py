@@ -1,4 +1,3 @@
-"""Credit labels, unbalanced groups, alias lists and OG lead-ins (invented names only)."""
 
 from __future__ import annotations
 
@@ -7,7 +6,6 @@ import pytest
 from leaksheet.models import extract_og_filenames, parse_song_credits, strip_og_filename_lines
 from leaksheet.parser import parse_sheet
 
-# label -> the credit field it fills
 _LABELS = {
     "feat.": "featuring", "ft.": "featuring", "featuring": "featuring", "add.": "featuring",
     "perf.": "featuring", "nar.": "featuring", "starring": "featuring",
@@ -100,7 +98,6 @@ def test_a_repeated_label_is_dropped_and_a_double_label_fills_both_fields(raw, f
 
 
 def test_a_capitalised_with_line_is_still_a_collaborator():
-    # The census (docs/decisions.md::parser.py::_reconcile_title_misreads) found real collaborators too.
     assert parse_song_credits("Moon Tape\n(With Nova Vale)").collaboration == "Nova Vale"
 
 
@@ -203,7 +200,6 @@ def test_an_era_alias_list_with_a_short_part_registers_no_short_key():
 
 
 def test_a_lowercase_og_sentence_with_a_bracket_still_reads_as_a_listing():
-    # A bracket that no separator follows is part of the value, as before the lead-in grew markers.
     assert extract_og_filenames("og filename (100% made), 2017-10-12") == ["(100% made), 2017-10-12"]
 
 

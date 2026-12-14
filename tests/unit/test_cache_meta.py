@@ -1,10 +1,3 @@
-"""Cache metadata invariants.
-
-`{key}.html` and `{key}.parsed.json` share one `{key}.meta.json`, but they are
-written at different times by different code paths. Conflating their freshness
-served a stale parse as a fresh hit; conflating their temp files made eviction
-break an in-flight write. Both are pinned here.
-"""
 
 from __future__ import annotations
 
@@ -36,20 +29,15 @@ URL = "https://docs.google.com/spreadsheets/d/ABC/htmlview"
 
 class TestFreshnessSeparation:
     def test_html_write_does_not_refresh_the_parsed_cache(self):
-        """The bug: a refresh that fetches HTML and then FAILS to parse made
-        the previous parse read as zero seconds old, so it was served as a
-        fresh hit for a whole TTL."""
         _set_cache(URL, "<html>old</html>", "T")
         _set_cached_parsed(URL, _artist())
 
-        # Age the parse by two hours, leaving the HTML timestamp alone.
         key = _cache_key(URL)
         meta_path = fetcher.CACHE_DIR / f"{key}.meta.json"
         meta = json.loads(meta_path.read_text())
         meta["parsed_timestamp"] = time.time() - 2 * 3600
         meta_path.write_text(json.dumps(meta))
 
-        # A new HTML fetch lands (the parse after it will throw).
         _set_cache(URL, "<html>new</html>", "T")
 
         assert fetcher.get_cached_age(URL) > 3600, "parse must still read as stale"
@@ -62,22 +50,16 @@ class TestFreshnessSeparation:
         assert etag
 
         _set_cache(URL, "<html>refetched</html>", "T")
-        # Rebuilding the meta dict dropped this, so the next conditional
-        # request could never 304.
         assert fetcher.get_cached_etag(URL) == etag
 
 
 class TestTempFilesAreNotCacheEntries:
     def test_eviction_leaves_in_flight_writes_alone(self, monkeypatch):
-        """`abc.html.tmpQ7z1`.split(".", 1)[0] is "abc", so a temp file grouped
-        with the real entry and got unlinked mid-write — the writer's
-        os.replace then raised FileNotFoundError."""
         _set_cache(URL, "<html>" + "x" * 500, "T")
         key = _cache_key(URL)
         tmp = fetcher.CACHE_DIR / f"{key}.html.tmpAbCdEf12"
         tmp.write_bytes(b"partially written")
 
-        # Force the cap below the entry's size so eviction has to act.
         monkeypatch.setattr(fetcher, "_SHEET_CACHE_MAX_BYTES", 1)
         monkeypatch.setattr(fetcher, "_last_sheet_evict", 0.0)
         fetcher._evict_sheet_cache()
@@ -94,8 +76,6 @@ class TestTempFilesAreNotCacheEntries:
         assert tmp.exists()
 
     def test_clear_cache_keeps_the_cross_worker_lock_files(self):
-        # Unlinking a held *.meta.lock lets another worker flock a fresh file and
-        # interleave a parsed body with the other's content_hash.
         _set_cache(URL, "<html></html>", "T")
         lock = fetcher.CACHE_DIR / f"{_cache_key(URL)}.meta.lock"
         assert lock.exists()
@@ -105,7 +85,6 @@ class TestTempFilesAreNotCacheEntries:
         assert not (fetcher.CACHE_DIR / f"{_cache_key(URL)}.html").exists()
 
     def test_a_real_entry_is_still_evictable(self, monkeypatch):
-        """Guard against the skip being too broad."""
         _set_cache(URL, "<html>" + "x" * 500, "T")
         monkeypatch.setattr(fetcher, "_SHEET_CACHE_MAX_BYTES", 1)
         monkeypatch.setattr(fetcher, "_last_sheet_evict", 0.0)
@@ -114,11 +93,6 @@ class TestTempFilesAreNotCacheEntries:
 
 
 class TestCollapseGuard:
-    """A partial fetch parses cleanly and looks like any other result, so it
-    used to be cached and then served by stale-while-revalidate until someone
-    forced a refresh. Ye sat at 5,817 tracks / 36 eras for exactly that reason
-    while a fresh parse of the same URL gave 9,382 / 44.
-    """
 
     @staticmethod
     def _artist_with(versions: int, eras: int = 4) -> Artist:
@@ -145,8 +119,6 @@ class TestCollapseGuard:
         assert self._cached_versions(tmp_path) == 100
 
     def test_a_modest_shrink_is_a_real_edit_and_is_written(self, tmp_path):
-        # Trackers lose tracks legitimately (DMCA, restructure); only a
-        # collapse past the ratio is treated as a partial fetch.
         _set_cached_parsed(URL, self._artist_with(100))
         _set_cached_parsed(URL, self._artist_with(90))
         assert self._cached_versions(tmp_path) == 90
@@ -164,8 +136,6 @@ class TestCollapseGuard:
         ("age_hours", "kept"), [(23, 100), (25, 40)],
     )
     def test_the_guard_window_is_24h_not_the_serve_window(self, tmp_path, age_hours, kept):
-        """A 25 h entry is still served (SERVE_STALE_TTL is a week), but it no
-        longer outranks a smaller fresh parse."""
         _set_cached_parsed(URL, self._artist_with(100))
         meta_file = tmp_path / f"{_cache_key(URL)}.meta.json"
         meta = json.loads(meta_file.read_text())
@@ -176,9 +146,6 @@ class TestCollapseGuard:
         assert self._cached_versions(tmp_path) == kept
 
     def test_a_genuinely_shrunken_tracker_recovers_once_the_entry_is_stale(self, tmp_path):
-        """The guard prefers the old copy only inside COLLAPSE_GUARD_TTL (24 h).
-        Past it a smaller parse must win, or a tracker that really shrank is
-        frozen for as long as the old entry is served."""
         _set_cached_parsed(URL, self._artist_with(100))
         key = _cache_key(URL)
         meta_file = tmp_path / f"{key}.meta.json"
@@ -197,8 +164,6 @@ class TestCollapseGuard:
 
     @pytest.mark.parametrize(("failed_tabs", "kept"), [(1, 100), (0, 40)])
     def test_failed_tabs_extend_the_guard_to_the_serve_window(self, tmp_path, failed_tabs, kept):
-        """Entries up to SERVE_STALE_TTL are served, so a partial parse of a 3-day-old
-        entry must not replace it; a parse with every tab loaded is a real shrink."""
         _set_cached_parsed(URL, self._artist_with(100))
         self._age_entry(tmp_path, 3 * 86400)
 
@@ -216,9 +181,6 @@ class TestCollapseGuard:
 
 
 class TestEmptyParseIsNeverCached:
-    """A parse with no tracks is a failed load, not a tracker: cached, it is served as a
-    hit for an hour and the app caches it too. The check sits before the no-entry early
-    return so every write path is covered at once."""
 
     @staticmethod
     def _empty() -> Artist:
@@ -231,7 +193,6 @@ class TestEmptyParseIsNeverCached:
         assert artist._wire is None
 
     def test_eras_without_songs_are_empty_too(self, tmp_path):
-        # A hub tab parses to eras with no songs.
         _set_cached_parsed(URL, Artist(name="Ye", slug="ye", eras=[Era(name="Index", sections=[])]))
         assert not (tmp_path / f"{_cache_key(URL)}.parsed.json").exists()
 
@@ -242,7 +203,6 @@ class TestEmptyParseIsNeverCached:
         assert raw["total_versions"] == 100
 
     def test_does_not_replace_an_entry_past_the_stale_window(self, tmp_path):
-        # The collapse ratio stands down for an old entry; emptiness never does.
         _set_cached_parsed(URL, TestCollapseGuard._artist_with(100))
         meta_file = tmp_path / f"{_cache_key(URL)}.meta.json"
         meta = json.loads(meta_file.read_text())
@@ -255,8 +215,6 @@ class TestEmptyParseIsNeverCached:
 
 
 class TestDropCachedEntry:
-    """A source that is gone must stop being served: the HTML, the parse and the
-    metadata all go, so nothing is served or kept as a collapse baseline."""
 
     OTHER = "https://example.com/other"
 
@@ -277,7 +235,7 @@ class TestDropCachedEntry:
 
     def test_leaves_other_trackers_and_tolerates_a_missing_entry(self, tmp_path):
         _set_cached_parsed(self.OTHER, _artist("Other"))
-        fetcher.drop_cached_entry(URL)  # nothing cached: no error
+        fetcher.drop_cached_entry(URL)
         fetcher.drop_cached_entry(URL)
         assert len(self._files(tmp_path, self.OTHER)) == 2
         assert fetcher.get_cached_parsed_bytes(self.OTHER) is not None
@@ -290,7 +248,6 @@ class TestDropCachedEntry:
 
 
 class TestTabOnlyTrackerIsServable:
-    """A tracker with content tabs but no songs is a real tracker; an empty one is not."""
 
     def test_tab_entries_make_a_songless_entry_servable(self):
         from leaksheet.models import MiscEntry, TabSection
@@ -310,7 +267,6 @@ class TestTabOnlyTrackerIsServable:
 
 
 class TestLostContentTabsDoNotReplaceAGoodEntry:
-    """Same track count, content tabs gone: the songs-only collapse check cannot see it."""
 
     @staticmethod
     def _artist_with_tab_entries(count: int) -> Artist:
@@ -338,7 +294,6 @@ class TestLostContentTabsDoNotReplaceAGoodEntry:
 
 
     def test_the_refusal_ends_with_the_short_guard_window(self):
-        """A tab that fails on every parse must not freeze a real edit for the serve window."""
         _set_cached_parsed(URL, self._artist_with_tab_entries(50))
         meta_path = fetcher.CACHE_DIR / f"{_cache_key(URL)}.meta.json"
         meta = json.loads(meta_path.read_text())
@@ -351,7 +306,7 @@ class TestLostContentTabsDoNotReplaceAGoodEntry:
         _set_cached_parsed(URL, self._artist_with_tab_entries(50))
         meta_path = fetcher.CACHE_DIR / f"{_cache_key(URL)}.meta.json"
         meta = json.loads(meta_path.read_text())
-        for field in ("tab_entries", "peak_tab_entries", "peak_versions"):  # an entry older than all three
+        for field in ("tab_entries", "peak_tab_entries", "peak_versions"):
             del meta[field]
         meta_path.write_text(json.dumps(meta))
         _set_cached_parsed(URL, self._artist_with_tab_entries(0), failed_tabs=1)
@@ -359,7 +314,6 @@ class TestLostContentTabsDoNotReplaceAGoodEntry:
 
 
 class TestCollapseReasonBoundaries:
-    """`_collapse_reason` on a hand-written entry with a frozen clock: every edge is exact."""
 
     NOW = 2_000_000.0
 
@@ -403,13 +357,11 @@ class TestCollapseReasonBoundaries:
 
     @pytest.mark.parametrize("missing", ["total_versions", "era_count"])
     def test_an_entry_missing_either_count_never_guards(self, missing):
-        # A half-written sidecar: either missing count disables the comparison.
         self._entry(**{"total": None} if missing == "total_versions" else {"eras": None})
         assert fetcher._collapse_reason("k", 1, 1, 0) is None
 
 
 class TestWireVersion:
-    """A wire-format change must be able to retire every stored parse at once."""
 
     def test_a_bumped_version_makes_every_read_path_miss(self, monkeypatch):
         _set_cached_parsed(URL, _artist())

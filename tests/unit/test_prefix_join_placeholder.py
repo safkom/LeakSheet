@@ -1,5 +1,3 @@
-"""A prefix join into a song a placeholder row opened names it by its real title
-(docs/decisions.md::parser.py::_join_prefixed_songs). Invented data."""
 import pytest
 
 from leaksheet.models import Era, Section, SongVersion

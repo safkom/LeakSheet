@@ -1,4 +1,3 @@
-"""leaksheet.models: wire-format overrides, stat vocab, credit and notes parsing edges."""
 
 from __future__ import annotations
 
@@ -25,9 +24,6 @@ from leaksheet.models import (
     strip_og_filename_lines,
     version_sort_key,
 )
-
-
-# --- wire format -----------------------------------------------------------
 
 
 def test_song_dict_surfaces_badge_and_primary_version_fields():
@@ -77,9 +73,6 @@ def test_with_excluded_merges_every_exclude_shape_without_mutating_input():
     assert original == {"exclude": {"a"}}
 
 
-# --- small helpers ---------------------------------------------------------
-
-
 def test_slugify_drops_punctuation_and_collapses_separators():
     assert slugify("Hello, World!") == "hello-world"
     assert slugify("a - b") == "a-b"
@@ -94,9 +87,6 @@ def test_version_sort_key_unnumbered_family_sorts_as_number_zero():
 def test_parse_timeline_skips_blank_lines_and_empty_events():
     events = parse_timeline("(2016) First\n\n(2017) Second\n(2018)\n( ) Orphan")
     assert [(e.date, e.event) for e in events] == [("2016", "First"), ("2017", "Second")]
-
-
-# --- stats vocabulary ------------------------------------------------------
 
 
 def test_era_stats_every_label_variant():
@@ -149,9 +139,6 @@ def test_tracker_stats_singular_and_misspelled_labels():
     assert parse_tracker_stats("14 Not Available", "26 Not Available", "", "").not_available_links == 14
 
 
-# --- credits ---------------------------------------------------------------
-
-
 def test_split_alt_aliases_splits_short_parts_too():
     assert _split_alt_aliases("abc, def") == ["abc", "def"]
     assert _split_alt_aliases("ab, cde") == ["ab", "cde"]
@@ -188,9 +175,6 @@ def test_joined_credit_drops_a_name_contained_in_a_longer_value():
     assert parse_song_credits("T (prod. A) (prod. A & B)").producers == "A & B"
 
 
-# --- OG filenames ----------------------------------------------------------
-
-
 def test_og_filename_separators_and_prose():
     assert extract_og_filenames("OG Filename - foo.mp3") == ["foo.mp3"]
     assert extract_og_filenames("OG Filename: Track X") == ["Track X"]
@@ -213,9 +197,6 @@ def test_mid_line_quoted_og_filename_is_found_once():
     assert extract_og_filenames('a\nb\nOG Filename: "x.mp3"') == ["x.mp3"]
     assert extract_og_filenames('prose OG Filename: "a.mp3" more\nnext') == ["a.mp3"]
     assert extract_og_filenames('(OG Filename: "q.mp3")') == ["q.mp3"]
-
-
-# --- samples ---------------------------------------------------------------
 
 
 def test_clean_sample_artist_trims_separators_and_bounds_length():

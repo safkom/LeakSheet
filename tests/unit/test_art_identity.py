@@ -1,8 +1,3 @@
-"""An Art-tab cover replaces the main-tab one only when it is the same picture.
-
-Adopted by name alone, Ye's Art tab replaced 42 of 43 covers and Yandhi [V2] showed a
-single's art. See docs/decisions.md::fetcher.py::art-tab-identity.
-"""
 
 from __future__ import annotations
 
@@ -14,7 +9,6 @@ import leaksheet.fetcher as fetcher
 
 
 def _art(seed: int, size: int, fmt: str = "PNG") -> bytes:
-    """A distinct picture per seed, rendered at *size* px."""
     img = Image.new("RGB", (400, 400), (30, 30, 30))
     draw = ImageDraw.Draw(img)
     for i in range(5):
@@ -39,15 +33,12 @@ def test_undecodable_bytes_never_match():
 
 
 def test_oversized_image_is_refused_before_decode(monkeypatch):
-    # The pixel cap is read from the header: a decompression bomb (tiny file, huge
-    # canvas) must never be decoded. Lowered here so the test image stays small.
     monkeypatch.setattr(fetcher, "MAX_DECODE_PIXELS", 340 * 340 - 1)
     assert fetcher._dhash(_art(1, 340)) is None
     assert not fetcher.same_artwork(_art(1, 340), _art(1, 340))
 
 
 def _gradient_png(columns: int = 17, rows: int = 16) -> bytes:
-    """A 17x16 grayscale PNG, which _dhash reads without resampling; neighbours repeat."""
     pixels = bytes(((r * 37 + c * 91) % 251) // 120 * 120 for r in range(rows) for c in range(columns))
     buf = io.BytesIO()
     Image.frombytes("L", (columns, rows), pixels).save(buf, format="PNG")
@@ -66,7 +57,6 @@ def _expected_dhash(columns: int = 17, rows: int = 16) -> int:
 
 
 def test_the_hash_is_one_bit_per_horizontal_neighbour_pair():
-    # 16 rows of 16 comparisons, strictly greater: equal neighbours give 0.
     assert fetcher._dhash(_gradient_png()) == _expected_dhash()
     assert 0 < _expected_dhash() < 1 << 256
 

@@ -1,5 +1,3 @@
-"""Exact-output tables for the A7 credit, alias and timeline helpers, so a changed constant,
-slice or boolean shows (mutation gate, docs/decisions.md::pyproject.toml::tool.mutmut). Invented data."""
 
 from __future__ import annotations
 

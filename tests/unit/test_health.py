@@ -1,4 +1,3 @@
-"""Unit tests for the shared parse-health module (tests/_health.py)."""
 
 from __future__ import annotations
 
@@ -22,9 +21,6 @@ def _artist_with_starved_era(era_name: str) -> Artist:
 
 class TestPlaceholderEraLeniency:
     def test_live_check_excuses_template_eras(self):
-        # Template scaffolding ("TBA", "Album Name 4", "Unknown Eras",
-        # "Ongoing") with dummy stats is data-side, not a parser bug —
-        # live checks must not flag it (2026-07-20 sweep noise).
         for name in ("TBA", "Album Name 4", "Unknown Eras", "Ongoing", "tbd"):
             artist = _artist_with_starved_era(name)
             assert live_violations(artist) == [], name
@@ -35,15 +31,12 @@ class TestPlaceholderEraLeniency:
         assert any("stats claim songs" in v for v in violations)
 
     def test_strict_check_keeps_flagging_placeholders(self):
-        # Synthetic fixtures are fully controlled — a starved era there is a
-        # bug regardless of its name.
         artist = _artist_with_starved_era("TBA")
         violations = health_violations(artist)
         assert any("stats claim songs" in v for v in violations)
 
 
 class TestListenLinks:
-    """A tracker whose listen links all landed in evidence parses cleanly but plays nothing."""
 
     @staticmethod
     def _artist(links: list[str], n: int = 30):

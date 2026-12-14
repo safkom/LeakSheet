@@ -1,4 +1,3 @@
-"""Parser gaps found by diffing against yetracker.cc (2026-09-23)."""
 from leaksheet.models import parse_song_credits
 from leaksheet.parser import parse_misc_tab, parse_sheet
 
@@ -25,7 +24,7 @@ def test_content_tab_label_rows_name_the_rows_below_them():
     assert [(e.era_name, e.section, e.name) for e in entries] == [
         ("Alpha Era", "Instrumentals", "Beat 1"),
         ("Alpha Era", "Acapellas", "Song A"),
-        ("Beta Era", "", "Beat 2"),  # a new era starts with no section
+        ("Beta Era", "", "Beat 2"),
     ]
 
 
@@ -108,8 +107,6 @@ ART_ROWS = _table([
 
 
 def test_content_tab_era_headers_report_their_cover_images():
-    """A title-logo era borrows its cover from another tab's header for the same era:
-    see docs/decisions.md::fetcher.py::_is_title_art."""
     era_art: dict[str, str] = {}
     entries = parse_misc_tab(ART_ROWS, "stems", ["Alpha Era", "Beta Era"], era_art=era_art)
     assert [e.name for e in entries] == ["Song A", "Song B", "Song C"]

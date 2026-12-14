@@ -1,4 +1,3 @@
-"""The mutation ratchet: scores from mutmut's result files, and what counts as a drop."""
 
 import json
 
@@ -13,7 +12,6 @@ def _meta(tmp_path, module, codes):
 
 
 def test_scores_count_kills_timeouts_and_crashes_as_caught(tmp_path):
-    # killed, survived, timeout, segfault, not checked, no tests
     _meta(tmp_path, "parser", [1, 0, -24, -11, None, 33])
     assert scores(tmp_path) == {"parser": {"caught": 3, "scored": 5, "score": 60.0}}
 
@@ -37,7 +35,6 @@ def test_a_baseline_module_without_results_is_a_regression():
 def test_losing_scored_or_caught_mutants_beyond_the_margin_is_a_regression():
     base = {"api": {"score": 80.0, "scored": 2000, "caught": 1600}}
     assert regressions({"api": {"score": 80.0, "scored": 1981, "caught": 1585}}, base) == []
-    # 21 lost of 2000 exceeds 1%; the ratio is unchanged, which is the deleted-tests case
     out = regressions({"api": {"score": 80.0, "scored": 1979, "caught": 1584}}, base)
     assert len(out) == 1 and "scored 1979" in out[0] and "--update" in out[0]
     out = regressions({"api": {"score": 80.0, "scored": 1990, "caught": 1583}}, base)

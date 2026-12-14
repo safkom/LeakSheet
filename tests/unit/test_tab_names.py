@@ -37,7 +37,6 @@ def test_tab_discovery_handles_escaped_quote_in_name():
 
 
 def test_new_qualified_tab_beats_plain_name():
-    # The plain tab is the stale one when the tracker marks a successor as new.
     for new in ("Unreleased [NEW]", "Unreleased (NEW)", "Unreleased (Updated)", "Unreleased [2.0]"):
         assert _get_unreleased_tab_gid({"1": "Unreleased", "2": new}) == "2", new
         assert _get_unreleased_tab_gid({"2": new, "1": "Unreleased"}) == "2", new
@@ -60,7 +59,6 @@ def test_stale_tab_still_used_when_alone():
 
 
 def test_new_must_be_the_whole_qualifier():
-    # "(New Leaks)" is a subset of the catalogue, not its successor.
     assert _get_unreleased_tab_gid({"1": "Unreleased", "2": "Unreleased (New Leaks)"}) == "1"
     assert _get_unreleased_tab_gid({"1": "Unreleased", "2": "Unreleased (NEW!)"}) == "2"
 

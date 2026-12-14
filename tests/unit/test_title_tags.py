@@ -1,7 +1,3 @@
-"""Version tags in titles: tag vocabulary, several tags, bracket lines, alias before a tag (A7 batch 5).
-
-All names are invented.
-"""
 
 from __future__ import annotations
 
@@ -14,8 +10,6 @@ from hypothesis import strategies as st
 from leaksheet.models import Era, Section, SongVersion, extract_version_tag, version_sort_key
 from leaksheet.parser import _add_version_to_era, _Cell, _parse_song_row, _song_match_key
 
-# Every shape the pattern reads: the older families, the shapes it missed, and the
-# descriptive tags the owner counts as version tags (docs/decisions.md::models.py::VERSION_TAG_PATTERN).
 OLD_TAGS = ["V1", "v12", "V1-V3", "V2-25", "V1-V?", "V2-V??", "V5-??", "V?", "Alt", "Alt.", "Radio Mix", "Unfinished",
             "Master File", "MASTER", "CD VERSION", "Album", "Clean", "Song 2", "Demo", "Demo 7", "OG File", "Instrumental",
             "Rough Mix", "Final Mix", "Final Mix 2", "Final", "Remix", "Mix B", "Live"]
@@ -23,7 +17,6 @@ NEW_TAGS = ["OG", "V3?", "V12??", "V??", "V?-V4", "V3-V5?", "V3-V12?", "Demo 3 -
             "File 2", "Tagged", "PRE-MASTER", "Pre-Master", "Freestyle", "Music Video", "Tour Version", "Tour Mix", "Rehearsal",
             "Promotional Demo", "Sample Clearance Version", "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice"]
 TAGS = OLD_TAGS + NEW_TAGS
-# Bracketed aliases and labels are names, not versions.
 NOT_TAGS = ["AKA: Nova Vale", "The Moon, Pt. 2 Remix", "Mixed: Rich Roe", "Alt Title 1", "Nova Vale cover", "Pt. 2", "1972"]
 
 
@@ -39,7 +32,6 @@ def test_bracketed_aliases_stay_in_the_title(label):
     assert extract_version_tag(f"Moon Tape [{label}]") == (None, f"Moon Tape [{label}]")
 
 
-# One tag per shape family, both orders; the Hypothesis round trip below mixes every tag.
 PAIR_TAGS = ["V1", "V2-25", "V3?", "V?-V4", "V3-V5?", "OG", "Demo 3 - Piano", "Demos 2-5", "File 2", "Tagged", "Unfinished",
              "Music Video", "Clean", "Song 2"]
 
@@ -137,7 +129,6 @@ def test_a_tag_shape_no_longer_splits_the_song(a, b):
     assert len(_songs(a, b)) == 1
 
 
-# Descriptive tags fill version_tag but stay in the song identity: a music video is not the audio song.
 DESCRIPTIVE = ["Music Video", "Tour Version", "Tour Mix", "Rehearsal", "Promotional Demo", "Sample Clearance Version",
                "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice", "Freestyle"]
 
@@ -220,7 +211,6 @@ def test_an_artist_prefixed_head_joins_when_the_sibling_alias_lacks_the_prefix()
     ["Instrumental", "Moon Tape (Instrumental)", "Glass House (Instrumental)"],
     ["Interlude", "Moon Tape (Interlude)", "Glass House (Interlude)"],
     ["Freestyle", "Moon Tape (Freestyle)"],
-    # The paren names the sibling but the head is unrelated to it: a generic target, not an alias.
     ["Intro", "Nova Tape (Intro)"],
     ["Outro", "Nova Tape (Outro)", "Glass House (Outro)"],
     ["Glass House [V2]", "Moon Tape (Glass House) [V3]"],

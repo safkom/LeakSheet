@@ -1,8 +1,3 @@
-"""Only http(s) links leave the parser: apps open every link they get.
-
-javascript:, file:, smb: and system-settings URLs crash SFSafariViewController or run
-handlers through NSWorkspace, so each link-producing path drops them.
-"""
 import pytest
 
 from leaksheet.parser import _clean_link, _split_links, parse_misc_tab, parse_sheet
@@ -74,7 +69,7 @@ def test_notice_links(bad):
 
 
 def test_unicode_case_folding_does_not_pass_as_http():
-    assert _clean_link("httpſ://evil.test/x") == ""  # U+017F folds to "s" under re.I alone
+    assert _clean_link("httpſ://evil.test/x") == ""
     assert _split_links("httpſ://evil.test/x") == []
 
 

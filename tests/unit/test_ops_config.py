@@ -1,4 +1,3 @@
-"""Deploy and proxy config invariants that only bite in production."""
 
 from __future__ import annotations
 
@@ -14,14 +13,12 @@ DEPLOY = (ROOT / "ops" / "deploy.sh").read_text()
 
 
 def test_nginx_re_resolves_the_api_upstream():
-    """A literal proxy_pass host resolves once at start: recreating only api leaves a dead IP."""
     assert "resolver 127.0.0.11" in NGINX
     assert "proxy_pass $" in NGINX
     assert "proxy_pass http://api" not in NGINX
 
 
 def test_nginx_never_sends_a_decoded_uri_upstream():
-    """$uri is decoded: %0d%0a in it would reach the API as raw CRLF (header injection)."""
     block = NGINX.split("location /api/", 1)[1].split("}", 1)[0]
     code = "\n".join(line for line in block.splitlines() if not line.strip().startswith("#"))
     assert "$uri" not in code
@@ -31,10 +28,9 @@ def test_nginx_never_sends_a_decoded_uri_upstream():
 
 
 def test_nginx_trusts_forwarded_for_only_from_the_tunnel_side():
-    """A LAN client on :8081 must not pick its own rate-limit bucket with X-Forwarded-For."""
     assert "geo $remote_addr $from_tunnel" in NGINX
     assert "proxy_set_header X-Forwarded-For $leak_xff;" in NGINX
-    assert "$proxy_add_x_forwarded_for" in NGINX  # kept for the tunnel path
+    assert "$proxy_add_x_forwarded_for" in NGINX
     assert "X-Forwarded-For $proxy_add_x_forwarded_for;" not in NGINX
 
 
@@ -69,7 +65,5 @@ def test_deploy_refuses_a_rate_limit_without_trusted_hops(rate, hops, ok):
 
 
 def test_web_is_published_on_ipv4_only():
-    """Published on [::] too, an IPv6 client reaches nginx as the bridge gateway, which the
-    tunnel trust range covers, and can spoof X-Forwarded-For."""
     web = COMPOSE.split("  web:", 1)[1]
     assert 'host_ip: "0.0.0.0"' in web.split("networks:", 1)[0]

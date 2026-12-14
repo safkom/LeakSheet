@@ -1,6 +1,3 @@
-"""Link cells: every column that carries links reads hrefs and typed URLs alike, nested
-redirect wrappers unwrap, and the Sheets-API grid reads the same as htmlview.
-(docs/decisions.md::parser.py::_text_links, ::_clean_link). Fixtures are invented."""
 
 from __future__ import annotations
 
@@ -27,13 +24,11 @@ SHOT = "https://shots.example/i/abc"
 
 
 def _wrapped(url: str, depth: int) -> str:
-    """A stored redirect chain *depth* wrappers deep, the innermost with an encoded ``q%3D``."""
     for i in range(depth):
         url = ("https://www.google.com/url?q%3D" if i == 0 else "https://www.google.com/url?q=") + url
     return url
 
 
-# name -> (cell lines as (text, href), expected links in order)
 CASES = {
     "text only": ([(A, None)], [A]),
     "anchor and extra text url": ([(A, A), (B, None)], [A, B]),
@@ -47,10 +42,8 @@ CASES = {
     "wrapper text shows the clean url": ([(A, _wrapped(A, 3))], [A]),
 }
 
-# column -> index of the cell under test; the song rows read name 0, notes 1.
 INDEX = {"links": 2, "alt_links": 3, "sources only": 2, "sources with links column": 3, "misc": 2}
 COLUMNS = list(INDEX)
-# No Links column: only what /stream plays is a link, the screenshot stays a source.
 PLAYABLE_ONLY = {("sources only", "href on a screenshot host, playable url in text"): [A]}
 
 
@@ -72,7 +65,6 @@ def _grid_cell(lines) -> dict:
 
 
 def _tables(column: str, lines):
-    """The same table read through htmlview and through the Sheets API grid."""
     if column == "misc":
         rows = [["Era", "Name", "Link(s)"], ["Debut Era", "Clip", lines]]
     else:
@@ -111,14 +103,13 @@ def test_every_link_column_reads_hrefs_and_typed_urls(column, case):
     lines, expected = CASES[case]
     expected = PLAYABLE_ONLY.get((column, case), expected)
     html_rows, grid_rows = _tables(column, lines)
-    # htmlview and the API grid read the same links.
     assert _read(column, html_rows) == _read(column, grid_rows) == expected
 
 
 def test_clean_link_unwraps_nested_wrappers_and_stops():
     assert _clean_link(_wrapped(A, 3)) == A
     deep = _clean_link(_wrapped(A, 12))
-    assert deep.startswith("https://www.google.com/url")  # bounded: no endless loop
+    assert deep.startswith("https://www.google.com/url")
 
 
 def test_a_payload_of_another_host_keeps_its_wrapper_text():
@@ -153,7 +144,6 @@ YT = "mN0pQ1rS2tU"
 SP_ID = "Zy9Xw8Vu7Ts6Rq5Po4Nm3L"
 HEX = "0123456789abcdef0123456789abcdef"
 
-# (href, typed text) naming the same file in another form: the typed URL adds nothing.
 SAME_FILE = {
     "youtube watch vs youtu.be with time": (f"https://www.youtube.com/watch?v={YT}", f"https://youtu.be/{YT}?t=42"),
     "youtu.be vs watch": (f"https://youtu.be/{YT}", f"https://www.youtube.com/watch?v={YT}&feature=share"),
@@ -167,7 +157,6 @@ SAME_FILE = {
     "truncated display": ("https://youtube.com/channel/UCmoonvale12345", "https://youtube.com/channel/UCmoonva"),
 }
 
-# typed text one edit from the href's id: a typo, not a second file.
 TYPOS = {
     "youtube": (f"https://www.youtube.com/watch?v={YT}", f"https://www.youtube.com/watch?v={YT}A"),
     "youtu.be": (f"https://youtu.be/{YT}", f"https://youtu.be/{YT[:-1]}Z"),
@@ -188,9 +177,9 @@ def test_a_typed_url_for_a_file_the_href_holds_is_not_a_second_link(case):
 
 
 @pytest.mark.parametrize("typed", [
-    "https://pillows.su/f/c7e6 c345 d1f2",                 # an id split by a space
-    "https://pillows.su/f/" + HEX + "Link",                # a word glued on: the id is cut clean
-    "https://pixeldrain.com/u/abc",                        # too short for the host's ids
+    "https://pillows.su/f/c7e6 c345 d1f2",
+    "https://pillows.su/f/" + HEX + "Link",
+    "https://pixeldrain.com/u/abc",
     "https://imgur.gg/f/abc",
 ])
 def test_a_typed_url_on_a_playable_host_needs_that_hosts_id_shape(typed):

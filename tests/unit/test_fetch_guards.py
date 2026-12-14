@@ -1,5 +1,3 @@
-"""Sheet bodies are read with a decoded-size cap, so a hostile host can't
-stream or gzip-bomb a worker out of memory."""
 import gzip
 
 import httpx
@@ -10,13 +8,11 @@ from leaksheet import fetcher
 
 async def test_a_body_over_the_cap_is_refused(monkeypatch):
     monkeypatch.setattr(fetcher, "_MAX_SHEET_BYTES", 1000)
-    bomb = gzip.compress(b"a" * 100_000)  # ~200 bytes on the wire
+    bomb = gzip.compress(b"a" * 100_000)
     transport = httpx.MockTransport(
         lambda r: httpx.Response(200, content=bomb, headers={"content-encoding": "gzip"})
     )
     async with httpx.AsyncClient(transport=transport) as client:
-        # An httpx error, so a tab loop skips this one tab; the base-page
-        # path maps it to NetworkError like any other upstream failure.
         with pytest.raises(fetcher.ResponseTooLarge):
             await fetcher._get_capped(client, "https://example.com/")
 
@@ -34,7 +30,6 @@ async def test_a_body_under_the_cap_reads_normally():
 
 @pytest.mark.parametrize("exc", [httpx.ReadError("x"), httpx.RemoteProtocolError("x"), httpx.DecodingError("x")])
 def test_every_upstream_failure_is_a_network_error(exc):
-    # These used to escape unmapped and surface as a 500 "Internal error".
     with pytest.raises(fetcher.NetworkError):
         fetcher._raise_fetch_error(exc, "https://example.com/")
 
@@ -49,8 +44,6 @@ def test_every_upstream_failure_is_a_network_error(exc):
     (503, fetcher.NetworkError),
 ])
 async def test_only_a_definitive_base_page_answer_means_the_source_is_gone(monkeypatch, status, error):
-    """A background revalidation deletes the cached entry on SourceGoneError and
-    AccessDeniedError, so a throttle or an outage must never map to either."""
     transport = httpx.MockTransport(lambda r: httpx.Response(status))
     client = httpx.AsyncClient(transport=transport)
     monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: client)
@@ -66,7 +59,6 @@ SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fdocs.
 
 
 def _signed_out_client() -> httpx.AsyncClient:
-    """The shape Google gives a private sheet: a redirect to a 200 sign-in page."""
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "accounts.google.com":
             return httpx.Response(200, html="<html><body>Sign in</body></html>")
@@ -84,9 +76,6 @@ async def test_get_capped_reports_where_the_redirect_chain_ended():
 
 @pytest.mark.parametrize("fetch", ["async_fetch_and_parse", "async_fetch_sheet_html"])
 async def test_a_private_google_sheet_is_access_denied(monkeypatch, fetch):
-    """Google answers a private sheet with a redirect to the sign-in page, which
-    comes back as an ordinary 200 with no table. Left unmapped it parsed as
-    NoTablesError, which a background revalidation treats as transient."""
     client = _signed_out_client()
     monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: client)
     fetch_fn = getattr(fetcher, fetch)
@@ -102,7 +91,6 @@ async def test_a_sign_in_redirect_from_a_mirror_is_not_access_denied(monkeypatch
     register_tracker_hosts(["https://mirror.example/"])
     client = _signed_out_client()
     monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: client)
-    # NoTablesError: the fetch ran and found nothing, rather than being refused up front.
     fetch_fn = getattr(fetcher, fetch)
     with pytest.raises(fetcher.NoTablesError):
         await fetch_fn("https://mirror.example/tracker", use_cache=False)
@@ -131,7 +119,7 @@ async def test_concurrent_unknown_hosts_share_one_feed_refresh(monkeypatch):
 
 
 @pytest.mark.parametrize("url,expected", [
-    ("https://h:80/x", "https://h:80/x"),     # 80 is not https's default
+    ("https://h:80/x", "https://h:80/x"),
     ("http://h:443/x", "http://h:443/x"),
     ("http://H:80/x", "http://h/x"),
     ("https://[::1]:8080/x", "https://[::1]:8080/x"),
@@ -157,13 +145,11 @@ def _refuse(request: httpx.Request) -> httpx.Response:
         lambda r: httpx.Response(429),
         lambda r: httpx.Response(503),
         _refuse,
-        # One tab answered without a table, the other never answered: still unknown.
         lambda r: httpx.Response(200, html="<p>empty</p>") if "gid=1" in str(r.url) else httpx.Response(429),
     ],
     ids=["429", "503", "transport", "mixed"],
 )
 async def test_tabs_that_failed_upstream_are_a_network_error_not_an_empty_sheet(handler):
-    """An outage must reach the client as a 503, which keeps its cached copy; a 404 hides it."""
     async with _tab_client(handler) as client:
         with pytest.raises(fetcher.NetworkError):
             await fetcher._first_tab_with_table(client, SHEET, BASE_WITH_TABS, "T", timeout=5, use_cache=False)
@@ -237,7 +223,6 @@ async def test_every_probe_carries_the_request_timeout():
         seen.append(r.extensions["timeout"])
         return httpx.Response(200, html=TABLE_PAGE)
 
-    # The client's own default differs, so only an explicit per-request timeout shows.
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=99) as client:
         await fetcher._first_tab_with_table(client, SHEET, BASE_WITH_TABS, "T", timeout=5, use_cache=False)
     assert seen == [{"connect": 5, "read": 5, "write": 5, "pool": 5}]

@@ -1,7 +1,3 @@
-"""Song identity: decorated titles, placeholders, prefixed titles and hyphens (A7 batch 4).
-
-All names are invented.
-"""
 
 from __future__ import annotations
 
@@ -15,7 +11,6 @@ from leaksheet.models import EMOJI_TO_BADGE, Badge, Era, Section, SongVersion, e
 from leaksheet.parser import _add_version_to_era, _join_prefixed_songs, _song_match_key, parse_sheet
 from tests.conftest import read_synthetic
 
-# Residue symbols that sat in front of titles and split them from a bare sibling.
 RESIDUE = ["✨️", "⁉️", "🚮", "✂️", "💿", "🎺", "🔥", "🎵"]
 BADGE_FORMS = [e for emoji in EMOJI_TO_BADGE for e in (emoji, emoji.rstrip("️"), emoji.rstrip("️") + "️")]
 
@@ -68,7 +63,6 @@ def test_a_titled_song_with_an_artist_prefix_is_not_a_placeholder():
 
 
 def test_placeholder_set_is_pinned():
-    # Mirrored by iOS Song.placeholderBaseNames (Models.swift): change both together.
     assert parser._PLACEHOLDER_BASE_NAMES == frozenset(
         {"???", "??", "?", "unknown", "untitled", "tba", "n/a", "multiple unknown"}
     )
@@ -149,7 +143,6 @@ def _assert_identity_invariants(eras):
             assert not key.endswith(" -")
             assert key.strip("\ufe0f\u200d ")
         for song in songs:
-            # An empty key is for placeholders only; residue like "🎖️" from "🎖️ ???" never keys a song.
             assert song.song_key or parser._is_placeholder_name(song.base_name) or not song.base_name.strip()
 
 
@@ -177,8 +170,6 @@ def test_generated_eras_keep_identity_invariants(rows):
     _join_prefixed_songs(era)
     _assert_identity_invariants([era])
 
-
-# --- fix round 1 ---
 
 SYMBOL_ONLY = ["✦", "★", "⁉️", "💿", "✂️"]
 

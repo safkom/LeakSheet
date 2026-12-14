@@ -1,5 +1,3 @@
-"""Exact-output tables for the A7 parser helpers, so a changed constant, slice or
-comparison shows (mutation gate, docs/decisions.md::pyproject.toml::tool.mutmut). Invented data."""
 
 from __future__ import annotations
 
@@ -27,7 +25,6 @@ LINK_KEYS = [
     ("https://i.imgur.gg/abcdefgh-x-y.mp3", ("play", "", "abcdefgh", "https://imgur.gg/api/file/abcdefgh")),
     ("https://i.imgur.gg/abcdefgh.x.mp3", ("play", "", "abcdefgh", "https://imgur.gg/api/file/abcdefgh")),
     ("https://i.imgur.gg/", ("url", "i.imgur.gg", "", "i.imgur.gg?")),
-    # The pixeldrain branch keeps ids the stream resolver cuts or rejects.
     ("https://pixeldrain.com/u/a-b_c.d", ("play", "", "a-b_c.d", PID + "a-b_c.d")),
     ("https://pixeldrain.com/api/file/ab/x", ("play", "", "ab", PID + "ab")),
     ("https://pixeldrain.com/api/file", ("play", "", "", PID)),
@@ -190,8 +187,6 @@ def test_a_join_keeps_the_head_name_and_records_the_alias_once():
     songs = _join("Moon Tape [V1]\nGlass House", "(Glass House) [V2]")
     assert [v.alt_titles for v in songs[0].versions if v.name == "Glass House"] == [[]]
 
-
-# ---- era structure through parse_sheet ----
 
 from leaksheet.models import Era, Section, Song, SongVersion  # noqa: E402
 from leaksheet.parser import (  # noqa: E402
@@ -389,6 +384,6 @@ def test_kept_copy_stops_fuzzy_matching_past_the_cell_budget_but_keeps_exact_and
     typo = f"{0:032x}"[:-1] + "z"
     for n in range(parser._MAX_FUZZY_PER_CELL):
         held.holds(key(f"q{n:031x}"))
-    assert not held.holds(key(typo))  # a typo of the first held id, no budget left
-    assert held.holds(key(f"{3:032x}"[:20]))  # a truncation still matches
-    assert held.holds(key(f"{3:032x}"))  # so does the exact id
+    assert not held.holds(key(typo))
+    assert held.holds(key(f"{3:032x}"[:20]))
+    assert held.holds(key(f"{3:032x}"))

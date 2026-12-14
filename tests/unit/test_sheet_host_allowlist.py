@@ -1,12 +1,3 @@
-"""The /sheet host allowlist.
-
-POST /sheet takes a URL from the caller and fetches it server-side. Without a
-host check the backend is an SSRF sink: cloud metadata (169.254.169.254) and
-RFC1918 hosts are reachable, any internal page holding a <table> comes back
-parsed, and the distinct 400/404/502 mappings make it an internal port
-scanner. The stream and image paths were hardened in the 2026-07-21 pass;
-/sheet never was.
-"""
 
 import pytest
 
@@ -41,16 +32,12 @@ class TestAllowlistMembership:
         assert not sheet_host_allowed(None)
 
     def test_subdomains_are_not_implicitly_allowed(self):
-        # Exact-match only: an attacker-controlled *.google.com subdomain is
-        # not a tracker host.
         assert not sheet_host_allowed("evil.docs.google.com")
 
     def test_drive_host_is_not_a_sheet_host(self):
-        # drive.google.com has no htmlview/sheet path to fetch.
         assert not sheet_host_allowed("drive.google.com")
 
     def test_drive_host_stays_reachable_by_the_image_proxy(self):
-        # The proxy trusts google.com as a parent domain, independent of the seed.
         assert _image_host_allowed("https://drive.google.com/thumbnail?id=abc")
 
     def test_env_escape_hatch(self, monkeypatch):
@@ -81,15 +68,12 @@ class TestAllowlistMembership:
         assert tracker_hosts_are_stale()
 
     def test_an_unset_env_var_allows_no_extra_host(self):
-        # A placeholder default in place of the empty one would whitelist that placeholder.
         assert not sheet_host_allowed("xxxx")
         assert not curated_host_allowed("xxxx")
 
 
 class TestFetcherGuard:
     async def test_metadata_endpoint_rejected(self, monkeypatch):
-        # Stale hosts would normally trigger one TrackerHub refresh; make it a
-        # no-op so this asserts the rejection, not the network.
         async def _noop():
             register_tracker_hosts([])
         monkeypatch.setattr(fetcher, "_refresh_tracker_hosts", _noop)
@@ -118,15 +102,13 @@ class TestFetcherGuard:
         assert calls == [1]
 
     async def test_refresh_self_throttles(self, monkeypatch):
-        # A flood of bogus hosts must not become a flood of feed fetches, so
-        # the throttle lives inside the refresh rather than at its call site.
         fetches = []
 
         def _client():
             fetches.append(1)
             raise AssertionError("should not be reached inside the window")
 
-        register_tracker_hosts([])  # stamps the clock -> not stale
+        register_tracker_hosts([])
         monkeypatch.setattr(fetcher, "_get_sheets_client", _client)
         await fetcher._refresh_tracker_hosts()
         assert fetches == []
@@ -146,21 +128,11 @@ class TestSheetsClientTransport:
 
         monkeypatch.setattr(fetcher, "_sheets_client", None)
         client = fetcher._get_sheets_client()
-        # An allowlisted host must not be able to 30x the fetch into
-        # RFC1918 — the guard runs per hop, at connect.
         assert isinstance(client._transport, PublicOnlyAsyncTransport)
         assert client.follow_redirects
 
 
 class TestHostHarvesting:
-    """Hosts come from the parsed feed rows, not from anything else on the page.
-
-    A regex over hrefs once swept discord.gg, reddit.com and gstatic.com out of
-    the old TrackerHub page furniture, quietly widening what the backend would
-    fetch. The ArtistGrid CSV has no furniture, but the same rule holds: only a
-    row's url field contributes, and a bare sheet id maps to docs.google.com
-    rather than being read as a host.
-    """
 
     FEED = (
         "name,url,credit,links_work,updated,best\n"
@@ -176,19 +148,10 @@ class TestHostHarvesting:
         assert sheet_host_allowed("newone.net")
         assert sheet_host_allowed("docs.google.com")
         assert not sheet_host_allowed("1abcdefghijk")
-        # A row with no name is dropped, so its host never registers.
         assert not sheet_host_allowed("nameless.net")
 
 
 class TestSubPageGuard:
-    """The allowlist has to hold for every tab, not just the URL we were given.
-
-    A workbook's tab URLs come out of the page's own JavaScript
-    (``_discover_page_urls``), so an absolute entry there is written by whoever
-    controls the sheet. The base URL is checked once, up front; before this
-    guard a sub-page could send the fetcher at any public host and have the
-    response parsed and written to the disk cache.
-    """
 
     BASE = "https://docs.google.com/spreadsheets/d/SHEET/htmlview"
 
@@ -197,12 +160,10 @@ class TestSubPageGuard:
             self.BASE, "42", {"42": "https://evil.example/1.html"}
         )
         assert "evil.example" not in url
-        # Falls through to the query form, which is same-host by construction.
         assert url.startswith("https://docs.google.com/")
         assert "gid=42" in url
 
     def test_allowlisted_absolute_tab_url_is_used(self):
-        # Not a seed host, so this proves registration is what admits it.
         register_tracker_hosts(["https://feedonly-tracker.example/"])
         url = fetcher._build_sheet_html_url(
             self.BASE, "42", {"42": "https://feedonly-tracker.example/7.html"}
@@ -225,7 +186,7 @@ class TestSameSite:
         assert fetcher._same_site(host, base)
 
     @pytest.mark.parametrize("host, base", [
-        ("evilx.net", "x.net"),        # suffix without a dot boundary
+        ("evilx.net", "x.net"),
         ("x.net.evil.example", "x.net"),
         ("evil.example", "x.net"),
         (None, "x.net"),

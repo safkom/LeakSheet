@@ -50,7 +50,6 @@ def test_ai_flagged_version_groups_with_its_song_and_keeps_its_badge():
     from leaksheet.parser import parse_sheet
 
     def row(name):
-        # Song row shape the wire fixture uses: era, name, notes, length, date, availability.
         return ["Synth Era", name, "", "3:00", "Jan 1, 2020", "Full (HQ)", "", "", ""]
 
     era = ["2 OG File(s)\n2 Full", "Synth Era", "(01/01/2001) (Start)", "", "", "", "", "", ""]
@@ -100,7 +99,6 @@ def test_artistgrid_csv_best_and_flags_and_order():
         "zed,a,,,,\nab,b,,,,\na_b,c,,,,\nbest,d,Someone,1,0, TRUE \nnotbest,e,,2,,false\n"
     )
     entries = _csv_entries(text)
-    # Best first, then by name compared in lower case.
     assert [e.name for e in entries] == ["best", "a_b", "ab", "notbest", "zed"]
     best = entries[0]
     assert (best.best, best.credit, best.working_links, best.up_to_date) == (True, "Someone", True, False)
@@ -194,7 +192,6 @@ def test_source_labels_come_from_the_line_each_link_closes_on():
         link_lines=[1, 3],
     )
     v = _parse_song_row([_cell("Song"), src], {"name": 0, "sources": 1, "links": 5})
-    # The second link's line is past the text and the third has no line recorded: no label.
     assert [(s.label, s.url) for s in v.sources] == [
         ("Line one", "https://s.example/a"), ("", "https://s.example/b"), ("", "https://s.example/c"),
     ]

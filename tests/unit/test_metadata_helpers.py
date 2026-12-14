@@ -1,4 +1,3 @@
-"""Unit tests for /metadata parsing helpers and the in-memory TTL cache."""
 
 from leaksheet.streaming import TTLCache
 
@@ -10,7 +9,6 @@ from leaksheet.api import (
     _parse_pillows_metadata,
 )
 
-# The delimiter-less blob format pillows.su actually returns.
 PILLOWS_BLOB = (
     "FILE FORMAT INFO:CONTAINER: MPEGCODEC: MPEG 1 Layer 3CODEC PROFILE: CBR"
     "DURATION: 139.8073469387755sBITRATE: 256kbpsSAMPLE RATE: 44100Hz"
@@ -47,7 +45,6 @@ class TestParsePillowsMetadata:
         assert result["lossless"] is False
         assert result["channels"] == 2
         assert result["duration"] == "139.8073469387755s"
-        # "unknown"/"null" values are dropped
         assert "bits_per_sample" not in result
         assert "artist" not in result
         assert "title" not in result
@@ -57,20 +54,16 @@ class TestParsePillowsMetadata:
         assert result["container"] == "FLAC"
         assert result["lossless"] is True
         assert result["bits_per_sample"] == "16"
-        # non-digit channel counts survive as strings
         assert result["channels"] == "stereo"
         assert result["title"] == "Some Song"
 
     def test_empty_input(self):
-        # 2026-07-17: media_kind is always derived (unknown when no signal)
         assert _parse_pillows_metadata("") == {
             "provider": "pillows",
             "media_kind": "unknown",
         }
 
     def test_video_file_flagged(self):
-        """An mp4/H.264 behind an opaque pillows id — the only video signal
-        clients get, since the pillows stream endpoint always says audio/mp4."""
         text = (
             "FILE FORMAT INFO:CONTAINER: MPEG-4CODEC: H.264"
             "CODEC PROFILE: High ProfileDURATION: 212.4s"
@@ -103,7 +96,6 @@ class TestParseImgurMetadata:
         result = _parse_imgur_metadata(
             {"size": 12345, "mimeType": "audio/mpeg", "name": "song.mp3"}
         )
-        # 2026-07-17: media_kind derived from the mime type
         assert result == {
             "provider": "imgur",
             "file_size": 12345,
@@ -117,9 +109,6 @@ class TestParseImgurMetadata:
         assert result["media_kind"] == "video"
 
     def test_live_api_type_key(self):
-        # The real imgur.gg response uses "type", not "mimeType" — reading
-        # only the latter made every live response report media_kind
-        # "unknown" (verified against the live API, 2026-08).
         result = _parse_imgur_metadata(
             {"size": 7899713, "type": "video/mp4", "name": "clip.mp4"}
         )
@@ -141,7 +130,6 @@ class TestDeriveMediaKind:
             assert _derive_media_kind(container, None) == "audio", container
 
     def test_ambiguous_container_is_unknown(self):
-        # mp4/mov hold audio-only m4a files too — container alone can't decide
         for container in ("MPEG-4", "MOV", "Matroska", "WebM"):
             assert _derive_media_kind(container, None) == "unknown", container
 
@@ -181,7 +169,7 @@ class TestTTLCache:
             cache.set(key, str(i))
         now[0] += 1
         cache.set("d", "3")
-        assert cache.get("a") is None  # oldest evicted
+        assert cache.get("a") is None
         assert cache.get("b") == "1"
         assert cache.get("d") == "3"
 
@@ -193,6 +181,6 @@ class TestTTLCache:
         now[0] += 1
         cache.set("b", "2")
         now[0] += 1
-        cache.set("a", "updated")  # existing key: no eviction
+        cache.set("a", "updated")
         assert cache.get("b") == "2"
         assert cache.get("a") == "updated"

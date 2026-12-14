@@ -1,4 +1,3 @@
-"""tests/tools/mutation_diff.py names functions as mutmut does and maps diff hunks to them."""
 
 from pathlib import Path
 

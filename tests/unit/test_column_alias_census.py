@@ -1,4 +1,3 @@
-"""Header spellings the corpus uses: each maps to its field or is deliberately ignored."""
 import pytest
 
 from leaksheet.parser import (
@@ -51,7 +50,6 @@ MISC = [
     ("Track Lenght", "length"),
 ]
 
-# Recurring headers with no wire field (or an art/credit tab's own column): unmapped on purpose.
 IGNORED = [
     "Image", "Use", "Art Type", "Project Type", "Designer", "Tracklist", "BPM", "Key", "Origin",
     "Creator", "Made By", "Price", "Cover", "File Type", "Platform", "Director", "Interviewer",

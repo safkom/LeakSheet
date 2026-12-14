@@ -1,4 +1,3 @@
-"""Zero-width format characters never reach a cell's text (htmlview and Sheets API paths)."""
 
 from __future__ import annotations
 

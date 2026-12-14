@@ -1,10 +1,3 @@
-"""Every module-level regex in leaksheet/ stays linear on hostile 32 KB input.
-
-Spreadsheet cells, page titles and tab names are attacker-controlled and
-uncapped, so one super-linear pattern is a CPU denial of service. This walks
-all compiled patterns instead of pinning them one at a time, so a new
-quadratic pattern fails here the day it is added.
-"""
 import importlib
 import os
 import re
@@ -12,7 +5,6 @@ import time
 
 import pytest
 
-# mutmut routes every call through a trampoline: timing there measures the instrumentation.
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="timed under mutmut")
 
 MODULES = ["leaksheet.config", "leaksheet.models", "leaksheet.parser", "leaksheet.fetcher", "leaksheet.streaming", "leaksheet.api"]
@@ -24,8 +16,6 @@ UNITS = [
 SIZE = 32 * 1024
 BUDGET_S = 0.1
 
-# Used only with .match() at a known position, never .search(): timing them
-# with .search would measure a call the code never makes.
 ANCHORED = {"_OG_QUOTED_NAME_PATTERN", "_SAMPLE_POSSESSIVE_PATTERN"}
 
 
@@ -45,8 +35,6 @@ def test_pattern_is_linear(name, pattern):
     run = pattern.match if name in ANCHORED else pattern.search
     for unit in UNITS:
         text = (unit * (SIZE // len(unit) + 1))[:SIZE]
-        # The "\n!" tail: a `.+$` without DOTALL rescans a long line that ends
-        # before a newline, from every start.
         for probe in (text, "a" + text + "!", text + "\n!"):
             start = time.perf_counter()
             run(probe)

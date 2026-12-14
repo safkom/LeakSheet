@@ -1,6 +1,3 @@
-"""Rewritten fetcher.py regexes give exactly what the old patterns gave (the old ones
-stay here as the oracle), and the functions using them stay linear on hostile names.
-"""
 
 from __future__ import annotations
 
@@ -30,13 +27,6 @@ _ALPHABET = [" ", "a", "Tracker", "-", "PUBLIC", "(x)", "[y]", "()", "[]"]
 
 
 def _random_titles(n: int = 3000):
-    # Whole bracket groups as atomic tokens, not raw '(' '[' chars in
-    # isolation — real tab/tracker names never nest a stray '[' inside a
-    # '(...)' group (or vice versa) the way arbitrary character fuzzing
-    # would. That specific shape is exactly what the S8786 fix changes the
-    # handling of (see the code comment) — it's not a realistic name to hold
-    # as an oracle case, only a synthetic one the old pattern happened to
-    # "match" by scanning straight through the embedded bracket.
     rng = random.Random(20260917)
     for _ in range(n):
         yield "".join(rng.choice(_ALPHABET) for _ in range(rng.randint(0, 10)))
@@ -60,17 +50,10 @@ def test_paren_strip_matches_the_old_pattern():
 
 
 def test_infer_artist_name_still_strips_trailing_parens():
-    # Regression guard: the fix must not change real (non-nested) behavior.
     assert _infer_artist_name("Drake Tracker (reup 12.29.25) - Google Drive") == "Drake"
     assert _infer_artist_name("Playboi Carti Tracker [Official]") == "Playboi Carti"
 
 
-# The oracle test above deliberately never generates a mismatched inner bracket
-# — which is the ONE input shape where the S8786 rewrite and the old pattern
-# disagree, so on its own it proves less than its name suggests. Pin the
-# divergence explicitly, on the NEW expected output, so the behaviour change is
-# a recorded decision rather than a gap. See
-# docs/decisions.md::fetcher.py::paren-strip-s8786.
 @pytest.mark.parametrize(
     ("name", "old_result", "new_result"),
     [

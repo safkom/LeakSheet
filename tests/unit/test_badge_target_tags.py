@@ -1,5 +1,3 @@
-"""Highlight-tab badges against joined, ordered version tags and prefix-joined songs
-(docs/decisions.md::parser.py::_badge_target). Names are invented."""
 import pytest
 
 from leaksheet.models import MiscEntry, Song, SongVersion
@@ -14,15 +12,15 @@ def _song(*tags):
 @pytest.mark.parametrize(
     "tags,entry_tag,expected",
     [
-        (["V1", "V2, Unfinished", "V3"], "V2", 1),  # one part of a joined tag
+        (["V1", "V2, Unfinished", "V3"], "V2", 1),
         (["V1", "V2, Unfinished", "V3"], "Unfinished", 1),
         (["V1", "V2, Unfinished", "V3"], "V3", 2),
-        (["V1", "Music Video, V2"], "V2, Music Video", 1),  # tag order differs
+        (["V1", "Music Video, V2"], "V2, Music Video", 1),
         (["V1", "V2, Music Video"], "Music Video, V2", 1),
-        (["V1", "V2, Music Video"], "music video,  v2", 1),  # case and padding
-        (["V2", "V2, Unfinished"], "V2, Unfinished", 1),  # the exact set beats a subset match
-        (["V2, Unfinished", "V2"], "V2", 1),  # ...and a bare tag beats a superset
-        (["V1", "V2, Unfinished"], "V2, Mix", 0),  # a part the song lacks falls back
+        (["V1", "V2, Music Video"], "music video,  v2", 1),
+        (["V2", "V2, Unfinished"], "V2, Unfinished", 1),
+        (["V2, Unfinished", "V2"], "V2", 1),
+        (["V1", "V2, Unfinished"], "V2, Mix", 0),
         (["V1", "V2"], "V9", 0),
         (["V1", "V2"], None, 0),
         (["V1", "V2"], "", 0),
@@ -44,8 +42,8 @@ def _artist():
 @pytest.mark.parametrize(
     "title,expected",
     [
-        ("⭐ Nova Vale - Moon Tape [V2]", "V2"),  # the prefixed title, as the song stands after the join
-        ("⭐ Nova Vale - Moon Tape", "V2"),  # no tag: the version named so, not the first
+        ("⭐ Nova Vale - Moon Tape [V2]", "V2"),
+        ("⭐ Nova Vale - Moon Tape", "V2"),
         ("⭐ Moon Tape [V1]", "V1"),
         ("⭐ Moon Tape", "V1"),
     ],

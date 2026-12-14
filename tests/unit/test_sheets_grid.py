@@ -1,8 +1,3 @@
-"""extract_grid: a Sheets API v4 sheet becomes the rows extract_table gives for its htmlview.
-
-Each rule here was found by diffing both sources cell by cell on real workbooks
-(docs/decisions.md::parser.py::extract_grid). The fixtures are invented.
-"""
 
 from __future__ import annotations
 
@@ -72,7 +67,6 @@ class TestShape:
         assert _texts(rows) == [["wide", "", "z"]]
 
     def test_rowspan_drops_the_covered_cells_of_later_rows(self):
-        # htmlview omits the <td>s a rowspan covers, so later cells shift left.
         rows = extract_grid(_sheet([["tall", "a", "b"], ["", "c", "d"]], merges=[(0, 2, 0, 1)]))
         assert _texts(rows) == [["tall", "a", "b"], ["c", "d"]]
 
@@ -81,7 +75,6 @@ class TestShape:
         assert _texts(rows) == [["tall", "x"], ["n", "m"]]
 
     def test_a_rowspan_in_a_hidden_row_covers_nothing(self):
-        # htmlview drops the hidden <tr> together with the <td rowspan> in it, so later rows are whole.
         rows = extract_grid(_sheet([["tall", "a"], ["c", "d"]], cols=2, merges=[(0, 2, 0, 1)], hidden_rows={0}))
         assert _texts(rows) == [["c", "d"]]
 
@@ -119,7 +112,6 @@ class TestLinks:
         assert c.link_lines == [0, 2]
 
     def test_run_offsets_count_utf16_units(self):
-        # Each 🎵 is two UTF-16 units: the linked run ends at unit 4, before the line break.
         text = "🎵🎵\nafter"
         cell = {"formattedValue": text, "textFormatRuns": [
             {"format": {"link": {"uri": "https://a.example/x"}}}, {"startIndex": 4, "format": {}}]}
@@ -162,8 +154,6 @@ class TestParity:
 
 
 class TestLinearCost:
-    # The API hands one cell to the parser on the event-loop's thread pool, GIL held:
-    # a quadratic cell stalls every request on the worker.
     def test_a_cell_with_thousands_of_runs_is_linear(self):
         import time
 
@@ -181,7 +171,6 @@ class TestLinearCost:
 
 class TestBounds:
     def test_a_grid_too_large_to_materialize_is_refused(self):
-        # An empty 55 x 18,278 tab is a tiny body that would cost ~1M _Cell objects.
         sheet = _sheet([["a"]], cols=18278, row_count=1000)
         with pytest.raises(ValueError):
             extract_grid(sheet)
@@ -221,7 +210,6 @@ class TestCheckboxes:
 
 
 class TestOmittedFields:
-    # The API drops zero-valued fields, so a merge from A1 has no start indexes.
     def test_a_merge_without_start_indexes_starts_at_the_origin(self):
         rows = extract_grid(_sheet([["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]],
                                    merges=[{"endRowIndex": 3, "endColumnIndex": 2}]))
@@ -242,7 +230,6 @@ class TestOmittedFields:
         assert _texts(rows) == [["a", "b"], ["c", "d"]]
 
     def test_a_hidden_row_without_a_start_index_still_hides_the_merge_below_it(self):
-        # Row 0 is visible, so the rowspan from row 0 (no startRowIndex) covers the hidden row 1 and row 2.
         rows = extract_grid(_sheet([["a", "b"], ["c", "d"], ["e", "f"]], cols=2, hidden_rows={1},
                                    merges=[{"endRowIndex": 3, "endColumnIndex": 1}]))
         assert _texts(rows) == [["a", "b"], ["f"]]
@@ -253,7 +240,6 @@ class TestOmittedFields:
         assert _texts(rows) == [["a", "b"], ["e", "f"], ["g"]]
 
     def test_a_merge_below_a_hidden_first_row_covers_its_own_rows(self):
-        # Only the merge's own first row decides: the hidden row 0 is not the merge's row.
         rows = extract_grid(_sheet([["a", "b"], ["c", "d"], ["e", "f"]], cols=2, hidden_rows={0}, merges=[(1, 3, 0, 1)]))
         assert _texts(rows) == [["c", "d"], ["f"]]
 
@@ -269,7 +255,6 @@ class TestOmittedFields:
 class TestSizeLimit:
     def test_the_limit_is_on_the_cell_count_and_inclusive(self, monkeypatch):
         monkeypatch.setattr(parser, "_MAX_GRID_CELLS", 6)
-        # A body-less grid counts as one row: exactly at the limit is allowed.
         assert extract_grid(_sheet([], cols=6, row_count=0)) == []
         assert extract_grid(_sheet([["a"]], cols=6, row_count=1))
         with pytest.raises(ValueError, match=r"grid of 2 x 6 cells is too large"):
@@ -278,7 +263,6 @@ class TestSizeLimit:
 
 class TestRunOffsets:
     def test_utf16_offsets_count_only_astral_characters_twice(self):
-        # U+FFFF is one unit, U+10000 the first astral character.
         assert _utf16_offsets("a\uffff\U00010000b") == [0, 1, 2, 4, 5]
 
     def test_line_breaks_count_crlf_once(self):

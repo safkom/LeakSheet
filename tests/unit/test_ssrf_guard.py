@@ -1,10 +1,3 @@
-"""Unit tests for the imgur cdnUrl SSRF guard in leaksheet.streaming.
-
-The imgur.gg file-metadata API returns a ``cdnUrl`` that the backend fetches
-server-side; a compromised/poisoned API could point it at an internal host
-(cloud metadata, RFC1918) and turn the proxy into an SSRF pivot. The guard
-requires https and rejects any host that resolves to a non-public address.
-"""
 
 import socket
 
@@ -51,15 +44,8 @@ def test_rejects_non_https(monkeypatch):
 
 def test_allows_public_https(monkeypatch):
     monkeypatch.setattr(streaming.socket, "getaddrinfo", _fake_getaddrinfo("8.8.8.8"))
-    # Public IP, https — must not raise.
     _assert_public_https_url("https://cdn.example/x.mp3", source="test")
 
-
-# ---------------------------------------------------------------------------
-# Redirects: follow_redirects=True lets a public origin 30x to an internal host.
-# The guarded transport checks every hop, so the hop to the internal host never
-# connects; stream_audio only re-checks the final URL's scheme.
-# ---------------------------------------------------------------------------
 
 async def test_transport_rejects_a_redirect_hop_to_a_private_host(monkeypatch):
     async def fake_getaddrinfo(host, port):
@@ -78,7 +64,6 @@ async def test_transport_rejects_a_redirect_hop_to_a_private_host(monkeypatch):
 
 
 def test_stream_client_uses_the_guarded_transport():
-    # stream_audio relies on this for every redirect hop.
     assert isinstance(streaming._get_shared_client()._transport, PublicOnlyAsyncTransport)
 
 
@@ -92,7 +77,7 @@ async def test_redirect_to_plain_http_is_rejected_and_closed():
         resp = await client.send(client.build_request("GET", "https://cdn.example/x"), stream=True)
         with pytest.raises(ValueError, match="non-https"):
             await assert_public_redirect_target(resp, source="test")
-        assert resp.is_closed  # body never relayed
+        assert resp.is_closed
 
 
 async def test_https_final_url_passes_without_a_dns_lookup(monkeypatch):
@@ -107,7 +92,6 @@ async def test_https_final_url_passes_without_a_dns_lookup(monkeypatch):
 
 
 async def test_gdrive_request_asks_for_identity_encoding(monkeypatch):
-    # Drive bytes are relayed under the upstream's Content-Length/Content-Range.
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -123,8 +107,6 @@ async def test_gdrive_request_asks_for_identity_encoding(monkeypatch):
 
 
 async def test_transport_blocks_literal_private_ip():
-    # The connect-time transport guard rejects a literal private/loopback host
-    # before any socket is opened (defence against DNS-rebind / direct SSRF).
     transport = PublicOnlyAsyncTransport()
     async with httpx.AsyncClient(transport=transport) as client:
         with pytest.raises(httpx.ConnectError, match="non-public"):
@@ -132,8 +114,6 @@ async def test_transport_blocks_literal_private_ip():
 
 
 async def test_transport_wraps_dns_failure_as_connect_error(monkeypatch):
-    # A DNS blip (socket.gaierror) must surface as an httpx error: raw, it slipped past
-    # /sheet's `except httpx.HTTPError` and became a 500 "Internal error".
     def dns_down(*_args, **_kwargs):
         raise socket.gaierror(-3, "Temporary failure in name resolution")
 
@@ -156,7 +136,6 @@ async def test_transport_retries_a_transient_dns_failure_once(monkeypatch):
     monkeypatch.setattr(streaming, "_DNS_RETRY_DELAY_S", 0)
     monkeypatch.setattr(streaming.socket, "getaddrinfo", flaky)
     async with httpx.AsyncClient(transport=PublicOnlyAsyncTransport()) as client:
-        # The retry's answer is the one vetted: a private address, refused before connecting.
         with pytest.raises(httpx.ConnectError, match="non-public"):
             await client.get("https://tracker.example/x")
     assert len(calls) == 2
@@ -179,7 +158,6 @@ async def test_transport_does_not_retry_a_missing_host(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_dns_lookups_do_not_use_the_default_executor(monkeypatch):
-    """A resolver stall must not starve to_thread callers (cache reads, health I/O)."""
     import threading
 
     names = []
@@ -191,9 +169,6 @@ async def test_dns_lookups_do_not_use_the_default_executor(monkeypatch):
     monkeypatch.setattr(streaming.socket, "getaddrinfo", fake)
     await streaming._getaddrinfo("example.com", 443)
     assert names[0].startswith("dns")
-
-
-# --- mutation-killing: exact guard decisions, messages, client limits, headers ---------------
 
 
 def test_the_resolved_host_is_the_one_looked_up_and_named_with_its_address(monkeypatch):
@@ -265,14 +240,14 @@ def _resp(status, ct=None):
 
 def test_check_stream_response_status_and_content_type_rules():
     check = streaming._check_stream_response
-    assert check(_resp(403), True) is None  # a private gdrive file is relayed
+    assert check(_resp(403), True) is None
     for status, allow in ((403, False), (404, True), (417, False)):
         with pytest.raises(streaming.UpstreamStatusError) as err:
             check(_resp(status), allow)
         assert err.value.status_code == status
         assert str(err.value) == f"Upstream returned {status}"
-    assert check(_resp(416, "text/html"), False) is None  # relayed as a real 416
-    assert check(_resp(200), False) is None  # no content-type at all
+    assert check(_resp(416, "text/html"), False) is None
+    assert check(_resp(200), False) is None
     assert check(_resp(206, "audio/mpeg"), False) is None
     with pytest.raises(streaming.NonMediaError, match="non-audio content: text/html"):
         check(_resp(200, "text/html"), False)
@@ -306,7 +281,7 @@ async def test_stream_audio_sends_a_streaming_get_with_its_headers_and_checks_th
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True)
     monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
-    async with asyncio.timeout(5):  # a non-streaming send would read the endless body
+    async with asyncio.timeout(5):
         resp = await streaming.stream_audio("https://api.pillows.su/api/get/abc", range_header="bytes=1-")
     await resp.aclose()
     (req,) = seen

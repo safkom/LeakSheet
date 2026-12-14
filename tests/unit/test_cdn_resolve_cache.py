@@ -1,17 +1,3 @@
-"""Tests for the imgur.gg / krakenfiles.com CDN-URL resolve cache.
-
-Both resolvers used to run on EVERY client range request. AVPlayer opens a
-track with a `bytes=0-1` probe followed by chunk fetches, so a single play cost
-several extra HTTPS round-trips to imgur's API (~750ms each, measured) plus
-three DNS lookups apiece. On a 164MB lossless file that was the difference
-between "slow" and "never starts".
-
-Also pins the fallback bug: the retry loop caught only httpx.HTTPError, so the
-ValueError raised by the SSRF pre-flight (including for a transient DNS
-failure) escaped and the temp.imgur.gg fallback never ran.
-
-Nothing here touches the network — the shared httpx client is monkeypatched.
-"""
 
 from __future__ import annotations
 
@@ -25,14 +11,12 @@ import leaksheet.streaming as streaming
 
 @pytest.fixture(autouse=True)
 def _skip_ssrf_check(monkeypatch):
-    """The pre-flight does a real getaddrinfo; neutralise it by default."""
     monkeypatch.setattr(
         streaming, "_assert_public_https_url", lambda url, source="": None
     )
 
 
 class _FakeClient:
-    """Counts GETs and replays scripted responses keyed by URL."""
 
     def __init__(self, responses: dict[str, object]):
         self.responses = responses
@@ -73,7 +57,6 @@ class TestImgurResolveCache:
         client = _install(monkeypatch, _FakeClient({API: {"cdnUrl": CDN}}))
         for _ in range(5):
             assert await streaming.resolve_imgur_cdn_url(API) == CDN
-        # This is the whole point: one API call for five range requests.
         assert client.calls == [API]
 
     @pytest.mark.asyncio
@@ -86,7 +69,6 @@ class TestImgurResolveCache:
 
     @pytest.mark.asyncio
     async def test_failures_are_not_cached(self, monkeypatch):
-        # A 404 on both hosts must not poison the entry — the next play retries.
         _install(monkeypatch, _FakeClient({}))
         with pytest.raises(ValueError):
             await streaming.resolve_imgur_cdn_url(API)
@@ -102,13 +84,6 @@ class TestImgurFallback:
 
     @pytest.mark.asyncio
     async def test_falls_back_when_the_ssrf_check_raises(self, monkeypatch):
-        """The regression this file exists for.
-
-        `_assert_public_https_url` raises ValueError — including for a plain
-        DNS failure. The loop caught only httpx.HTTPError, so that escaped and
-        temp.imgur.gg was never tried. Seen in production as four 502s during
-        a transient container DNS outage.
-        """
         client = _install(
             monkeypatch,
             _FakeClient({API: {"cdnUrl": CDN}, TEMP_API: {"cdnUrl": CDN}}),
@@ -136,7 +111,6 @@ class TestImgurFallback:
 
 
 class TestSingleFlight:
-    """Two *simultaneous* cold requests for the same key resolve once, not twice."""
 
     @pytest.mark.asyncio
     async def test_concurrent_imgur_resolves_hit_the_api_once(self, monkeypatch):
@@ -165,11 +139,10 @@ class TestSingleFlight:
 
         assert await first == CDN
         assert await second == CDN
-        assert client.calls == [API]  # not [API, API]
+        assert client.calls == [API]
 
     @pytest.mark.asyncio
     async def test_a_failed_resolve_is_not_left_in_flight(self, monkeypatch):
-        # A cold resolve that fails must not wedge later callers forever.
         _install(monkeypatch, _FakeClient({}))
         with pytest.raises(ValueError):
             await streaming.resolve_imgur_cdn_url(API)
@@ -198,10 +171,6 @@ class TestSingleFlight:
     async def test_a_cancelled_waiter_does_not_break_the_shared_resolve(
         self, monkeypatch
     ):
-        # AVPlayer abandons range requests routinely. A caller that goes away
-        # must not cancel the resolve the remaining callers are waiting on:
-        # awaiting the shared handle unshielded used to cancel it from under
-        # them, and the resolve then died with InvalidStateError.
         started, release = asyncio.Event(), asyncio.Event()
         client = self._slow_client(monkeypatch, started, release)
 
@@ -219,9 +188,6 @@ class TestSingleFlight:
     async def test_a_cancelled_first_caller_does_not_cancel_the_others(
         self, monkeypatch
     ):
-        # The mirror case: the caller that happened to start the resolve goes
-        # away. Its CancelledError used to be handed to every other waiter,
-        # unwinding requests that were never cancelled.
         started, release = asyncio.Event(), asyncio.Event()
         client = self._slow_client(monkeypatch, started, release)
 
@@ -234,7 +200,6 @@ class TestSingleFlight:
 
         assert await second == CDN
         assert client.calls == [API]
-        # And the winning value still lands in the cache for the next caller.
         assert streaming._cdn_url_cache.get(API) == CDN
 
 
@@ -259,7 +224,6 @@ class TestKrakenResolveCache:
 
 
 class TestResolverUpstreamStatus:
-    """A 4xx from the kraken page or the imgur API is the host answering about one file."""
 
     KRAKEN_VIEW = "https://krakenfiles.com/view/WS7wzkrklJ/file.html"
 
@@ -286,7 +250,7 @@ class TestResolverUpstreamStatus:
     @pytest.mark.parametrize(("statuses", "expected"), [
         ((451, 451), 451),
         ((401, 403), 403),
-        ((404, 451), 404),  # a relayed status beats the others: 429 > 410 > 404
+        ((404, 451), 404),
         ((451, 429), 429),
     ])
     async def test_imgur_4xx_on_every_host_keeps_a_code(self, monkeypatch, statuses, expected):
@@ -308,7 +272,6 @@ class TestResolverUpstreamStatus:
         self._serve(monkeypatch, lambda request: httpx.Response(200, content=body()))
         with pytest.raises(ValueError):
             await streaming.resolve_imgur_cdn_url(API)
-        # imgur.gg and its temp fallback are each read once, up to the cap.
         assert len(read) * 65536 <= 2 * (streaming._SCRAPER_READ_CAP + 65536)
 
     @pytest.mark.asyncio
@@ -327,14 +290,11 @@ class TestResolverUpstreamStatus:
         self._serve(monkeypatch, lambda request: httpx.Response(200, json={"name": "x"}))
         with pytest.raises(ValueError) as exc:
             await streaming.resolve_imgur_cdn_url(API)
-        # An API answer without a cdnUrl is a resolver failure, not a media verdict.
         assert not isinstance(exc.value, streaming.NonMediaError)
 
 
 @pytest.mark.asyncio
 async def test_a_shared_resolve_never_runs_on_a_private_override_client(monkeypatch):
-    """The prober closes its client after its round; a resolve joined by user requests
-    must not be bound to it."""
     seen = []
 
     async def resolve() -> str:

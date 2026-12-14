@@ -63,7 +63,7 @@ def test_entry_lock_excludes_across_processes():
                 fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
         release.set()
         proc.join(10)
-        with _entry_lock(key):  # free again once the holder exits
+        with _entry_lock(key):
             pass
     finally:
         release.set()

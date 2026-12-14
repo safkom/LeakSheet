@@ -1,6 +1,3 @@
-"""Rewritten parser regexes give exactly what the old patterns gave; the old ones stay
-here as the oracle. tests/unit/test_regex_linear.py times every compiled pattern.
-"""
 
 from __future__ import annotations
 

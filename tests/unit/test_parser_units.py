@@ -1,10 +1,3 @@
-"""Pure-function unit tests for the parser and model helpers.
-
-Extracted from the old monolithic tests/test_parser.py — everything here uses
-inline data or public helpers only (no gitignored Trackers/ dumps), so it runs
-in the default offline gate. The tracker-integration assertions that need real
-dumps live in tests/quality/ behind the ``accuracy`` marker.
-"""
 
 from __future__ import annotations
 
@@ -83,18 +76,12 @@ class TestExtractVersionTag:
         assert extract_version_tag("DRONES. [V1-V?](prod. Sounwave)") == ("V1-V?", "DRONES. (prod. Sounwave)")
 
     @pytest.mark.parametrize("raw,expected", [
-        # Left in the title, the tag kept the row out of its song's version group.
         ("Glass City [V2-V??]", ("V2-V??", "Glass City")),
         ("Glass City [V5-??]", ("V5-??", "Glass City")),
     ])
     def test_version_range_unknown_upper_repeated_marks(self, raw, expected):
         assert extract_version_tag(raw) == expected
 
-    # The families below were absent until 2026-08 and account for ~2,400 rows
-    # across the cached trackers. Leaving them out did two things: the tag
-    # stayed in the displayed title, AND _add_version_to_era groups on the
-    # tag-stripped name, so "90210 [Demo 8]" and "90210 [Demo 9]" became two
-    # separate songs instead of two versions of one.
     @pytest.mark.parametrize("raw,tag,base", [
         ("90210 [Demo 8]", "Demo 8", "90210"),
         ("Dis Side [Demo]", "Demo", "Dis Side"),
@@ -113,7 +100,7 @@ class TestExtractVersionTag:
         assert extract_version_tag(raw) == (tag, base)
 
     @pytest.mark.parametrize("raw", [
-        "Track [Mixtape]",   # "Mix [A-Z]" must not eat a longer word
+        "Track [Mixtape]",
         "Track [Deluxe]",
         "Track [Snippet]",
         "Track [2019]",
@@ -131,7 +118,6 @@ class TestExtractVersionTag:
         assert extract_version_tag("For Real[Song 2]") == ("Song 2", "For Real")
 
     def test_collaboration_brackets_not_matched(self):
-        """[Kanye West Collaborations] is a section label, not a version tag."""
         assert extract_version_tag("Unknown [Kanye West Collaborations]") == (
             None, "Unknown [Kanye West Collaborations]"
         )
@@ -162,7 +148,6 @@ class TestEraMatchKey:
 
 
 class TestFetcherHelpers:
-    """Fetcher helper functions (no network required)."""
 
     def test_infer_artist_name(self):
         from leaksheet.fetcher import _infer_artist_name
@@ -183,7 +168,6 @@ class TestFetcherHelpers:
 
 
 class TestEraStatsParsing:
-    """Structured parsing of era stats metadata (pure — no fixtures)."""
 
     def test_parse_era_stats_basic(self):
         from leaksheet.models import parse_era_stats
@@ -205,28 +189,18 @@ class TestEraStatsParsing:
         from leaksheet.models import parse_era_stats
         raw = "1 Total Full\n0 OG File\n0 Partial / Cut\n0 Snippet\n3 Unavailable"
         stats = parse_era_stats(raw)
-        # "Total Full" lands in its own field, not aliased onto `full` — the
-        # two wordings don't mean the same thing (see below).
         assert stats.total_full == 1
         assert stats.full == 0
         assert stats.unavailable == 3
         assert stats.total == 4
 
     def test_total_full_already_counts_the_og_files(self):
-        """The Carti wording is an aggregate; the plain wording is a peer.
-
-        Adding og_files on top of "Total Full" inflated every affected era —
-        Die Lit reported 338 against 207 real versions. Verified across all 29
-        "Total Full" eras in the fixtures: summed |stats.total - actual| falls
-        from 568 to 28 when og_files is excluded.
-        """
         from leaksheet.models import parse_era_stats
         carti = parse_era_stats(
             "141 Total Full\n131 OG File\n6 Partial / Cut\n22 Snippet\n38 Unavailable"
         )
-        assert carti.total == 141 + 6 + 22 + 38  # og_files NOT added
+        assert carti.total == 141 + 6 + 22 + 38
 
-        # Plain "Full" is a separate category and still sums with OG File.
         plain = parse_era_stats("3 OG File(s)\n10 Full\n2 Tagged\n1 Snippet(s)")
         assert plain.full == 10
         assert plain.total_full == 0
@@ -234,7 +208,6 @@ class TestEraStatsParsing:
 
 
 class TestTrackerStatsParsing:
-    """Global tracker-stats parsing (pure — no fixtures)."""
 
     def test_parse_tracker_stats_basic(self):
         from leaksheet.models import parse_tracker_stats
@@ -382,8 +355,6 @@ class TestSongCreditParsing:
 
 
 class TestSongBadgePrecedence:
-    """A song with several differently-badged versions must report the most
-    significant badge, not whichever version happens to come first."""
 
     def _song(self, *badges):
         from leaksheet.models import Badge, Song, SongVersion
@@ -397,7 +368,6 @@ class TestSongBadgePrecedence:
 
     def test_positive_badge_outranks_worst(self):
         from leaksheet.models import Badge
-        # Ye "Hurricane" (DONDA [V3]): worst comes first, special later.
         assert self._song("worst", None, "special").badge == Badge.SPECIAL
 
     def test_grail_outranks_best(self):
@@ -426,8 +396,6 @@ class TestSongBadgePrecedence:
     def test_multiple_alt_titles(self):
         from leaksheet.models import parse_song_credits
         c = parse_song_credits("I'm Him\n(prod. Hykeem Carter)\n(I'm The Man, Thank God)")
-        # 2026-07-17 (PR #10): comma-separated parenthetical aliases split into
-        # individual alt titles — see TestCommaAltTitles for the stay-whole guards.
         assert c.title == "I'm Him"
         assert c.producers == "Hykeem Carter"
         assert c.alt_titles == ["I'm The Man", "Thank God"]
@@ -471,12 +439,6 @@ class TestSongBadgePrecedence:
 
 
 class TestBracketStyleCredits:
-    """Bracket-delimited credits — the Travis Scott tracker's house style.
-
-    Before this was supported, every '[prod. X]' line fell through to
-    alt_titles and the app rendered it as 'aka [prod. Allen Ritter]'
-    (1097 of 1311 Travis versions).
-    """
 
     def test_bracket_prod(self):
         from leaksheet.models import parse_song_credits
@@ -512,24 +474,17 @@ class TestBracketStyleCredits:
 
     def test_version_tag_is_not_a_credit(self):
         from leaksheet.models import parse_song_credits
-        # Bracket support must not touch [V1] / [Demo 8] / [Clean] tags.
         c = parse_song_credits("Dis Side [Demo]\n[prod. Ging]")
         assert c.title == "Dis Side [Demo]"
         assert c.producers == "Ging"
 
     def test_mismatched_delimiters_still_parse(self):
         from leaksheet.models import parse_song_credits
-        # Hand-typed sheets mix the styles by accident — three such rows
-        # exist on the live Travis tracker ("[prod. Travis Scott)").
         assert parse_song_credits("Song\n[prod. Nobody)").producers == "Nobody"
         assert parse_song_credits("Song\n(prod. Nobody]").producers == "Nobody"
 
     def test_semicolon_separates_credits_in_one_group(self):
         from leaksheet.models import parse_song_credits
-        # The Travis tracker packs several credits into one group. ';' was not
-        # a delimiter anywhere, so `ref` swallowed the whole body up to the
-        # closer and `feat` — not being bracket-prefixed — matched nothing.
-        # Real cell, Owl Pharaoh era.
         c = parse_song_credits(
             "Kanye West - No No No No\n"
             "(ref. Travis Scott; feat. 2 Chainz & The-Dream)\n"
@@ -543,23 +498,17 @@ class TestBracketStyleCredits:
 
     def test_comma_separates_credits_only_when_a_keyword_follows(self):
         from leaksheet.models import parse_song_credits
-        # A comma inside a name list belongs to the value…
         assert parse_song_credits("X\n(feat. Rhymefest, Kanye West)").featuring == (
             "Rhymefest, Kanye West"
         )
-        # …but one before another keyword separates two credits.
         c = parse_song_credits("X\n(prod. A & B, ref. C)")
         assert c.producers == "A & B"
         assert c.refs == "C"
 
     def test_keyword_must_open_the_group(self):
         from leaksheet.models import parse_song_credits
-        # Otherwise "(Some Title, prod. X)" would lose its title half, and
-        # "(Remix)" would need special-casing.
         c = parse_song_credits("Song\n(Some Alias, prod. X)")
         assert c.producers is None
-        # The group survives as an alt title; the comma splitting there is
-        # _split_alt_aliases' pre-existing behaviour for alias lists.
         assert c.alt_titles == ["Some Alias", "prod. X"]
 
     def test_prod_spelling_variants(self):
@@ -578,24 +527,14 @@ class TestBracketStyleCredits:
 
     def test_wrapped_credit_list_is_parsed(self):
         from leaksheet.models import parse_song_credits
-        # A credit list that wraps across a <br> IS parsed, because the line
-        # ends with a list separator. This reverses an earlier decision that
-        # refused newlines outright on the grounds that only one Travis row
-        # needed it. This rule alone accounts for ~46 rows in the corpus; the
-        # bulk of leaked credits were unbracketed lines, handled separately
-        # by _harvest_bare_credit.
         c = parse_song_credits("Song\n[prod. TM88,\nMacnificent]")
         assert c.producers == "TM88, Macnificent"
         assert c.alt_titles == []
 
     def test_bare_unbracketed_credit_lines_are_harvested(self):
         from leaksheet.models import parse_song_credits
-        # 1,312 credits across the corpus sat in alt_titles because the sheet
-        # never bracketed them. The keyword must OPEN the line, so a real
-        # title is untouched.
         assert parse_song_credits("Song\nProd.by Bighead").producers == "Bighead"
         assert parse_song_credits("Song\nref. MNEK").refs == "MNEK"
-        # Missing opening bracket (a real typo on the Ye tracker).
         assert parse_song_credits("Song\nprod. Jermaine Dupri)").producers == "Jermaine Dupri"
 
     def test_bare_credit_rule_does_not_eat_real_titles(self):
@@ -608,8 +547,6 @@ class TestBracketStyleCredits:
 
     def test_unclosed_credit_still_does_not_swallow_alt_titles(self):
         from leaksheet.models import parse_song_credits
-        # No dangling separator, so the group ends at the newline exactly as
-        # before and the alt title below it survives intact.
         c = parse_song_credits("Song\n(prod. X\nReal Alt Title (Remix)")
         assert "Real Alt Title" in " ".join(c.alt_titles)
 
@@ -621,14 +558,6 @@ class TestBracketStyleCredits:
 
 
 class TestUnclosedCreditBrackets:
-    """A bracket the maintainer opened and never closed is still a credit.
-
-    _CREDIT_GROUP_RE needs the closer, so "(prod.SlimeOnTheTRack" fell through
-    whole and landed in alt_titles, where it reads as an alternative song title
-    and the producer is lost. 1,086 name cells across the captured corpus carry
-    an unclosed credit opener; 608 alt_titles were really credits, 505 of them
-    on one tracker.
-    """
 
     def _c(self, raw):
         from leaksheet.models import parse_song_credits
@@ -647,8 +576,6 @@ class TestUnclosedCreditBrackets:
         assert c.producers == "BoogzDaBeast, Nascent, MIKE DEAN"
 
     def test_collaboration_is_allowed_once_a_bracket_opened_it(self):
-        """"with" is ambiguous bare — plenty of songs are titled "With Or
-        Without You" — but not after a bracket."""
         c = self._c("Song\n(with Go Getters")
         assert (c.collaboration, c.alt_titles) == ("Go Getters", [])
 
@@ -665,18 +592,10 @@ class TestUnclosedCreditBrackets:
         assert c.alt_titles == ["Alt Title"]
 
     def test_dangling_by_is_not_a_producer(self):
-        """"(prod.by" with no name left the filler word standing as the
-        producer — 443 values across the corpus read "by"."""
         c = self._c("Talkin Shit\n(prod.by")
         assert c.producers is None
 
     def test_a_valueless_credit_line_is_still_consumed(self):
-        """It names no producer, but it is not an alternative title either.
-
-        Sending it back to alt_titles also dropped the SONG: a row with no
-        credit and no other data reads as a section label, so 30 real tracks on
-        one tracker were being filed as labels instead of songs.
-        """
         c = self._c("Talkin Shit\n(prod.by")
         assert c.alt_titles == []
 
@@ -686,19 +605,10 @@ class TestUnclosedCreditBrackets:
         assert self._c("X (produced by Mike Dean)").producers == "Mike Dean"
 
     def test_the_trackers_own_unknown_notation_is_kept(self):
-        """"???" is how these sheets write "producer unknown". It is content."""
         assert self._c("X\n(prod. ???").producers == "???"
 
 
 class TestWrappedCreditLists:
-    """A credit list that wraps immediately after its keyword.
-
-    The group regex allowed a continuation line only after a comma or an
-    ampersand. Sheets wrap right after the keyword just as often —
-    "(prod. \\nLondon On Da Track)" — so the group never matched, the names
-    ended up in alt_titles with a stray ")" attached, and the credit was lost.
-    37 name cells corpus-wide.
-    """
 
     def _c(self, raw):
         from leaksheet.models import parse_song_credits
@@ -719,22 +629,12 @@ class TestWrappedCreditLists:
         assert c.producers == "A, B & C"
 
     def test_a_wrapped_group_that_is_not_a_credit_is_left_alone(self):
-        """Widening what the group can MATCH is only safe because take_group
-        hands back a non-credit group verbatim."""
         c = self._c("Song\n(Some Title.\nMore Title)")
         assert c.producers is None
         assert c.alt_titles == ["(Some Title.", "More Title)"]
 
 
 class TestGluedFeatureKeyword:
-    """"feat."/"ft." with no space before the name.
-
-    The featuring keyword required whitespace after the dot while the producers
-    keyword already accepted the glued form, so "(feat.Dc2trill, Draft Day &
-    Lil Yachty)" parsed as part of the title. Giving featuring the same
-    dot-or-space rule also reaches "(Ft.)" — an empty credit the sheets leave
-    behind — which was riding along in 74 song titles.
-    """
 
     def _c(self, raw):
         from leaksheet.models import parse_song_credits
@@ -770,13 +670,6 @@ class TestGluedFeatureKeyword:
 
 
 class TestAdditionalAndCoProduction:
-    """"(add. prod. X)" and "(co-prod. Y)" open with neither keyword.
-
-    take_group requires the group's first part to open with a credit keyword,
-    so these were handed back whole and the credit stayed inside the title —
-    145 name cells corpus-wide, A$AP Rocky's entire Purple Swag family among
-    them.
-    """
 
     def _c(self, raw):
         from leaksheet.models import parse_song_credits
@@ -803,8 +696,6 @@ class TestAdditionalAndCoProduction:
         "Addicted (prod. X)",
     ])
     def test_a_title_starting_with_co_or_add_is_untouched(self, raw):
-        # The prefix must be followed by "prod", so these keep their own
-        # producer credit and their own title.
         assert self._c(raw).title == raw.split(" (")[0]
 
     def test_a_non_production_add_group_is_left_alone(self):
@@ -814,12 +705,6 @@ class TestAdditionalAndCoProduction:
 
 
 class TestAliasLabelStripping:
-    """Some trackers label the alias line rather than just writing it.
-
-    Travis uses "(AKA: iLLamerica)" on 220 of its 259 alias lines. The field
-    IS the alias, so the label is redundant — and a client that prefixes its
-    own "aka" rendered it twice ("aka AKA: iLLamerica").
-    """
 
     def test_aka_label_dropped(self):
         from leaksheet.models import parse_song_credits
@@ -836,7 +721,6 @@ class TestAliasLabelStripping:
 
     def test_label_is_dropped_before_the_comma_split(self):
         from leaksheet.models import parse_song_credits
-        # Otherwise the first alias keeps the label and the rest don't.
         assert parse_song_credits(
             "X\n(AKA: First Name, Second Name)"
         ).alt_titles == ["First Name", "Second Name"]
@@ -1017,7 +901,6 @@ class TestLinkCleaning:
 
 
 class TestLinkSplitting:
-    """One wire link per URL when a cell holds several."""
 
     A = "https://pillows.su/f/a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
     B = "https://pillows.su/f/b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
@@ -1208,15 +1091,6 @@ class TestSlashEraRegistration:
 
 
 class TestCommaAltNameRegistration:
-    """Comma-separated aliases inside one parenthetical alt line must register
-    as individual fallback keys (ported from PR #10).
-
-    Era headers like "Narcissist\\n(Mollyworld, Balaclava Era)" keep the whole
-    parenthetical as ONE alt name, so only the composite key is registered. A
-    song row referencing a single alias ("Mollyworld") then misses every lookup
-    tier and gets positionally mis-assigned. Parts must resolve via the fallback
-    dict — never the primary map, so a genuine standalone era keeps priority.
-    """
 
     @staticmethod
     def _register(era_name, alt_names, primary, fallback):
@@ -1254,9 +1128,6 @@ class TestCommaAltNameRegistration:
         assert "000 days" not in fallback
 
     def test_numeric_alias_in_mixed_list_splits(self):
-        """Real Carti case: WE DON'T DIAL 911 declares "14*29, 1429, Trippie
-        Redd EP" — numeric aliases are genuine and must register, as long as
-        the list has at least one lettered alias."""
         primary, fallback = {}, {}
         era = self._register(
             "WE DON'T DIAL 911", ["14*29, 1429, Trippie Redd EP"], primary, fallback
@@ -1266,8 +1137,6 @@ class TestCommaAltNameRegistration:
         assert fallback.get("14*29") is era
 
     def test_single_alias_row_routes_to_declaring_era(self):
-        """End-to-end: a row referencing one alias of a comma list lands in
-        the era that declared the alias, not the positional current era."""
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1286,8 +1155,6 @@ class TestCommaAltNameRegistration:
 
 
 class TestCommaAltTitles:
-    """Song-level alt-title lines with comma-separated aliases must split
-    (ported from PR #10)."""
 
     def test_comma_separated_alt_titles_split(self):
         from leaksheet.models import parse_song_credits
@@ -1322,8 +1189,6 @@ class TestCommaAltTitles:
 
 
 class TestSongKey:
-    """Songs carry a stable normalized song_key for cross-era linkage
-    (ported from PR #10)."""
 
     def test_song_match_key_normalizes(self):
         from leaksheet.parser import _song_match_key
@@ -1378,15 +1243,6 @@ class TestSongKey:
 
 
 class TestPositionalFuzzyPrior:
-    """A row-era abbreviation that fuzzy-matches its OWN header must never be
-    stolen by a higher-scoring sibling era (2026-07-20 review, 50 Cent).
-
-    Real case: the "Get Rich Or Die Tryin' Soundtrack" header's song rows use
-    era="Get Rich Or Die Tryin' OST". Global fuzzy scored the main "Get Rich
-    Or Die Tryin'" era 1.0 (4/4 words) vs the Soundtrack era's 0.8 (4/5), so
-    all OST songs were misattributed and the Soundtrack era starved (stats
-    claim songs, 0 parsed).
-    """
 
     HTML = (
         "<table>"
@@ -1407,16 +1263,11 @@ class TestPositionalFuzzyPrior:
         assert by_name["Get Rich Or Die Tryin' Soundtrack"] == ["Pearly Gates", "Gangsta Shit"]
 
     def test_first_row_fuzzy_then_exact_via_fallback(self):
-        # Only the FIRST abbreviated row needs fuzzy — the positional match
-        # registers the abbreviation in the fallback dict, so subsequent rows
-        # resolve exactly.
         from leaksheet.parser import parse_sheet
         artist = parse_sheet(self.HTML, "Test")
         assert artist.parse_metadata.fuzzy_matched_rows == 1
 
     def test_global_fuzzy_still_works_without_positional_context(self):
-        """A row far from its era (different current era, no positional link)
-        still resolves via the global fuzzy search."""
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1432,14 +1283,8 @@ class TestPositionalFuzzyPrior:
 
 
 class TestSiblingEraKeyCollision:
-    """Version-tagged / slash-named sibling eras share a stripped key; bare
-    rows under each header must stay with THEIR header, not the first sibling
-    that registered the key (2026-07-20 review: Glocky, NBA Youngboy — every
-    later sibling era starved while the first collected all their songs)."""
 
     def test_version_tagged_siblings_keep_their_rows(self):
-        # Glocky class: "Fre3$tyle [V2]" and "[V3]" eras both strip to
-        # "fre3$tyle"; rows under [V3] carry the bare name.
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1456,8 +1301,6 @@ class TestSiblingEraKeyCollision:
         assert by_name["Fre3$tyle [V3]"] == ["Song B"]
 
     def test_slash_named_siblings_keep_their_rows(self):
-        # NBA Youngboy class: several headers alias "38 Baby 2" via slash
-        # parts; bare rows under each must not all route to the first.
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1474,8 +1317,6 @@ class TestSiblingEraKeyCollision:
         assert by_name["38 Baby 2 [V3] / Post"] == ["Pain Reliever"]
 
     def test_rows_far_from_their_era_still_resolve_globally(self):
-        # A bare row NOT under any related header keeps the registration-order
-        # behavior (first sibling owns the key).
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1492,8 +1333,6 @@ class TestSiblingEraKeyCollision:
 
 
 class TestVersionTaggedRowsFindTheirSibling:
-    """A row whose era value carries a version tag belongs to the sibling era with
-    that tag, not to the current header that merely shares the stripped key."""
 
     HEADERS = {
         "stats": "<tr><td>1 Full</td><td>Moon Tape {tag}</td><td></td><td></td></tr>",
@@ -1521,12 +1360,9 @@ class TestVersionTaggedRowsFindTheirSibling:
         artist = parse_sheet(html, "Test")
         v1, v2 = (e for e in artist.eras if e.name.startswith("Moon Tape"))
         assert [s.base_name for s in v1.songs] == ["Song A", "Song B"]
-        # A bare row keeps the positional prior; a far tagged row still finds its era.
         assert [s.base_name for s in v2.songs] == ["Song C", "Song D", "Song E"]
 
     def test_rows_after_a_hop_stay_with_their_header(self):
-        # The hop is per row: a bare row and a blank-era row right after it keep the
-        # positional prior, so the V2 header is not emptied and merged away.
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1544,8 +1380,6 @@ class TestVersionTaggedRowsFindTheirSibling:
         assert by_name == {"Moon Tape [V1]": ["Song A", "Song B"], "Moon Tape [V2]": ["Song C", "Song D"]}
 
     def test_nearest_same_tag_era_wins(self):
-        # Repeated headers: a tagged row goes to the latest era with its tag, and an
-        # extra tag ("[V1] [Alt]") is a different era from the plain "[V1]".
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1570,8 +1404,6 @@ class TestVersionTaggedRowsFindTheirSibling:
         ]
 
     def test_emptied_sibling_header_does_not_rename_its_merge_target(self):
-        # Every row under the V10 header is tagged V1, so the empty V10 stub merges
-        # into V1; V1 keeps its own name rather than the longer stub name.
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -1589,8 +1421,6 @@ class TestVersionTaggedRowsFindTheirSibling:
 
 
 class TestTaggedNameRowHeadsAnEra:
-    """A single-line Name-column row carrying a version tag ("Moon Tape [V3]") is an era
-    heading when the rows below name that tag, and a section otherwise."""
 
     HEAD = "<table><tr><td>Era</td><td>Name</td><td>Notes</td><td>Quality</td><td>Link(s)</td></tr>"
 
@@ -1615,7 +1445,6 @@ class TestTaggedNameRowHeadsAnEra:
             self._song("Moon Tape [V3]", "Song B"),
             self._song("Moon Tape", "Song C"),
         )
-        # The bare row after the heading keeps the positional prior.
         assert eras == [("Star Tape", ["Song A"]), ("Moon Tape [V3]", ["Song B", "Song C"])]
 
     def test_tagged_heading_after_a_sibling_version_starts_an_era(self):
@@ -1628,7 +1457,6 @@ class TestTaggedNameRowHeadsAnEra:
         assert eras == [("Moon Tape [V1]", ["Song A"]), ("Moon Tape [V2]", ["Song B"])]
 
     def test_a_run_of_tagged_headings_each_start_an_era(self):
-        # Sub-labels between a heading and its rows do not hide the reference.
         eras = self._eras(
             "<tr><td>1 Full</td><td>Star Tape</td><td></td><td></td></tr>",
             self._song("Star Tape", "Song A"),
@@ -1644,7 +1472,6 @@ class TestTaggedNameRowHeadsAnEra:
         ]
 
     def test_version_group_of_an_untagged_album_stays_a_section(self):
-        # "Moon Tape [V1]" under the stats header "Moon Tape" is that album's version group.
         eras = self._eras(
             "<tr><td>1 Full</td><td>Moon Tape</td><td></td><td></td></tr>",
             self._label("Moon Tape [V1]"),
@@ -1663,7 +1490,6 @@ class TestTaggedNameRowHeadsAnEra:
         assert eras == [("Moon Tape [V2]", ["Song A"])]
 
     def test_heading_nothing_below_refers_to_stays_a_section(self):
-        # Blank-era rows under the label carry no evidence that it is an era.
         eras = self._eras(
             "<tr><td>1 Full</td><td>Star Tape</td><td></td><td></td></tr>",
             self._song("Star Tape", "Song A"),
@@ -1683,7 +1509,6 @@ class TestTaggedNameRowHeadsAnEra:
         assert eras == [("Star Tape", ["Song A", "Song B"])]
 
     def test_repeated_heading_reuses_the_era_it_started(self):
-        # The second "Moon Tape [V1]" heading is a section; its row goes to the existing era.
         eras = self._eras(
             "<tr><td>1 Full</td><td>Star Tape</td><td></td><td></td></tr>",
             self._label("Moon Tape [V1]"),
@@ -1695,7 +1520,6 @@ class TestTaggedNameRowHeadsAnEra:
         assert eras == [("Star Tape", []), ("Moon Tape [V1]", ["Song A", "Song B"]), ("Sun Tape", [])]
 
     def test_a_heading_repeating_the_first_declared_era_stays_a_section(self):
-        # The first heading check must already know the very first era's keys.
         eras = self._eras(
             "<tr><td>1 Full</td><td>Moon Tape [V1]</td><td></td><td></td></tr>",
             "<tr><td>1 Full</td><td>Sun Tape</td><td></td><td></td></tr>",
@@ -1705,8 +1529,6 @@ class TestTaggedNameRowHeadsAnEra:
         assert eras == [("Moon Tape [V1]", ["Song A"]), ("Sun Tape", [])]
 
     def test_heading_does_not_claim_the_bare_name_of_a_later_era(self):
-        # The heading's stripped key is a fallback alias only, so a later stats era
-        # "Moon Tape" still owns its bare rows from another era.
         eras = self._eras(
             "<tr><td>1 Full</td><td>Star Tape</td><td></td><td></td></tr>",
             self._label("Moon Tape [V1]"),
@@ -1759,8 +1581,6 @@ class TestTaggedNameRowHeadsAnEra:
 
 
 class TestStatsLessHeaderAliasesStayFallback:
-    """Slash parts of a stats-less era header never claim a primary key, so a
-    genuine era of that name declared later still owns its own rows."""
 
     HEADERS = {
         "stats_less": "<tr><td>Alpha / Beta</td><td></td><td>early demos</td><td></td></tr>",
@@ -1787,13 +1607,6 @@ class TestStatsLessHeaderAliasesStayFallback:
 
 
 class TestStatsHeaderBeatsSeparator:
-    """A row carrying era stats in col 0 is an era header even when its name
-    matches a section-separator keyword (2026-07-20 review).
-
-    Before the fix, a sparse (2-cell) header like stats + 'Collaboration with
-    Digital Nas' was classified as a section separator — the check ran before
-    the era-header check — so the era was never created and its song rows had
-    nowhere correct to go."""
 
     def test_sparse_collab_header_creates_era(self):
         from leaksheet.parser import parse_sheet
@@ -1811,13 +1624,6 @@ class TestStatsHeaderBeatsSeparator:
 
 
 class TestNoSilentRowLossOnAutoCreate:
-    """Auto-creating an era from a song row must keep the row's song
-    (2026-07-20 review).
-
-    The current-era branch created the new era but dropped the parsed
-    version on the floor when the row had only a name + notes (no links or
-    quality/date metadata) — silent data loss, not even counted as skipped.
-    The no-current-era branch already kept the song; the two must agree."""
 
     def test_notes_only_song_survives_era_autocreate(self):
         from leaksheet.parser import parse_sheet
@@ -1921,9 +1727,6 @@ class TestExtractTable:
         assert rows[1][3].text.strip() == "CD Quality"
 
     def test_xml_declaration_falls_back_to_stdlib_parser(self):
-        """lxml raises ValueError for str input carrying an encoding
-        declaration; extract_table must fall back to the stdlib parser
-        instead of propagating (seen on mirrored exports)."""
         html = (
             '<?xml version="1.0" encoding="UTF-8"?>'
             "<html><body><table><tr><td>Era</td><td>Name</td></tr></table></body></html>"
@@ -1934,7 +1737,6 @@ class TestExtractTable:
 
 
 class TestBothExtractors:
-    """The lxml fast path and the stdlib fallback must give the same rows."""
 
     @staticmethod
     def _both(html):
@@ -1975,7 +1777,6 @@ class TestBothExtractors:
             assert [[c.text for c in r] for r in rows] == [["a"]]
 
     def test_the_stdlib_fallback_ends_a_cell_at_td_inside_an_unclosed_anchor(self):
-        # Pins the stdlib fallback's own behaviour on malformed HTML; lxml differs (see the xfail below).
         html = "<table><tr><td><a href='https://s.example/u'>x</td><td>y</td></tr></table>"
         slow = self._both(html)[1]
         assert [[c.text for c in r] for r in slow] == [["x", "y"]]
@@ -1988,10 +1789,6 @@ class TestBothExtractors:
 
 
 class TestStdlibExtractorStrayMarkup:
-    """Markup outside table/row/cell state changes nothing in the stdlib fallback.
-
-    These pin the fallback's own behaviour on malformed HTML; lxml differs on some of them.
-    """
 
     @staticmethod
     def _rows(html):
@@ -2052,10 +1849,6 @@ class TestExtractTableRouting:
 
 
 class TestColumnHeaderNormalization:
-    """2026-07-20 sweep findings: colon-suffixed headers ('Track Titles:',
-    'Producers:', 'Category:') and a few unambiguous alias gaps ('Song',
-    'Record Date', 'Release/Leaked Date') dropped whole columns across
-    dozens of trackers."""
 
     def _detect(self, *headers):
         from leaksheet.parser import _Cell, detect_columns
@@ -2079,10 +1872,6 @@ class TestColumnHeaderNormalization:
 
 
 class TestSweepDrivenColumnWiring:
-    """User-confirmed mappings (2026-07-20): bare 'Date' → leak_date;
-    'Producer(s)' → producers (when the name-cell credit didn't set it);
-    'Artist'/'Credited Artist' → the new credited_artists field;
-    'File Name'/'Instrumental Name' → og_filenames."""
 
     HTML = (
         "<table>"
@@ -2120,8 +1909,6 @@ class TestSweepDrivenColumnWiring:
         assert v.og_filename == "glass_house_final"
 
     def test_file_name_column_merges_with_notes_og_no_dupes(self):
-        # A sheet may carry BOTH a File Name column and an 'OG Filename:'
-        # notes line; both must land in og_filenames without duplicates.
         from leaksheet.parser import parse_sheet
         html = (
             "<table>"
@@ -2136,7 +1923,6 @@ class TestSweepDrivenColumnWiring:
 
 
 class TestSweepDrivenAliases2026_08:
-    """Headers the 2026-08-26 corpus sweep found reaching no field."""
 
     @pytest.mark.parametrize("header,field,value", [
         ("Alt. Link", "alt_links", "https://mirror.example/x"),
@@ -2154,20 +1940,12 @@ class TestSweepDrivenAliases2026_08:
         assert col_map.get(field) == 2, f"{header!r} should map to {field}"
 
     def test_a_track_number_column_is_still_not_the_title(self):
-        """Binding "#" to `name` is how one tracker came to have 281 songs
-        called "1", "2", "3" — it must stay unmapped."""
         from leaksheet.parser import _Cell, detect_columns
         col_map = detect_columns([_Cell(text="#"), _Cell(text="Project & Track Title"), _Cell(text="Notes")])
         assert col_map["name"] == 1
 
 
 class TestBadgeTabVersionTargeting:
-    """A highlight tab names a specific take; the badge must land on it.
-
-    apply_badge_tabs stamped versions[0], but the tab writes "⭐ Gotta Pose
-    [V1]" and _sort_era_versions has already reordered the list by then. 14
-    placements across 6 corpus workbooks were landing on the wrong take.
-    """
 
     MAIN = (
         "<table>"
@@ -2198,8 +1976,6 @@ class TestBadgeTabVersionTargeting:
         artist, applied = self._apply()
         assert applied == 1
         song = artist.eras[0].songs[0]
-        # _sort_era_versions puts the V-take first, so this is not versions[0]
-        # by accident — assert against the tag, not the index.
         badged = [v for v in song.versions if v.badge is not None]
         assert len(badged) == 1
         assert badged[0].version_tag == "V1"
@@ -2260,14 +2036,6 @@ class TestBadgeTabVersionTargeting:
 
 
 class TestMiscEntryIdentity:
-    """A tab's entries must be distinguishable from each other.
-
-    Content repeats constantly on these tabs — the Ye Stems tab lists ten
-    entries called "Beat 1" in one era with no date — so an identity derived
-    from content alone collides, and SwiftUI's ForEach silently keeps only the
-    first: 458 of 1,721 stem rows never reached the screen while the stats bar
-    above them counted all of them. 527 rows across the Ye tracker's tabs.
-    """
 
     TAB = (
         "<table>"
@@ -2314,8 +2082,6 @@ class TestDroppedColumns:
         assert detect_dropped_columns(header, detect_columns(header)) == ([], [])
 
     def test_a_second_column_for_a_claimed_field_is_a_duplicate_not_a_gap(self):
-        """A sheet with two Name columns loses the second one's values, but no
-        alias work can change that — so it must not sit in the gap list."""
         from leaksheet.parser import _Cell, detect_dropped_columns
         header = [_Cell(text="Era"), _Cell(text="Name"), _Cell(text="Song"), _Cell(text="Bit Rate")]
         unknown, duplicate = detect_dropped_columns(header, detect_columns(header))
@@ -2498,13 +2264,6 @@ class TestPlaceholderGrouping:
 
 
 class TestContentTabStructuralRows:
-    """Era headers and section labels must not surface as entries.
-
-    Content tabs write era headers three ways; only the first was recognised,
-    so the other two became fake songs whose "date" was the era description
-    and whose "notes" were the era timeline — visible in the app as a song
-    called "The College Dropout" with the album blurb under Leak Date.
-    """
 
     @staticmethod
     def _entries():
@@ -2526,8 +2285,6 @@ class TestContentTabStructuralRows:
         assert by_name["Third Song"].era_name == "Third Era"
 
     def test_unknown_stats_vocabulary_header_is_not_an_entry(self):
-        # "1 Mixtape Tracks" is not in the stats keyword list, and this row
-        # spills its prose into the Leak Date column. Recognised by shape.
         names = [e.name for e in self._entries()]
         assert "Second Era" not in names
         assert all(e.date != "The earliest period of the group." for e in self._entries())
@@ -2538,8 +2295,6 @@ class TestContentTabStructuralRows:
         assert "Features" not in names
 
     def test_song_titled_like_its_own_era_is_kept(self):
-        # _era_match_key drops the parenthetical, collapsing this title onto
-        # its era name. It has a length and a date, so it is a song.
         e = next(x for x in self._entries() if x.name.startswith("Second Era ("))
         assert e.era_name == "Second Era"
         assert e.length == "5:06"
@@ -2564,8 +2319,6 @@ class TestMiscTabUnits:
         assert (_MISC_COLUMN_ALIASES.get(_misc_header_key(header)) == "links") == is_links
 
     def test_colon_suffixed_headers(self):
-        # Same colon-suffix grammar the 2026-07-20 sweep found on main tabs
-        # exists on secondary tabs; _misc_header_key must strip it too.
         from leaksheet.parser import parse_misc_tab
         html = (
             "<table>"
@@ -2606,10 +2359,6 @@ class TestMiscTabUnits:
 
 
 class TestContentTabEraNamesFromMainTab:
-    """A tab's own era column abbreviates: Travis's Released tab files songs
-    under "Birds" while the header row reads "Birds In The Trap Sing
-    McKnight". The column alone can't spot that header, so the main tab's era
-    names are passed in."""
 
     HTML = (
         "<table>"
@@ -2623,11 +2372,9 @@ class TestContentTabEraNamesFromMainTab:
 
     def test_abbreviated_era_header_needs_the_main_tab_names(self):
         from leaksheet.parser import parse_misc_tab
-        # Without them the header is indistinguishable from a song.
         assert "Birds In The Trap Sing McKnight" in [
             e.name for e in parse_misc_tab(self.HTML, "released")
         ]
-        # With them it is recognised and drops out.
         entries = parse_misc_tab(
             self.HTML, "released", ["Rodeo", "Birds In The Trap Sing McKnight"]
         )
@@ -2635,8 +2382,6 @@ class TestContentTabEraNamesFromMainTab:
 
     def test_song_named_after_another_era_does_not_hijack_the_era(self):
         from leaksheet.parser import parse_misc_tab
-        # A song titled like a DIFFERENT era, with no track data, must not be
-        # read as a header — that would re-file every row beneath it.
         html = (
             "<table>"
             "<tr><td>Era</td><td>Title</td><td>Notes</td><td>Length</td></tr>"
@@ -2651,13 +2396,6 @@ class TestContentTabEraNamesFromMainTab:
 
 
 class TestBrokenStatsFormula:
-    """A `#REF!` in the era-stats column must not hide era headers.
-
-    Regression for the Future tracker (2026-08): its stats column was a
-    broken formula, so `_is_era_header` matched nothing, every era header
-    was missed, and all 1019 songs collapsed into a single era literally
-    named "#REF!".
-    """
 
     @staticmethod
     def _sheet(stats_a: str, stats_b: str) -> str:
@@ -2679,7 +2417,6 @@ class TestBrokenStatsFormula:
         assert [e.name for e in artist.eras] == ["Dirty Sprite", "Pluto"]
 
     def test_error_stats_cell_splits_eras_identically(self):
-        """Only the stats cell differs from the test above."""
         from leaksheet.parser import parse_sheet
         artist = parse_sheet(self._sheet("#REF!", "#REF!"), "Future")
         assert [e.name for e in artist.eras] == ["Dirty Sprite", "Pluto"]
@@ -2696,13 +2433,6 @@ class TestBrokenStatsFormula:
 
 
 class TestArtTabCoverSelection:
-    """The cover test reads Project Type, not the whole row.
-
-    Regression (2026-08): `\\bcover\\b` was searched across the concatenated
-    row, and tracker Notes mention "cover" constantly, so the branch fired on
-    nearly every row and each era kept whichever image came first — 18 of 47
-    Ye eras ended up showing a different album's artwork.
-    """
 
     HEADER = (
         "<tr><td>Era</td><td>Name</td><td>Project Type</td><td>Notes</td></tr>"
@@ -2712,11 +2442,9 @@ class TestArtTabCoverSelection:
         from leaksheet.parser import parse_art_tab
         html = (
             "<table>" + self.HEADER +
-            # First row: a single's art. Notes say "cover", Project Type does not.
             "<tr><td>Donda</td><td>Only One</td><td>Single Art</td>"
             "<td>Cover was shot in Paris</td>"
             "<td><img src='https://img/wrong.png'></td></tr>"
-            # Second row: the actual album cover.
             "<tr><td>Donda</td><td>Donda</td><td>Front Cover</td><td>n</td>"
             "<td><img src='https://img/right.png'></td></tr>"
             "</table>"
@@ -2725,8 +2453,6 @@ class TestArtTabCoverSelection:
 
     def test_blank_era_cell_carries_forward(self):
         from leaksheet.parser import parse_art_tab
-        # Continuation rows leave Era blank; the image must stay with Donda
-        # rather than being filed under the artwork's own name.
         html = (
             "<table>" + self.HEADER +
             "<tr><td>Donda</td><td>Promo</td><td>Promo Shot</td><td>n</td>"
@@ -2751,7 +2477,6 @@ class TestArtTabCoverSelection:
 
     def test_headerless_art_tab_still_parses(self):
         from leaksheet.parser import parse_art_tab
-        # No header row → row-wide fallback, preserving old behaviour.
         html = (
             "<table>"
             "<tr><td>Graduation</td><td>Front Cover</td>"
@@ -2817,11 +2542,6 @@ class TestArtTabCoverSelection:
 
 
 class TestVersionSorting:
-    """Version ordering — there was no sort at all before 2026-08.
-
-    Versions arrived in spreadsheet row order, so [Demo 10] landed next to
-    [Demo 1] and a song's V-takes were interleaved with its demos.
-    """
 
     def test_numeric_tags_sort_numerically_not_lexically(self):
         from leaksheet.models import version_sort_key
@@ -2848,8 +2568,6 @@ class TestVersionSorting:
             ((t, i) for i, t in enumerate(tags)),
             key=lambda p: version_sort_key(*p),
         )]
-        # V1 leads; the rest keep their original relative order — inventing an
-        # order for unrecognised tags would be worse than leaving them alone.
         assert ordered == ["V1", "OG File", None, "Alt"]
 
     def test_sort_is_stable_for_equal_keys(self):
@@ -2859,7 +2577,6 @@ class TestVersionSorting:
         assert [k[2] for k in keys] == [0, 1, 2]
 
     def test_era_versions_are_sorted_after_parsing(self):
-        """End-to-end: the sort actually runs on a parsed era."""
         from leaksheet.models import Era, Section, Song, SongVersion
         from leaksheet.parser import _sort_era_versions
 
@@ -2893,7 +2610,6 @@ def test_clean_link_matches_parse_qs(url):
 
 
 class TestEngineerAndLocationColumns:
-    """'Engineer' and 'Recording Location' columns land in their own fields."""
 
     HTML = (
         "<table>"
@@ -2916,7 +2632,6 @@ class TestEngineerAndLocationColumns:
 
 
 def test_tagged_stub_merge_keys_each_era_once(monkeypatch):
-    """One match key per era, not one per (empty era, era) pair: a hostile tab has thousands."""
     from leaksheet import parser
     from leaksheet.models import Era, Section, Song, SongVersion
 
@@ -2945,7 +2660,6 @@ def _era_table(rows):
 
 
 def test_a_repeated_numeric_era_value_is_an_era():
-    """Albums are named "21" and "25"; only a one-off number is a changelog or count cell."""
     from leaksheet.parser import parse_sheet
 
     artist = parse_sheet(_era_table([
@@ -2982,7 +2696,6 @@ class TestCellHelpers:
         cell = _Cell(links=["https://www.google.com/url?q=https%3A%2F%2Fa.example%2F1&sa=D", "https://a.example/2"],
                      link_lines=[0, 2])
         assert _line_links(cell) == {0: "https://a.example/1", 2: "https://a.example/2"}
-        # A line recorded without its link is skipped.
         assert _line_links(_Cell(links=["https://a.example/1"], link_lines=[0, 1])) == {0: "https://a.example/1"}
 
     def test_song_links_merge_links_alt_links_listen_links_and_notes_in_that_order(self):
@@ -2996,9 +2709,9 @@ class TestCellHelpers:
 
 class TestHeaderCells:
     @pytest.mark.parametrize(("text", "column"), [
-        ("Notes (a) (b)", "notes"),  # only the text before the first parenthesis names the column
-        ("file \ndate", "file_date"),  # whitespace collapses before matching
-        ("[notice]\nNotes", "notes"),  # a column name alone on a line among notice text
+        ("Notes (a) (b)", "notes"),
+        ("file \ndate", "file_date"),
+        ("[notice]\nNotes", "notes"),
         ("[notice]\nNOTES", "notes"),
         ("[notice]\nLeak   Date", "leak_date"),
     ])
@@ -3020,9 +2733,9 @@ class TestHeaderCells:
         assert _data_columns({"era": 0}) == set()
 
     @pytest.mark.parametrize(("text", "key"), [
-        ("(links)", "(links)"),  # nothing precedes the parenthesis: keep it
+        ("(links)", "(links)"),
         ("x(links)", "x"),
-        ("Era (a) (b)", "era"),  # the text before the FIRST parenthesis
+        ("Era (a) (b)", "era"),
         ("Link(s):", "link"),
         ("  Leak \n  Date: ", "leak date"),
     ])
@@ -3132,9 +2845,7 @@ class TestMiscHelpers:
         rows = _misc_rows(["Era", "Name"], ["First Era\nsub", "a"], ["Second Era"], ["", "b"])
         known = _misc_known_eras(rows, 0, {"era": 0, "name": 1}, ["Main Era"])
         assert known == {_era_match_key(n) for n in ("First Era", "Second Era", "Main Era")}
-        # The header row itself and a tab without an era column add nothing.
         assert _misc_known_eras(rows, 0, {"name": 1}, []) == set()
-        # A row too short to reach the era column adds nothing.
         assert _misc_known_eras(_misc_rows(["x", "Era"], ["short"], ["y", "Era One"]), 0, {"era": 1}, []) == {
             _era_match_key("Era One")}
         assert _misc_known_eras(_misc_rows(["Era", "x"], ["Era One"]), 0, {"era": 0}, []) == {_era_match_key("Era One")}
@@ -3158,9 +2869,9 @@ class TestMiscHelpers:
     @pytest.mark.parametrize(("field", "value", "kept"), [
         ("date", "Jan 1, 2020", True),
         ("date", "long description without digits", False),
-        ("length", "10:23 (edited, long)", True),  # a digit makes it a length however long
-        ("length", "?:???", True),  # a five-character placeholder
-        ("length", "??:???", False),  # a longer description without a digit
+        ("length", "10:23 (edited, long)", True),
+        ("length", "?:???", True),
+        ("length", "??:???", False),
         ("length", "", False),
         ("notes", "anything at all", True),
     ])
@@ -3233,7 +2944,6 @@ class TestMiscWalk:
             ["2 Released", "Beta", "", "", "", "", "", "", "", ""],
             era_art=art,
         )
-        # An empty record is filled by a later header with an image; Beta never gets one.
         assert art == {"Alpha": "https://i.example/a.png", "Beta": ""}
         self._parse(
             ["2 Released", _Cell(text="Alpha", images=["https://i.example/a.png"]), "", "", "", "", "", "", "", ""],
@@ -3291,7 +3001,6 @@ class TestColumnAliasMatching:
         from leaksheet.parser import _match_column_alias
         assert _match_column_alias("notesx") == "notes"
         assert _match_column_alias("erax") == "era"
-        # A space after the alias starts a different column, and the scan goes on to later aliases.
         assert _match_column_alias("notes x") is None
         assert _match_column_alias("info / notesx") == "notes"
 
@@ -3312,7 +3021,6 @@ class TestNameColumnInference:
         assert self._detect("Era", "Name", "Notes", "Working Title") == {"era": 0, "name": 1, "notes": 2}
 
     def test_a_title_header_is_the_name_column_when_no_alias_matches(self):
-        # Claimed columns before it are skipped, and the other columns are kept.
         assert self._detect("Era", "Notes", "Working Title") == {"era": 0, "notes": 1, "name": 2}
 
 
@@ -3614,10 +3322,6 @@ class TestParseSheetEnvelope:
         assert artist.tracker_stats is not None
 
 
-# ---------------------------------------------------------------------------
-# Era detection, section separators and labels
-# ---------------------------------------------------------------------------
-
 def _row_of(*cells):
     return _misc_rows(list(cells))[0]
 
@@ -3664,9 +3368,9 @@ class TestLooksLikeEraName:
         assert not parser._looks_like_era_name("  ")
 
     @pytest.mark.parametrize("text,expected", [
-        ("Legend (a) (b)", False),  # judged on the text ahead of the first parenthesis
-        ("(Orchard Hour)", True),  # a leading parenthesis is part of the name
-        ("7(x)", False),  # a parenthesis at index 1 still cuts the label
+        ("Legend (a) (b)", False),
+        ("(Orchard Hour)", True),
+        ("7(x)", False),
     ])
     def test_the_parenthetical_suffix_is_cut_before_judging(self, text, expected):
         assert parser._looks_like_era_name(text) is expected
@@ -3675,12 +3379,12 @@ class TestLooksLikeEraName:
 class TestNamesAnEra:
     @pytest.mark.parametrize("text,expected", [
         ("Orchard Hour", True),
-        ("12 Full\nOrchard Hour", False),  # the first line holds the counts
-        ("38 Special Sessions", True),  # a digit-leading name
-        ("38 Special Sessions\n3 Full, remastered", True),  # a later line never decides
-        ("2020 2021", False),  # bare numbers
+        ("12 Full\nOrchard Hour", False),
+        ("38 Special Sessions", True),
+        ("38 Special Sessions\n3 Full, remastered", True),
+        ("2020 2021", False),
         ("", False),
-        ("12 Full\n3 Snippets", False),  # nothing but counts
+        ("12 Full\n3 Snippets", False),
     ])
     def test_the_first_line_decides_whether_a_cell_holds_a_name(self, text, expected):
         assert bool(parser._names_an_era(_Cell(text=text))) is expected
@@ -3702,7 +3406,6 @@ class TestIsEraHeader:
         assert not parser._is_era_header(_row_of("#REF!"))
 
     def test_the_name_is_read_from_the_first_line_of_a_cell(self):
-        # A cell opening on a blank line has no first-line name.
         assert not parser._is_era_header([_Cell(text="#REF!"), _Cell(text="\nOrchard Hour")])
         assert not parser._is_era_header(_row_of("#REF!", "12 Full\nOrchard Hour"))
 
@@ -3837,10 +3540,6 @@ class TestSectionLabelText:
         assert parser._looks_like_section_label(text) is True
 
 
-# ---------------------------------------------------------------------------
-# Era names, keys, merging and header fields
-# ---------------------------------------------------------------------------
-
 def _era(name, songs=0, **kw):
     return Era(
         name=name,
@@ -3866,7 +3565,7 @@ class TestEraNamesAreRelated:
         ("Orchard", ""),
         ("Orchard", "Velvet Atlas"),
         ("Orchard Hour", "Orchardist"),
-        ("Sky Lines", "Sky Dust"),  # a three-letter first word is too thin to relate
+        ("Sky Lines", "Sky Dust"),
     ])
     def test_other_names_are_not(self, a, b):
         assert parser._era_names_are_related(a, b) is False
@@ -3942,7 +3641,6 @@ class TestMergeStubEras:
         assert parser._merge_stubs_forward(eras) == eras
 
     def test_a_nameless_stub_is_not_merged_into_a_nameless_era_with_songs(self):
-        # Pins malformed input: an empty name has no key to match on.
         eras = [_era("", description="stub text"), _era("", songs=1)]
         assert parser._merge_tagged_stubs(eras) == eras
 
@@ -3980,7 +3678,7 @@ class TestEraMatchKeyEdges:
         ("Orchard Hour (a) (b)", "orchard hour"),
         ("A(b)", "a"),
         ("(Alpha) (Beta)", "alpha"),
-        ("()", ""),  # pins malformed input: an empty parenthetical leaves no key
+        ("()", ""),
         ("Lantern*", "lantern"),
         ("Orchard Hour *", "orchard hour"),
         ("Orchard X", "orchard x"),
@@ -4219,15 +3917,10 @@ class TestStatsLessEra:
         assert (era.name, era.art_url, era.sections) == ("Orchard", "https://example.test/a.png", [Section()])
 
 
-# ---------------------------------------------------------------------------
-# The sheet walk: era headers, separators and unclaimed era values
-# ---------------------------------------------------------------------------
-
 _WALK_COLS = {"era": 0, "name": 1, "notes": 2}
 
 
 def _open_walk(*rows):
-    """A walk with one stats header era open and its tab in not-flat mode."""
     return _walk(["h"], ["3 Full", "Orchard Hour"], *rows, col_map=_WALK_COLS)
 
 
@@ -4341,10 +4034,6 @@ class TestSheetWalkSectionOrSpill:
         assert "Cut Reels" not in [s.name for s in walk.eras[0].sections]
 
 
-# ---------------------------------------------------------------------------
-# Era names across a tracker, cover art and version order
-# ---------------------------------------------------------------------------
-
 class TestDisambiguateEraNames:
     def test_duplicate_names_get_counted_suffixes(self):
         eras = [_era("Orchard"), _era("Orchard"), _era("Orchard")]
@@ -4437,7 +4126,7 @@ class TestHeaderLabel:
         assert label(_Cell(text=" Alpha \nBeta")) == "Alpha"
         assert label(_Cell(text="Notes (a) (b)")) == "Notes"
         assert label(_Cell(text="x(links)")) == "x"
-        assert label(_Cell(text="(links)")) == "(links)"  # nothing precedes the parenthesis: kept whole
+        assert label(_Cell(text="(links)")) == "(links)"
         assert label(_Cell(text="a" * 61)) == "a" * 60
 
 
@@ -4452,7 +4141,7 @@ class TestDroppedColumnKeys:
 
 class TestIsAlertLine:
     @pytest.mark.parametrize("line", [
-        "the server is down fix soon",  # a head with its tail after it
+        "the server is down fix soon",
         "we are working on it soon",
         "this is broken",
     ])
@@ -4518,11 +4207,11 @@ class TestExtractHeaderNotices:
 
 class TestIsContactLine:
     @pytest.mark.parametrize(("line", "expected"), [
-        ("@orchard a b c", True),  # a handle on a line of at most four words
+        ("@orchard a b c", True),
         ("@orchard a b c d", False),
         ("pillows.su", True),
         ("Example.COM", True),
-        ("see file.xyz", False),  # a dotted word without a contact TLD
+        ("see file.xyz", False),
         ("no dots at all", False),
     ])
     def test_is_contact_line(self, line, expected):
@@ -4564,7 +4253,7 @@ class TestSheetWalkFooter:
     def test_the_name_column_is_read_from_the_mapped_index_case_insensitively(self, monkeypatch):
         walk = self._walk_with({"name": 2}, monkeypatch)
         assert walk._footer(_misc_rows(["a", "filler", " Hub Row "])[0]) is True
-        assert walk._footer(_misc_rows(["a", "hub row", "song"])[0]) is True  # the flag stays set
+        assert walk._footer(_misc_rows(["a", "hub row", "song"])[0]) is True
 
     def test_without_a_name_mapping_the_second_column_is_read(self, monkeypatch):
         walk = self._walk_with({}, monkeypatch)

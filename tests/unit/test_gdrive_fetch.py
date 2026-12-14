@@ -1,4 +1,3 @@
-"""_fetch_gdrive: every redirect hop is vetted, and only a 200 can be an interstitial."""
 
 from __future__ import annotations
 
@@ -85,11 +84,7 @@ async def test_a_malformed_location_closes_the_response(monkeypatch):
     assert closed
 
 
-# --- mutation-killing: redirect budget, statuses, interstitial parsing ---------------------
-
-
 def _chain(hops, status=302):
-    """drive.google.com redirects to itself *hops* times, then answers audio."""
     def handler(request):
         n = int(request.url.params.get("n", 0))
         if n < hops:
@@ -108,7 +103,7 @@ async def test_five_redirects_are_followed_and_a_sixth_is_refused(monkeypatch):
     seen = _serve(monkeypatch, _chain(6))
     with pytest.raises(ValueError, match="too many times"):
         await streaming._gdrive_get(streaming._get_shared_client(), URL, {})
-    assert len(seen) == 6  # the budget caps requests, not just the final answer
+    assert len(seen) == 6
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
@@ -120,7 +115,7 @@ async def test_every_redirect_status_is_followed(monkeypatch, status):
 
 
 @pytest.mark.parametrize(("status", "headers"), [
-    (302, {}),  # a redirect with nowhere to go
+    (302, {}),
     (304, {"location": "https://drive.google.com/uc?n=1"}),
     (200, {"location": "https://drive.google.com/uc?n=1"}),
 ])

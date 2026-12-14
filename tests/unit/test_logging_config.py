@@ -1,8 +1,3 @@
-"""The API's own INFO lines reach stdout; library chatter, client IPs and HTTP statuses
-do not reach GlitchTip.
-
-gunicorn's UvicornWorker installs no logging config, so leaksheet.api sets one on import.
-"""
 
 import logging
 
@@ -51,7 +46,6 @@ def _contains_key(payload) -> bool:
 
 
 def test_the_google_key_is_scrubbed_by_value_everywhere(monkeypatch):
-    # Frame locals are scrubbed only by variable name; a key can sit under any name.
     monkeypatch.setenv("LEAKSHEET_GOOGLE_API_KEY", _KEY)
     options = leaksheet.api._sentry_options(_DSN)
     event = {

@@ -1,11 +1,3 @@
-"""Size-cap eviction for the sheet/parsed file cache (2026-07-20 review).
-
-The image cache has had a 200MB cap for a while; the sheet HTML + parsed-JSON
-cache had none — a TrackerHub sweep left ~700MB behind on a 512MB-class box.
-Eviction drops the oldest cache entries (grouped by hash stem: .html,
-.meta.json, .parsed.json together) until the total is under the cap, and
-never touches the img_* files (they have their own eviction).
-"""
 
 from __future__ import annotations
 
@@ -32,10 +24,9 @@ def _make_entry(cache_dir, stem: str, *, size: int, age_s: float) -> None:
 class TestSheetCacheEviction:
     def test_oldest_groups_evicted_first(self, _isolate_cache, monkeypatch):
         cache_dir = _isolate_cache
-        _make_entry(cache_dir, "a" * 64, size=600, age_s=3000)   # oldest
+        _make_entry(cache_dir, "a" * 64, size=600, age_s=3000)
         _make_entry(cache_dir, "b" * 64, size=600, age_s=2000)
-        _make_entry(cache_dir, "c" * 64, size=600, age_s=1000)   # newest
-        # Cap fits roughly two entries (2 * (600+600) bytes + meta).
+        _make_entry(cache_dir, "c" * 64, size=600, age_s=1000)
         monkeypatch.setattr(fetcher, "_SHEET_CACHE_MAX_BYTES", 2600)
 
         fetcher._evict_sheet_cache()
@@ -54,7 +45,6 @@ class TestSheetCacheEviction:
 
         fetcher._evict_sheet_cache()
 
-        # Entry A vanishes wholesale — no orphan meta/parsed files remain.
         assert not list(cache_dir.glob("a" * 64 + "*"))
         assert len(list(cache_dir.glob("b" * 64 + "*"))) == 3
 
@@ -69,7 +59,7 @@ class TestSheetCacheEviction:
 
         fetcher._evict_sheet_cache()
 
-        assert img.exists()  # image cache has its own cap/eviction
+        assert img.exists()
 
     def test_under_cap_is_noop(self, _isolate_cache, monkeypatch):
         cache_dir = _isolate_cache
@@ -88,9 +78,7 @@ class TestSheetCacheEviction:
 
         fetcher._set_cache("https://example.test/tracker", "<html></html>", "T")
 
-        # The old oversized entry was evicted by the write hook…
         assert not list(cache_dir.glob("a" * 64 + "*"))
-        # …and the throttle timestamp advanced.
         assert fetcher._last_sheet_evict > 0.0
 
 
@@ -101,8 +89,6 @@ def _touch(path, *, age_s: float) -> None:
 
 
 class TestAbandonedFileSweep:
-    """Files no size cap ever counted: a killed worker's temp files and cover aliases
-    whose token URL no parse has produced in weeks."""
 
     def test_orphaned_temp_files_are_aged_out(self, _isolate_cache):
         cache_dir = _isolate_cache
@@ -135,7 +121,6 @@ class TestAbandonedFileSweep:
 
 
 class TestEraOriginalBudget:
-    """Era originals cannot be refetched once their token dies; variants can."""
 
     @staticmethod
     def _put(api, name, size, age_s, original):
@@ -151,7 +136,7 @@ class TestEraOriginalBudget:
 
         monkeypatch.setattr(api, "_IMAGE_CACHE_MAX_BYTES", 250)
         monkeypatch.setattr(api, "_IMAGE_ORIGINALS_MAX_BYTES", 10_000)
-        orig, _ = self._put(api, "a", 200, 1000, True)  # oldest
+        orig, _ = self._put(api, "a", 200, 1000, True)
         var1, _ = self._put(api, "b", 200, 500, False)
         var2, _ = self._put(api, "c", 200, 100, False)
 
@@ -205,7 +190,7 @@ class TestEraOriginalBudget:
             result = real_stat(self, *a, **k)
             if self == victim:
                 calls["n"] += 1
-                if calls["n"] == 2:  # the re-check: a worker touched it after the scan
+                if calls["n"] == 2:
                     os.utime(victim, (time.time(), time.time()))
                     return real_stat(self, *a, **k)
             return result
@@ -216,7 +201,6 @@ class TestEraOriginalBudget:
 
 
 class TestSheetEntryFile:
-    """Only a sheet entry's own files count toward the cap and are evicted."""
 
     @pytest.mark.parametrize("name", [
         "img_abc.bin", "imgalias_abc.json", "imgsrc_abc.json", "abc.meta.json.lock", "host_health.json",

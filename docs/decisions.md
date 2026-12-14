@@ -2084,6 +2084,18 @@ scores stale metadata. Equivalent mutants stay unmarked: add `# pragma: no mutat
 where one line yields 4 or more of them. A survivor that exposes a real bug is reported and
 fixed, never tested around.
 
+## tests/unit/test_regex_linear.py::ANCHORED — match, not search, for two patterns
+
+`_OG_QUOTED_NAME_PATTERN` and `_SAMPLE_POSSESSIVE_PATTERN` are only used with `.match()` at a known position. Timing them with `.search()` would measure a call the code never makes. The module skips under mutmut (`MUTANT_UNDER_TEST`) because mutmut routes every call through a trampoline, so the timing would measure the instrumentation.
+
+## tests/unit/test_song_identity.py::test_placeholder_set_is_pinned — the set has an iOS twin
+
+`parser._PLACEHOLDER_BASE_NAMES` is mirrored by `Song.placeholderBaseNames` in `LeakSheet-iOS/Shared/Models/Models.swift`. Change both together.
+
+## tests/unit/test_cache_meta.py::test_clear_cache_keeps_the_cross_worker_lock_files — lock files outlive a clear
+
+Unlinking a held `*.meta.lock` lets another worker flock a fresh file and interleave a parsed body with the other's content hash. `clear_cache` removes the entry's html and leaves the lock file.
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.

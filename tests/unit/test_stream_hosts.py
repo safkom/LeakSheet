@@ -1,13 +1,3 @@
-"""Tests for pixeldrain.com and drive.google.com streaming support.
-
-Covers URL resolution (resolve_stream_url / resolve_metadata_url), the
-pixeldrain metadata parser, the stream-proxy domain allowlist, the Google
-Drive virus-scan interstitial confirm-form parser, and the content-type gate
-used to decide whether a gdrive response is safe to proxy as media.
-
-No test in this file hits the live network — all upstream interaction is
-either a pure function or is mocked.
-"""
 
 from __future__ import annotations
 
@@ -30,14 +20,7 @@ from leaksheet.streaming import (
 )
 
 
-# ---------------------------------------------------------------------------
-# pixeldrain.com — resolve_stream_url
-# ---------------------------------------------------------------------------
-
-
 class TestPillowsStreamResolution:
-    """pillows.su is the host the app leans on hardest, and its resolver had no
-    test while pixeldrain, gdrive and imgur each had a class."""
 
     @pytest.mark.parametrize("link", [
         "https://pillows.su/f/abc123",
@@ -95,7 +78,6 @@ class TestFrosteStreamResolution:
     @pytest.mark.parametrize("link", [
         "https://music.froste.lol/",
         "https://music.froste.lol/song/",
-        # The hash is lowercase hex; anything else is not a song id.
         "https://music.froste.lol/song/NOTHEX",
         "https://froste.lol/song/deadbeef01",
         "https://music.froste.lol.evil.com/song/deadbeef01",
@@ -118,13 +100,10 @@ class TestPixeldrainStreamResolution:
         assert resolve_stream_url(url) == "https://pixeldrain.com/api/file/abc123"
 
     def test_list_url_is_not_resolved(self):
-        # /l/ is a list of files, not a single file — must be ignored this
-        # round, not silently treated as a file id.
         url = "https://pixeldrain.com/l/abc123XYZ"
         assert resolve_stream_url(url) is None
 
     def test_malformed_id_rejected(self):
-        # No id at all after /u/ — nothing for the alnum pattern to match.
         url = "https://pixeldrain.com/u/"
         assert resolve_stream_url(url) is None
 
@@ -177,15 +156,8 @@ class TestParsePixeldrainMetadata:
         assert "mime_type" not in result
 
     def test_media_kind_uses_shared_helper(self):
-        # Sanity check that _parse_pixeldrain_metadata actually reuses
-        # _media_kind_from_mime rather than reimplementing classification.
         assert _media_kind_from_mime("audio/mpeg") == "audio"
         assert _parse_pixeldrain_metadata({"mime_type": "audio/mpeg"})["media_kind"] == "audio"
-
-
-# ---------------------------------------------------------------------------
-# drive.google.com — resolve_stream_url
-# ---------------------------------------------------------------------------
 
 
 class TestGdriveStreamResolution:
@@ -208,15 +180,12 @@ class TestGdriveStreamResolution:
         )
 
     def test_uc_id_form_id_not_first_param(self):
-        # id can appear anywhere in the query string.
         url = "https://drive.google.com/uc?export=view&id=1a2B3c-_XYZ"
         assert resolve_stream_url(url) == (
             "https://drive.google.com/uc?export=download&id=1a2B3c-_XYZ"
         )
 
     def test_malformed_id_rejected(self):
-        # Id contains a character outside [A-Za-z0-9_-] (a slash) — reject
-        # rather than silently truncating.
         url = "https://drive.google.com/open?id=abc/def"
         assert resolve_stream_url(url) is None
 
@@ -233,15 +202,6 @@ class TestGdriveMetadataResolution:
         assert resolve_metadata_url(url) is None
 
 
-# ---------------------------------------------------------------------------
-# imgur.gg — resolve_stream_url / resolve_metadata_url
-#
-# Had zero coverage until 2026-08, which is why the upstream host flip
-# (temp.imgur.gg started 404ing, imgur.gg started working) broke every
-# imgur link silently.
-# ---------------------------------------------------------------------------
-
-
 class TestImgurResolution:
     @pytest.mark.parametrize("link", [
         "https://imgur.gg/f/002XdG5",
@@ -249,8 +209,6 @@ class TestImgurResolution:
         "https://www.imgur.gg/f/002XdG5",
     ])
     def test_resolves_to_live_api_host(self, link):
-        # Every input form resolves to imgur.gg — NOT temp.imgur.gg, which
-        # 404s. resolve_imgur_cdn_url keeps temp. as a runtime fallback.
         assert resolve_stream_url(link) == "https://imgur.gg/api/file/002XdG5"
 
     def test_metadata_url_uses_the_same_host(self):
@@ -261,20 +219,11 @@ class TestImgurResolution:
         }
 
     def test_resolved_host_is_allowlisted(self):
-        # The resolver and the proxy allowlist must not drift: a resolved
-        # URL the proxy then rejects is a silent 403 on every playback.
         resolved = resolve_stream_url("https://imgur.gg/f/002XdG5")
         assert _is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS) is True
 
     def test_mp4_container_is_playable(self):
-        # imgur.gg serves audio inside an mp4 container and labels it
-        # video/mp4; rejecting that is what produced the 502.
         assert _is_audio_content_type("video/mp4") is True
-
-
-# ---------------------------------------------------------------------------
-# Case: hosts and path keywords match in any case, file ids keep theirs
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("link,resolved", [
@@ -293,8 +242,8 @@ def test_links_match_in_any_case_and_keep_their_id_case(link, resolved):
 
 
 @pytest.mark.parametrize("link", [
-    "https://pillow\u017f.su/f/abc123",  # long s folds to s under Unicode ignore-case
-    "https://\u212arakenfiles.com/view/AbC123xyz/file.html",  # Kelvin sign folds to k
+    "https://pillow\u017f.su/f/abc123",
+    "https://\u212arakenfiles.com/view/AbC123xyz/file.html",
     "https://pillows.su/f/\u017f",
 ])
 def test_case_folding_is_ascii_only(link):
@@ -310,7 +259,6 @@ def test_case_folding_is_ascii_only(link):
     "https://user@pillows.su/f/abc123",
 ])
 def test_a_port_or_userinfo_is_not_a_stream_host(link):
-    # Every form goes through the same authority rule, whether it is a regex or a query form.
     assert resolve_stream_url(link) is None
 
 
@@ -329,12 +277,10 @@ def test_a_port_or_userinfo_is_not_a_stream_host(link):
     "https://drive.google.com/uc;?id=1AbC-x_9",
 ])
 def test_drive_query_forms_need_a_clean_http_url(link):
-    # urlparse drops tab/CR/LF and leading controls, cuts ";params" and never checks the scheme.
     assert resolve_stream_url(link) is None
 
 
 def test_whole_string_validators_reject_a_trailing_newline():
-    # `$` also matches before a final "\n"; each of these checks a whole string.
     from leaksheet import api, streaming
 
     assert streaming._GDRIVE_ID_RE.fullmatch("1AbC-x_9")
@@ -352,19 +298,10 @@ def test_metadata_matches_in_any_case_too():
     }
 
 
-# ---------------------------------------------------------------------------
-# Stream-proxy domain allowlist
-# ---------------------------------------------------------------------------
-
-
 class TestStreamAllowlist:
     def test_allowlist_is_exactly_the_resolver_output_hosts(self):
-        # Single source of truth (2026-07-24): the proxy allowlist IS the set
-        # of hosts resolve_stream_url can emit — nothing more, nothing less.
         assert ALLOWED_STREAM_HOSTS == {
             "api.pillows.su",
-            # Both imgur hosts: resolve_stream_url emits imgur.gg and
-            # resolve_imgur_cdn_url falls back to temp.imgur.gg.
             "imgur.gg",
             "temp.imgur.gg",
             "music.froste.lol",
@@ -386,9 +323,6 @@ class TestStreamAllowlist:
         assert _is_allowed_domain(url, ALLOWED_STREAM_HOSTS, {"google.com"}) is False
 
     def test_pixeldrain_lookalike_subdomain_rejected(self):
-        # A naive substring/suffix check could be fooled by an attacker
-        # registering pixeldrain.com.evil.com; exact-hostname matching must
-        # reject it.
         assert _is_allowed_domain(
             "https://pixeldrain.com.evil.com/u/x", ALLOWED_STREAM_HOSTS
         ) is False
@@ -398,10 +332,6 @@ class TestStreamAllowlist:
             "https://drive.google.com.evil.com/uc", ALLOWED_STREAM_HOSTS
         ) is False
 
-
-# ---------------------------------------------------------------------------
-# Google Drive virus-scan interstitial — confirm-form parser
-# ---------------------------------------------------------------------------
 
 GDRIVE_INTERSTITIAL_HTML = """
 <html><body>
@@ -432,8 +362,6 @@ GDRIVE_PERMISSION_DENIED_HTML = """
 """
 
 
-# Every host, every spelling a tracker uses. A resolved URL the proxy allowlist then
-# rejects is a silent 403 on every play, and a truncated id plays the wrong file.
 _HOST_LINKS = [
     ("pillows.su/f/AbC_1-x", "AbC_1-x"),
     ("imgur.gg/f/AbC12", "AbC12"),
@@ -448,8 +376,6 @@ _HOST_LINKS = [
 @pytest.mark.parametrize("prefix", ["https://", "https://www.", "http://", "http://www."])
 @pytest.mark.parametrize("path,file_id", _HOST_LINKS)
 def test_every_host_spelling_resolves_allowlisted_with_its_whole_id(prefix, path, file_id, suffix):
-    # The "&sa=…" tail is Google's redirect tracking glued onto the path; /metadata
-    # receives links exactly as the sheet stores them.
     if prefix.endswith("www.") and path.startswith("music.froste.lol"):
         pytest.skip("froste has no www host")
     resolved = resolve_stream_url(prefix + path + suffix)
@@ -500,18 +426,7 @@ class TestBuildGdriveConfirmUrl:
         assert "uuid=abcd" in url
 
 
-# ---------------------------------------------------------------------------
-# Google Drive content-type gate
-# ---------------------------------------------------------------------------
-
-
 class TestPlayableContentType:
-    """One gate for every host (2026-08).
-
-    gdrive used to have its own copy, `_is_gdrive_playable_content_type`,
-    which accepted `video/*` while the general path did not — that gap is
-    why imgur.gg (which serves audio in an mp4 container) 502'd.
-    """
 
     @pytest.mark.parametrize("ct", [
         "audio/mpeg",
@@ -535,25 +450,13 @@ class TestPlayableContentType:
         assert _is_audio_content_type(ct) is False
 
 
-# ---------------------------------------------------------------------------
-# GdriveInterstitialError is a plain, importable exception type
-# ---------------------------------------------------------------------------
-
-
 def test_gdrive_interstitial_error_is_an_exception():
     with pytest.raises(GdriveInterstitialError):
         raise GdriveInterstitialError("boom")
 
 
-# NOTE: the /stream endpoint mapping tests for gdrive (409/403/502) live in
-# tests/api/test_stream_endpoint.py — this module is pure functions only.
-
-
 class TestUnmatchedLinkLogging:
     def test_unmatched_host_does_not_warn(self, caplog):
-        """Non-streamable hosts are normal tracker content (YouTube, imgbb, …);
-        census/health tooling probes every link, so a WARNING per miss floods
-        logs. 2026-07-20 review: downgraded to debug."""
         import logging
 
         with caplog.at_level(logging.WARNING, logger="leaksheet.streaming"):
@@ -562,8 +465,6 @@ class TestUnmatchedLinkLogging:
 
 
 class TestGdriveRedirectHosts:
-    """2026-07-18: large public files redirect to *.googleusercontent.com —
-    accept Google's storage CDN, reject everything else."""
 
     def test_googleusercontent_storage_hosts_allowed(self):
         from leaksheet.streaming import _is_gdrive_host_allowed

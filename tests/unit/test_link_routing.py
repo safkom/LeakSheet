@@ -1,9 +1,3 @@
-"""Which URLs on a song row are listen links and which are evidence.
-
-Two shapes put playable-looking URLs in the wrong place: a tracker whose only link
-column is headed "Source", and a row whose audio does not exist (rumoured, confirmed,
-not available) but links a screenshot or article on a file host.
-"""
 from leaksheet.parser import parse_sheet
 
 PILLOWS = "https://pillows.su/f/0123456789abcdef0123456789abcdef"

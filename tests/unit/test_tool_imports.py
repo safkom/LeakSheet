@@ -1,4 +1,3 @@
-"""The scripts/tools helpers import cleanly and do nothing at import: conftest refuses the network."""
 
 import importlib
 import pathlib

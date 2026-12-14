@@ -1,10 +1,3 @@
-"""Song identity from titles and alt titles (2026-09-13 review).
-
-Versions of one song must group together, and a name cell must not lose an alt
-title to the credit parser. Both were visible in the iOS version picker: Ye's
-"Touch The Sky" / "Touch the Sky" were two songs, and one Precious version
-showed "with Child, Stay On Em" as a collaboration.
-"""
 
 from __future__ import annotations
 
@@ -28,7 +21,7 @@ class TestGroupingIgnoresCaseAndPunctuation:
         era = self._group("Touch The Sky [V1]", "Touch the Sky [V2]", "TOUCH THE SKY")
         songs = era.sections[0].songs
         assert len(songs) == 1
-        assert songs[0].base_name == "Touch The Sky"  # first spelling wins
+        assert songs[0].base_name == "Touch The Sky"
         assert len(songs[0].versions) == 3
 
     def test_punctuation_variants_are_one_song(self):
@@ -59,7 +52,6 @@ class TestWithLineReadAsCredit:
         assert collab.alt_titles == []
 
     def test_partly_matching_names_are_left_alone(self):
-        # "With Child" matches, "JID" is no name in the family: still a credit.
         collab = SongVersion(name="Precious [V25]", collaboration="Child, JID")
         _reconcile_title_misreads([self._precious(collab)])
         assert collab.collaboration == "Child, JID"
@@ -83,10 +75,6 @@ class TestCommaTitleSplitIntoAliases:
 
 
 class TestCreditGroupRegexIsLinear:
-    """SonarQube S5852, confirmed: a name cell with an unclosed "(" followed by
-    repeated ", <newline>" lines made _CREDIT_GROUP_RE backtrack exponentially —
-    2,000 characters did not finish in 15 s. Tracker cells are third-party and
-    `re` holds the GIL, so one such cell stalled the whole worker."""
 
     def test_unclosed_wrapped_list_returns_quickly(self):
         import time
@@ -101,7 +89,6 @@ class TestCreditGroupRegexIsLinear:
     def test_wrapped_credit_lists_still_parse(self):
         from leaksheet.models import parse_song_credits
 
-        # Wrapped after a separator: one group, as before the possessive rewrite.
         assert parse_song_credits("Song\n(prod. \nLondon On Da Track)").producers == "London On Da Track"
         wrapped = parse_song_credits("Song\n(prod. BoogzDaBeast,\nNascent)")
         assert wrapped.producers == "BoogzDaBeast, Nascent"

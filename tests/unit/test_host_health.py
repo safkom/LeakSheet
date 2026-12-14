@@ -1,8 +1,3 @@
-"""Per-provider stream health: transitions, the shared file, and the recovery prober.
-
-A dead provider made every play attempt wait out a connect timeout. Health is shared
-through one file because the API runs several workers.
-"""
 from __future__ import annotations
 
 import fcntl
@@ -45,7 +40,7 @@ def test_a_connect_failure_marks_the_provider_down_at_once(clock):
 def test_soft_failures_need_three_across_two_links(clock):
     for _ in range(3):
         host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
-    assert host_health.down("pillows") is None  # one bad file, not a dead host
+    assert host_health.down("pillows") is None
     host_health.record_failure("pillows", PILLOWS_2, hard=False, error="HTTP 500")
     assert host_health.down("pillows") is not None
 
@@ -66,7 +61,7 @@ def test_a_success_marks_it_up(clock):
 
 def test_state_is_shared_through_the_file(clock, monkeypatch):
     host_health.record_failure("froste", "https://music.froste.lol/song/ab", hard=True, error="ConnectTimeout")
-    monkeypatch.setattr(host_health, "_cache", None)  # what another worker sees: only the file
+    monkeypatch.setattr(host_health, "_cache", None)
     assert host_health.down("froste") is not None
     assert (fetcher.CACHE_DIR / "host_health.json").exists()
 
@@ -139,7 +134,6 @@ class TestProber:
         assert host_health.down("pillows") is not None
 
     async def test_one_broken_file_cannot_keep_a_healthy_host_down(self, clock, monkeypatch):
-        # Down on soft failures across two links; the first link's file stays broken.
         for link in (PILLOWS, PILLOWS_2, PILLOWS):
             host_health.record_failure("pillows", link, hard=False, error="HTTP 500")
         assert host_health.down("pillows") is not None
@@ -163,13 +157,12 @@ class TestProber:
 
         monkeypatch.setattr(host_health, "stream_audio", fake_stream_audio)
         fetcher.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        with open(fetcher.CACHE_DIR / "host_health.probe.lock", "a") as other_worker:  # noqa: ASYNC230 (another worker)
+        with open(fetcher.CACHE_DIR / "host_health.probe.lock", "a") as other_worker:  # noqa: ASYNC230
             fcntl.flock(other_worker, fcntl.LOCK_EX)
             await host_health.probe_once()
         assert called == []
 
     async def test_a_non_media_body_means_the_host_answers(self, clock, monkeypatch):
-        # A probe link can be a permanent PDF or HTML page: the host still served it.
         host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
         client = httpx.AsyncClient(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF-1.2")
@@ -216,10 +209,10 @@ async def test_a_resolver_failure_is_a_soft_host_failure_not_a_success(clock):
 
 def test_half_open_admits_one_request_then_refuses_until_it_reports(clock):
     host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
-    assert host_health.refusing("pillows")  # inside the window
+    assert host_health.refusing("pillows")
     clock[0] += host_health.HALF_OPEN_AFTER_S + 1
-    assert host_health.refusing("pillows") is None  # the probe request
-    assert host_health.refusing("pillows")  # the herd behind it
+    assert host_health.refusing("pillows") is None
+    assert host_health.refusing("pillows")
     assert host_health.refusing("pillows")
 
 
@@ -242,7 +235,6 @@ def test_a_lost_probe_is_replaced_after_its_lease(clock):
 
 @pytest.mark.parametrize("content", ["[]", '"x"', "7", "null"])
 def test_a_health_file_that_is_not_an_object_reads_as_empty(clock, content):
-    """Any /stream and /hosts call read it: a foreign write must not turn them all into 500s."""
     host_health._path().parent.mkdir(parents=True, exist_ok=True)
     host_health._path().write_text(content)
     assert host_health.down("pillows") is None
@@ -264,16 +256,12 @@ async def test_an_unwritable_health_file_never_fails_the_stream(clock, monkeypat
 
 
 async def test_imgur_pool_saturation_is_not_reported_as_a_resolver_failure(monkeypatch):
-    """Wrapped into ValueError it counted against imgur: three of them marked the host down."""
     async def saturated(*args, **kwargs):
         raise httpx.PoolTimeout("pool")
 
     monkeypatch.setattr(streaming, "get_capped", saturated)
     with pytest.raises(httpx.PoolTimeout):
         await streaming._imgur_cdn_url_from("https://imgur.gg/api/file/abc", [])
-
-
-# --- mutation-killing: exact state-file shape and boundaries -------------------------------
 
 
 def _file_state():
@@ -348,7 +336,7 @@ def test_record_success_on_a_clean_up_host_writes_nothing(clock, monkeypatch):
 
 def test_read_serves_the_cached_state_until_the_file_changes(clock):
     host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
-    host_health._cache = None  # as another worker's first read
+    host_health._cache = None
     first = host_health._read()
     assert host_health._read() is first
 
@@ -363,17 +351,17 @@ def test_refusing_a_down_entry_without_retry_at_admits_one_probe(clock):
     host_health._path().parent.mkdir(parents=True, exist_ok=True)
     host_health._path().write_text('{"pillows": {"status": "down", "probe": []}}')
     assert host_health.refusing("pillows") is None
-    assert host_health.refusing("pillows")  # the lease now holds the door
+    assert host_health.refusing("pillows")
     assert _file_state()["pillows"]["retry_at"] == clock[0] + host_health._PROBE_LEASE_S
 
 
 def test_refusing_when_the_provider_recovered_between_check_and_lock(clock, monkeypatch):
     stale = {"status": "down", "retry_at": 0, "host": "pillows.su"}
     monkeypatch.setattr(host_health, "down", lambda provider: stale)
-    assert host_health.refusing("pillows") is None  # no entry at all
+    assert host_health.refusing("pillows") is None
     host_health.record_failure("pillows", PILLOWS, hard=True, error="x")
     host_health.record_success("pillows")
-    assert host_health.refusing("pillows") is None  # entry is up
+    assert host_health.refusing("pillows") is None
 
 
 def test_refusing_when_another_worker_already_took_the_probe(clock, monkeypatch):
