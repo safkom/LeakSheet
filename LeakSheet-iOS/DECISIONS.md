@@ -1246,3 +1246,29 @@ Mar 12th, 2024", and a fixed column wraps the long ones.
 Popping back from a collaborator's page re-runs the task; the guard on the stored role skips
 recomputation because the profile still stands. Eras build lazily: a prolific producer's page
 holds hundreds of rows.
+
+## ContentView.swift::prepared-artist — one loading state, held by reference
+
+The view model is built inside the landing screen's `onArtistLoaded`, while its spinner is still
+up, so the app shows one loading state per tracker instead of "Loading…" then "Preparing…".
+`PreparedArtist` is a class: SwiftUI keeps old copies of the view in closures it caches, and a
+value in `@State` would keep every tracker opened alive. `vmForCurrentPlayback` reads the
+singleton, not `@Environment`, because this view installs `PlayerViewModel` itself. A deep link
+first closes the sheets and pops the stack: behind either, the load would run unseen.
+
+## LeakSheetIntents.swift::intents — isolation and index upkeep
+
+`OpenTrackerIntent` is not a `nonisolated` type: a `nonisolated` `@Parameter var` does not
+compile, so only its statics are. `DeepLinkRouter` carries the tracker to the UI because an
+intent can run before any view exists; the views also check it on first appearance. The
+Spotlight indexer skips songs: thousands of rows per tracker, and a song needs its tracker
+loaded before it can play. Offline it adds to the last good catalog instead of wiping it down
+to the recents, so a favourite removed meanwhile stays findable until the next online refresh;
+online it deletes everything first so removed favourites do not linger.
+
+## LeakSheetApp.swift::audio-session — category only at launch
+
+Launch sets the `.playback` category but does not activate the session: activating would
+interrupt other apps' audio, and `AudioEngine` activates it right before playback. macOS has no
+`AVAudioSession`. The Now Playing window gets the playing tracker's view model so song details
+resolve the full version set.

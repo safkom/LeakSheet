@@ -1,7 +1,6 @@
 import AppIntents
 import CoreSpotlight
 
-/// A favourited song. Plays from the saved snapshot, so it needs no network and no open tracker.
 nonisolated struct FavouriteSongEntity: AppEntity, IndexedEntity {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Favourite Song")
     static let defaultQuery = FavouriteSongQuery()
