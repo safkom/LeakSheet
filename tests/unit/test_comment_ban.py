@@ -19,7 +19,15 @@ POINTER = re.compile(r"# See docs/decisions\.md::(\S+)")
 POINTER_KEY = re.compile(r"docs/decisions\.md::([\w./\-]+(?:::[\w.\-]+)?)")
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete", "head", "options", "api_route"}
 
-POINTER_SPOTS: set[tuple[str, str]] = set()
+POINTER_SPOTS: set[tuple[str, str]] = {
+    ("leaksheet/fetcher.py", "fetcher.py::WIRE_VERSION"),
+    ("leaksheet/fetcher.py", "fetcher.py::_get_sheets_client"),
+    ("leaksheet/fetcher.py", "fetcher.py::cache-collapse-guard"),
+    ("leaksheet/fetcher.py", "fetcher.py::cache-entry-locks"),
+    ("leaksheet/fetcher.py", "fetcher.py::gid-cache-entries"),
+    ("leaksheet/fetcher.py", "fetcher.py::gid-fetch-priority"),
+    ("leaksheet/fetcher.py", "fetcher.py::paren-strip-s8786"),
+}
 
 GUIDANCE = (
     "No comments or docstrings: say it in a name, a type or a test. A why that has no other home goes to "

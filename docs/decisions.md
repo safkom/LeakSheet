@@ -328,6 +328,11 @@ Tracker page titles carry version and visibility suffixes (`Tracker 2.0`,
 the artist name. yetracker.net titles itself `- Google disk` (sic), which is why the
 suffix list is compared case-insensitively and includes the misspelling.
 
+The steps repeat until nothing changes: stripping a trailing `(WIP)` can expose a
+`Tracker [Official]`. Longer suffixes go first, so ` Leak Tracker` wins over its own tail. A
+bare `New ` prefix is not stripped, as it begins "New Order". The title is capped at
+`_MAX_TITLE_CHARS`, which keeps the strip-until-unchanged loops linear.
+
 ## fetcher.py::paren-strip-s8786 — the rewrite is not behaviour-preserving
 
 The trailing parenthetical strip in `_infer_artist_name` and `_clean_tab_name` used
@@ -1391,6 +1396,117 @@ them. The decision is to keep htmlview, and prototype a hybrid behind the existi
 model: the API for every tab's cells and links, htmlview only for tabs that carry covers. That
 cuts a cold load from 8-16 Google page fetches to one API call plus one or two pages. Adopt it
 only if the hybrid's output matches htmlview on the accuracy labels and the yetracker diff.
+
+## fetcher.py::cache-entry-locks — files shared by three workers
+
+Every cache file is read without a lock while a background revalidation may rewrite it, so
+writes go through `_atomic_write_bytes` (a same-directory temp file, then `os.replace`). `.html`
+and `.parsed.json` share one meta file but have independent lifecycles: `_write_meta` merges,
+so the parse's freshness and `content_hash` survive an HTML write. `parsed_timestamp` is the
+parse's own freshness; `force_refresh` skips `_set_cache`, so without it a refreshed parse
+would inherit the HTML's timestamp or have none. The collapse guard's counts live in the small
+meta sidecar, so a write does not `json.loads` a multi-MB parse.
+
+`_entry_lock` is a flock, exclusive across workers, held around every meta read-modify-write and
+around a parsed body plus the `content_hash` describing it. A reader of that pair holds it
+shared: a writer between the meta read and the body read would pair new bytes with the old
+hash, a 304 for bytes the client never got (`docs/invariants.md` #4a). It is not re-entrant:
+flock on a second fd of the same file blocks even in one process. Eviction may unlink a lock
+file while a caller waits, so the lock re-checks that it holds the live file.
+
+The eviction and `clear_cache` scans skip `.tmp` files and `.lock` files that are young:
+unlinking another thread's in-flight write makes its `os.replace` raise, and a held `.lock`
+stops locking. A live atomic write lasts milliseconds, so an old orphan is a killed worker's.
+`mkstemp(prefix=f"{name}.tmp")` makes `abc.html.tmpQ7z1zK`, which must never group into entry
+`abc`. Dropping an entry removes the meta first: every reader needs it, so none sees a
+half-deleted entry.
+
+## fetcher.py::_get_capped — the body cap applies after decoding
+
+A feed-listed host is third-party and could stream or gzip-bomb a worker out of memory, so
+`_MAX_SHEET_BYTES` bounds the decoded body. `ResponseTooLarge` is an httpx error, so a tab loop
+skips the one oversized tab instead of failing the parse. The returned response drops the
+encoding headers, which no longer describe the decoded body, and carries the final request so
+`.url` says where a redirect chain ended.
+
+## fetcher.py::fetch-concurrency — one bound for every fan-out
+
+A fetched page holds a body of up to about 12 MB, so one semaphore in `_fetch_gid_page` bounds
+every fan-out site across all callers. It is per event loop: a second `asyncio.run` must not
+reuse the first's. Hub-workbook tabs are fetched and parsed, so they get a tighter bound
+around fetch plus parse; it is always acquired outside the page semaphore, so the two cannot
+deadlock. `_run_sync` closes the pooled client inside its own loop, as the client is
+loop-bound once used.
+
+## fetcher.py::_normalize_url — one key per resource
+
+`/htmlview` is the one endpoint that returns lightweight HTML and exposes every tab's gid in
+the page source; an `/edit` URL returns the default tab's HTML directly, bypassing gid
+discovery and the main tab. Userinfo, a default port, host case, a trailing slash and the
+fragment do not change what is fetched, so they must not mint separate cache or single-flight
+keys. `urlparse` and `.port` raise `ValueError` on an unclosed `[` or an out-of-range port; that
+is an invalid URL, not a crash. `page_paths` come from the fetched page's own JS, so an
+absolute entry is untrusted: only allow-listed hosts or the sheet's own site are followed.
+
+## fetcher.py::_decode_js_string — tab names arrive escaped
+
+htmlview's switcher JS escapes tab names (`\/`, `\x26`, `🏆` surrogate pairs), and a
+name that is not decoded matches no keyword set. A lone (truncated) surrogate cannot round-trip,
+so the raw string is kept rather than aborting tab discovery for the tracker. Switcher entries
+without a `gid:` key still name their tab and are merged in, so art, content and unreleased
+detection work for those hosts too. A normalized URL has no fragment, so a plain URL never
+reads as a gid.
+
+## fetcher.py::_refresh_tracker_hosts — feed trouble never fails a request
+
+One refresh runs at a time: the throttle is stamped when a fetch finishes, so concurrent
+unknown-host requests share the one task. A failed attempt stamps the throttle too, or every
+request would retry the feed. A valid tracker URL never becomes a hard error earlier than it
+already would.
+
+## fetcher.py::hub-merge-invariants — what a sibling merge must keep
+
+`_merge_parse_metadata` keeps total == song + skipped + footer + other true across tabs, which
+the skipped-ratio health check relies on; `unmatched_rows` is a capped sample, so the merge
+keeps the same cap. `_add_tab_section` reuses a same-named section: the iOS row id is
+era + group + name, so a duplicate name silently drops rows from the list. A hub sibling is
+fetched twice (probe, then merge) and the merge's page is the one kept, so `PhaseTimer.tabs`
+records the last result per gid.
+
+## fetcher.py::async_fetch_and_parse — flags, fallbacks and optional tabs
+
+`use_cache` gates cache reads and `write_cache` (default `use_cache`) gates writes: a force
+refresh reads nothing but still repopulates the cache. A requested gid is tried first, and a
+miss falls through to discovery, except that "this tracker is private" is an answer, so the
+API's dedicated 403 is let through. A gid whose tab is a content or excluded tab is never the
+tracker: its parse would be cached under the gid-less URL every user reads. Eras without songs
+are a hub, which discovery may improve, so they are not accepted as the main tab. A workbook of
+content tabs only (Misc, Music Videos) has no song tab to win discovery and uses the fallback.
+The Art and content tabs are optional: a failure logs a WARNING (so a systematically broken
+tab shows at default level) and never fails the request; a failed tab's content counts as
+missing for the collapse guard. A cover warm or an unreadable image keeps the token URL.
+`_fetch_base_html` never reads the HTML cache: the entry under the normalized URL holds the
+winning tab's page, which has no tab switcher. A tab that never answered may hold the table,
+so an outage is not an empty sheet.
+
+## fetcher.py::cover-slots — how covers are keyed and chosen
+
+Covers are keyed by the stable (tracker_url, era_name) with an alias per token URL, because
+Google re-signs token URLs on every fetch; the version segment retires slots filled under older
+adoption rules. A picture wider than any real cover (photo covers reach 3:2, a title logo
+banner is 4:1) is a logo. The Sheets API rows carry no images, so only the tabs whose header
+names a title era without a cover are reread from htmlview; the tab's content already came from
+the API, so a failed reread does not mark it failed. Decoded pixels are checked from the image
+header before any decode, since a small PNG can decode to hundreds of MB, far below Pillow's own
+bomb limit; the limit is shared with the image proxy.
+
+## fetcher.py::PhaseTimer — timing and progress ride one object
+
+The timer already reaches every stage of the pipeline, so progress events for a client waiting
+on a cold parse (NDJSON `/sheet`) go through it; they are emitted only from the event loop,
+as listeners are not thread-safe. Its phases accumulate and reach clients as `Server-Timing`,
+so slow requests can be diagnosed without server logs. The Sheets API counters show a key that
+silently stops working as 0/N in the timing log.
 
 ## api.py::upstream-503 — proxy failures answer 503, not 502
 
