@@ -1736,6 +1736,14 @@ class TestExtractTable:
         assert rows[0][0].text == "Era"
         assert rows[0][1].text == "Name"
 
+    @pytest.mark.parametrize("prolog", [
+        '<?xml version="1.0" encoding="UTF-8"?>' * 2,
+        ' <?xml version="1.0" encoding="UTF-8"?>\n<?xml version="1.0" encoding="UTF-8"?>',
+        '<?xml-stylesheet href="a"?><?xml version="1.0" encoding="UTF-8"?>',
+    ])
+    def test_every_leading_xml_processing_instruction_is_stripped(self, prolog):
+        assert [[c.text for c in r] for r in extract_table(prolog + "<table><tr><td>a</td></tr></table>")] == [["a"]]
+
     @pytest.mark.parametrize("html", ["<!-- only a comment -->", "</td>", "   "])
     def test_a_document_without_elements_has_no_rows(self, html):
         assert extract_table(html) == []

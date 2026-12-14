@@ -86,7 +86,7 @@ class _Cell:
         self.images = images or []
 
 
-_XML_DECLARATION = re.compile(r"\A\s*<\?xml[^>]*>")
+_XML_PROLOG = re.compile(r"\A(?:\s*<\?xml[^>]*>)+")
 
 
 class _TdWalk:
@@ -146,7 +146,7 @@ def _colspan(raw: str | None) -> int:
 
 
 def extract_table(html_content: str) -> list[list[_Cell]]:
-    html_content = _XML_DECLARATION.sub("", html_content, count=1)
+    html_content = _XML_PROLOG.sub("", html_content, count=1)
     if not html_content.strip():
         return []
     try:
