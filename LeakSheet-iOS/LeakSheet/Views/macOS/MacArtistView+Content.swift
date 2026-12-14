@@ -78,9 +78,7 @@ extension MacArtistView {
             },
             header: { pageHeader }
         )
-        // Fresh selection per mode/era — the list is a different list.
         .id(openEra ?? "flat")
-        // The new list starts unselected without telling anyone: clear the Details panel too.
         .onChange(of: openEra ?? "flat") { _, _ in uiState.selectedSong = nil }
         .frame(maxWidth: Metrics.contentMaxWidth)
         .frame(maxWidth: .infinity)
@@ -110,9 +108,6 @@ extension MacArtistView {
 
     // MARK: - Rows
 
-    /// One flat row list for whatever mode is active. Each branch reuses the
-    /// arrays the view model already computed off-main; nothing is filtered or
-    /// sorted here.
     var visibleRows: [MacListRow] {
         if viewModel.isSearching {
             return viewModel.content.searchResults.map {
@@ -143,8 +138,6 @@ extension MacArtistView {
         return rows(forEra: openEra)
     }
 
-    /// Every era's songs in one list, with an era header between groups —
-    /// the shape the badge filters and content tabs need.
     private var flatEraRows: [MacListRow] {
         var out: [MacListRow] = []
         for era in viewModel.content.eras {
@@ -161,9 +154,6 @@ extension MacArtistView {
         return out
     }
 
-    /// One era's rows, taken straight from the view model's prepared
-    /// `eraRows` — `rebuildEraRows` emits song/version rows only for the single
-    /// expanded era, so filtering by name yields exactly this era's content.
     private func rows(forEra name: String) -> [MacListRow] {
         viewModel.eraRows.compactMap { row -> MacListRow? in
             guard row.eraName == name else { return nil }
@@ -196,16 +186,12 @@ extension MacArtistView {
         uiState.showInspector = true
     }
 
-    /// Details is a panel, never a modal — selecting a row already updates it,
-    /// and an explicit Details action just makes sure the rail is showing.
     private func showDetails(_ payload: DescriptionSheet.Payload) {
         uiState.selectedSong = payload
         uiState.inspectorTab = .details
         uiState.showInspector = true
     }
 
-    /// Embeddable hosts get their in-app player; everything else opens in the
-    /// user's browser (`webSheet` hands off to NSWorkspace on macOS).
     private func openLink(_ link: MiscLink) {
         guard let url = URL(string: link.url) else { return }
         if link.kind == .embed, let embedURL = MiscLinkClassifier.embedURL(for: link.url) {
@@ -217,8 +203,6 @@ extension MacArtistView {
 
     // MARK: - Playback
 
-    /// Play with the visible list as the auto-advance context, so playback
-    /// continues down whatever the user is actually looking at.
     func play(_ version: SongVersion, eraName: String, in rows: [MacListRow]) {
         if let openEra, !isFlatMode, openEra == eraName,
            let filtered = viewModel.filteredEra(named: eraName) {

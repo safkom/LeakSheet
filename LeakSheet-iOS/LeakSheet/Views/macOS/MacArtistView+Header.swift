@@ -4,8 +4,6 @@ import SwiftUI
 extension MacArtistView {
     // MARK: - Page header
 
-    /// Scrolls with the content rather than sitting above it, where it took ~290pt
-    /// of a 700pt window.
     @ViewBuilder
     var pageHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -15,8 +13,6 @@ extension MacArtistView {
                 trackerHeader
             }
 
-            // FlowLayout, not a horizontal scroller: a Mac shows no scroll affordance on an
-            // indicator-less strip, so chips past the fold would be invisible.
             FlowLayout(spacing: 8) {
                 MacFilterChip(
                     label: "Best Of",
@@ -48,9 +44,7 @@ extension MacArtistView {
                     isActive: viewModel.noSnippets,
                     tint: .filterNoSnippets
                 ) { viewModel.toggleNoSnippets() }
-                // Filters narrow the songs; the chips after this switch to another section.
                 if !viewModel.availableTabs.isEmpty {
-                    // A Rectangle: Divider in a custom layout draws a full-width line.
                     Rectangle()
                         .fill(Color.lsBorder)
                         .frame(width: 1, height: 18)
@@ -73,7 +67,6 @@ extension MacArtistView {
         .padding(.bottom, 10)
     }
 
-    /// Tracker-level chrome, shown on the era grid.
     @ViewBuilder
     private var trackerHeader: some View {
         if let notices = artist.notices, !notices.isEmpty {
@@ -128,7 +121,6 @@ extension MacArtistView {
         }
     }
 
-    /// Era-level chrome: cover, name, the era's own numbers, and a Play action.
     @ViewBuilder
     private func eraHeader(_ name: String) -> some View {
         let filtered = viewModel.filteredEra(named: name)
@@ -166,7 +158,6 @@ extension MacArtistView {
         }
     }
 
-    /// Compact stat row, not a set of full-width tiles.
     private func statRow(_ stats: ArtistViewModel.Stats) -> some View {
         HStack(spacing: 8) {
             statTile(stats.total, "Total", .secondary)

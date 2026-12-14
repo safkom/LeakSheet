@@ -2,8 +2,6 @@
 import AVKit
 import SwiftUI
 
-/// Volume and output device for the Mac player bar: the keyboard's volume keys set the
-/// system level, and this one sets the player's own, as Music does.
 struct MacOutputControls: View {
     @Environment(PlayerViewModel.self) private var player
 
@@ -26,7 +24,6 @@ struct MacOutputControls: View {
     }
 }
 
-/// The system route picker (AirPlay and other outputs).
 private struct RoutePicker: NSViewRepresentable {
     func makeNSView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()

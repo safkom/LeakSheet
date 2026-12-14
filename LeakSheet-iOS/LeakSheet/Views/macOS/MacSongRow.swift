@@ -1,9 +1,6 @@
 #if os(macOS)
 import SwiftUI
 
-/// A song or version row for the Mac list: content only until the pointer is over
-/// it, then Play and the menu (macOS has no swipeActions). Selection, ↑↓, ⏎ and
-/// double-click come from the enclosing `List`.
 struct MacSongRow: View {
     let song: Song
     let version: SongVersion?
@@ -12,10 +9,7 @@ struct MacSongRow: View {
     let sourceUrl: String?
     let eraName: String
     let eraArt: String?
-    /// Show the version tag inline — flat lists (search, recents, an expanded
-    /// version) name the version; grouped era rows name the song.
     var showVersionBadge = false
-    /// Indent for a version nested under its song.
     var indented = false
     var onPlay: ((SongVersion) -> Void)?
     var onShowDescription: (DescriptionSheet.Payload) -> Void
@@ -33,7 +27,6 @@ struct MacSongRow: View {
 
     private var canStream: Bool { version?.isStreamable ?? false }
 
-    /// A collapsed multi-version row speaks for its best playable take, as its badges do.
     private var isHeard: Bool {
         let shown = hasMultiple && !showVersionBadge ? song.bestPlayableVersion : version
         guard let shown else { return false }
@@ -41,7 +34,6 @@ struct MacSongRow: View {
     }
     private var hasMultiple: Bool { song.hasMultipleVersions }
 
-    /// First alternate title that differs from the base name.
     private var akaTitle: String? {
         for version in song.versions {
             if let alt = version.altTitles?.first(where: {
@@ -62,9 +54,6 @@ struct MacSongRow: View {
                 HStack(spacing: 5) {
                     Text(song.baseName)
                         .font(.subheadline)
-                        // Plain `.primary`, never the accent: SwiftUI inverts a primary label on a
-                        // selected row, while an accent title on the accent selection is blue on blue.
-                        // `backgroundProminence` doesn't reach this read, so the speaker glyph marks playing.
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if isHeard {
@@ -78,21 +67,17 @@ struct MacSongRow: View {
                     if let aka = akaTitle, !indented {
                         Text(aka)
                             .font(.caption2)
-                            // .tertiary falls under 2:1 on the light background.
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .accessibilityLabel("Also known as \(aka)")
                     }
                 }
 
-                // One flowing line, badges then credits.
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if !hasMultiple || showVersionBadge, let shown = version {
                         BadgeRowView(version: shown)
                         CreditTagsView(version: shown, inline: true)
                     } else if let best = song.bestPlayableVersion {
-                        // Collapsed multi-version row: badge the version a play
-                        // action would actually reach, not versions.first.
                         BadgeRowView(version: best)
                         Text("\(song.versions.count) versions")
                             .font(.caption2)
@@ -113,8 +98,6 @@ struct MacSongRow: View {
 
     // MARK: - Pieces
 
-    /// Shared by the right-click menu and the hover ellipsis. Nil-version rows
-    /// (a song whose every version was filtered out) get no actions.
     @ViewBuilder
     private var menuItems: some View {
         if let shown = version {
@@ -152,8 +135,6 @@ struct MacSongRow: View {
         }
     }
 
-    /// Hidden until hover. `opacity` rather than `if`: removing the buttons changes the
-    /// row height and makes the list twitch as the pointer crosses it.
     @ViewBuilder
     private var trailingControls: some View {
         HStack(spacing: 2) {
@@ -172,7 +153,6 @@ struct MacSongRow: View {
                 .help(downHost.map { "\($0) is down right now" } ?? "Play")
                 .accessibilityLabel(downHost.map { "Play \(song.baseName). \($0) is down" } ?? "Play \(song.baseName)")
             } else if version?.hasOnlyUnplayableLinks == true {
-                // Links exist but none is playable: DECISIONS.md::SongRowView.swift::SongPlayControl.
                 Image(systemName: "play.slash")
                     .font(.caption)
                     .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
@@ -203,9 +183,6 @@ struct MacSongRow: View {
             }
         }
         .foregroundStyle(.secondary)
-        // The heart is state, not a control — it stays visible.
-        // Invisible controls stay out of the key-view loop and VoiceOver; the row's
-        // context menu and Return/Space keep every action reachable.
         .disabled(!showsControls)
         .accessibilityHidden(!showsControls)
         .opacity(showsControls ? 1 : 0)
