@@ -1,8 +1,6 @@
 #if os(macOS)
 import SwiftUI
 
-/// Era browser: a grid of covers, using the width a desktop window has. Picking a
-/// tile drills into that era's song list (`MacArtistView` swaps the pane).
 struct MacEraGrid: View {
     let viewModel: ArtistViewModel
     let onSelect: (String) -> Void
@@ -47,14 +45,11 @@ struct MacEraGrid: View {
         }
     }
 
-    /// Must list EVERY chip that can empty the list, or the empty state claims
-    /// "No Songs" (tracker is empty) when the truth is "No Matches".
     private var hasActiveFilters: Bool {
         viewModel.bestOf || viewModel.worstOf || viewModel.grails || viewModel.noSnippets
     }
 }
 
-/// One era cover with its name and song count underneath.
 private struct MacEraTile: View {
     let era: Era
     let songCount: Int
@@ -68,8 +63,6 @@ private struct MacEraTile: View {
     var body: some View {
         Button(action: onSelect) {
             VStack(alignment: .leading, spacing: 8) {
-                // A clear square sized by the grid cell, with the cover drawn INSIDE it: see
-                // DECISIONS.md::MacEraGrid.swift::tile-sizing
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay { cover }
@@ -120,8 +113,6 @@ private struct MacEraTile: View {
     }
 }
 
-/// Loads an era cover and reports its dominant colour once, so the grid seeds
-/// the same `eraDisplay` cache the song list reads.
 struct MacEraCover: View {
     let url: URL
     let cacheKey: String

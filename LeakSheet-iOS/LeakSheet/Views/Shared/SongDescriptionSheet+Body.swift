@@ -3,9 +3,7 @@ import SwiftUI
 extension SongDescriptionSheet {
     @ViewBuilder
     var artHeader: some View {
-        // Prominent album art with gradient
         VStack(spacing: 12) {
-            // A version from an era without art has no extraction to replace the old accent.
             Color.clear.frame(height: 0)
                 .onChange(of: active.eraArt) { _, art in
                     if art == nil { accentColor = nil }
@@ -21,9 +19,6 @@ extension SongDescriptionSheet {
                 .frame(width: 160, height: 160)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .shadow(color: (accentColor ?? .clear).opacity(0.4), radius: 20, y: 8)
-                // Keyed on artUrl: picking a version from a
-                // different era swaps the art, so the extracted
-                // accent has to be re-run, not just the image.
                 .task(id: artUrl) {
                     accentColor = await EraColorExtractor.shared.extractColor(
                         from: url,
@@ -32,7 +27,6 @@ extension SongDescriptionSheet {
                 }
             }
 
-            // Era name pill badge
             HStack(spacing: 6) {
                 Text(active.eraName.uppercased())
                     .font(.caption2.weight(.bold))
@@ -63,12 +57,9 @@ extension SongDescriptionSheet {
 
     @ViewBuilder
     var titleBlock: some View {
-        // Title
         VStack(alignment: .leading, spacing: 2) {
             Text(displayName)
                 .font(.title.weight(.bold))
-                // No accent: plain .primary. Run through the contrast maths, a
-                // stand-in colour comes out mid-grey in light appearance.
                 .foregroundStyle(
                     accentColor.map { $0.ensureReadable(against: .lsBackground, in: colorScheme) } ?? Color.primary
                 )
@@ -85,12 +76,9 @@ extension SongDescriptionSheet {
 
     @ViewBuilder
     var statusBadges: some View {
-        // Status badges (quality + availability + fan rating) — prominent
         if active.version.quality != nil || active.version.availableLength != nil
             || active.version.rating != nil {
             FlowLayout(spacing: 6) {
-                // Same dedupe rules as the song rows (SPEC §12),
-                // rendered at this sheet's larger pill size.
                 if let primary = BadgeLogic.primaryPill(
                     quality: active.version.quality,
                     availability: active.version.availableLength
@@ -122,8 +110,6 @@ extension SongDescriptionSheet {
 
     @ViewBuilder
     var streamInfo: some View {
-        // Stream file info (codec, bitrate, …) — provider
-        // metadata API with live-player fallback.
         if active.version.streamableLink != nil {
             FileInfoSection(version: active.version)
         }
@@ -138,7 +124,6 @@ extension SongDescriptionSheet {
                 playingLink: player.isNowPlaying(active.version, inEra: active.eraName)
                     ? player.currentTrack?.streamableLink : nil
             ) { link in
-                // Stays open so sources can be compared.
                 active.version = active.version.playing(link)
                 play()
             }
@@ -147,8 +132,6 @@ extension SongDescriptionSheet {
 
     @ViewBuilder
     var storySections: some View {
-        // Story — the tracker's notes are the main learning
-        // content; they read directly after the facts.
         if let notes = active.version.notes, !notes.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Notes")
@@ -164,7 +147,6 @@ extension SongDescriptionSheet {
             }
         }
 
-        // Alt titles (remaining, after subtitle)
         if let alts = active.version.altTitles, alts.count > 1 {
             CardSection(title: "Alt Titles") {
                 ForEach(alts.dropFirst(), id: \.self) { alt in
@@ -175,7 +157,6 @@ extension SongDescriptionSheet {
             }
         }
 
-        // OG file(s) — dedicated section, pluralized by count
         let ogFiles = active.version.allOgFilenames
         if !ogFiles.isEmpty {
             CardSection(title: ogFiles.count == 1 ? "OG File" : "OG Files") {
@@ -187,7 +168,6 @@ extension SongDescriptionSheet {
             }
         }
 
-        // Samples
         if let samples = active.version.samples, !samples.isEmpty {
             CardSection(title: "Samples") {
                 ForEach(samples, id: \.self) { sample in
@@ -201,19 +181,13 @@ extension SongDescriptionSheet {
 
     @ViewBuilder
     var linkSections: some View {
-        // Evidence — labeled provenance links from the
-        // tracker's Sources column ('First Mention
-        // (Screenshot)', 'Trailer (YouTube)').
         if let sources = active.version.sources, !sources.isEmpty {
             EvidenceSection(sources: sources) { url in
                 safariItem = SafariItem(url: url)
             }
         }
 
-        // Links — filter to valid URLs first so the header
-        // never renders above an empty list.
         let validLinks = (active.version.links ?? []).compactMap { link in
-            // Only what the sheet can open: a pill for anything else does nothing.
             URL(string: link).flatMap { SafariItem.isWebURL($0) ? (raw: link, url: $0) : nil }
         }
         if !validLinks.isEmpty {
@@ -245,7 +219,6 @@ extension SongDescriptionSheet {
 
     @ViewBuilder
     var bottomBar: some View {
-        // Sticky bottom buttons (Play + Favourite)
         HStack(spacing: 12) {
             if canStream {
                 Button {
@@ -263,7 +236,6 @@ extension SongDescriptionSheet {
                 .buttonStyle(.plain)
             }
 
-            // Favourite button — always available
             Button {
                 Haptics.light()
                 toggleFavourite()
@@ -284,7 +256,6 @@ extension SongDescriptionSheet {
             }
             .buttonStyle(.plain)
 
-            // Embedded has no toolbar to hang the overflow menu on.
             if embedded {
                 Menu { overflowItems } label: {
                     Image(systemName: "ellipsis")

@@ -4,7 +4,6 @@ import SwiftUI
 extension NowPlayingView {
     @ViewBuilder
     var trackInfo: some View {
-        // Track info
         VStack(spacing: 4) {
             Text(player.currentTrack?.name ?? "Not Playing")
                 .font(.title3.weight(.semibold))
@@ -34,7 +33,6 @@ extension NowPlayingView {
 
     @ViewBuilder
     var progressBar: some View {
-        // Progress bar
         VStack(spacing: 4) {
             ScrubberSlider(tint: readableAccent ?? Color.lsAccent)
 
@@ -55,7 +53,6 @@ extension NowPlayingView {
 
     @ViewBuilder
     var transportControls: some View {
-        // Transport controls
         HStack(spacing: 40) {
             Button {
                 player.playPrevious()
@@ -72,8 +69,6 @@ extension NowPlayingView {
                 player.togglePlay()
             } label: {
                 if player.loading {
-                    // .tint below applies to the whole button subtree, so an untinted indicator would
-                    // draw in the era colour on a glass button filled with it. Same as the Image branch.
                     ProgressView()
                         .controlSize(.regular)
                         .tint(Color.preferredText(on: accentColor ?? Color.lsAccent, in: colorScheme))
@@ -108,10 +103,7 @@ extension NowPlayingView {
 
     @ViewBuilder
     var secondaryControls: some View {
-        // Secondary controls row. Every child is incompressible, so tight spacing plus
-        // horizontal padding keeps it inside a non-Max iPhone's width.
         HStack(spacing: 16) {
-            // Queue
             Button {
                 #if os(macOS)
                 MacUIState.shared.inspectorTab = .queue
@@ -129,7 +121,6 @@ extension NowPlayingView {
             .buttonStyle(.glass)
             .accessibilityLabel("Queue")
 
-            // Favourite
             if let track = player.currentTrack {
                 let isFav = favourites.isFavouritedByVersion(
                     track,
@@ -156,7 +147,6 @@ extension NowPlayingView {
                 .accessibilityLabel(isFav ? "Remove from favourites" : "Add to favourites")
             }
 
-            // Info
             Button {
                 if let track = player.currentTrack {
                     showDescription = DescriptionSheet.Payload(
@@ -237,7 +227,6 @@ extension NowPlayingView {
     @ViewBuilder
     var artworkView: some View {
         if player.hasVideo, let avPlayer = player.avPlayer {
-            // Video renders in place of artwork — see DECISIONS.md::NowPlayingView.swift::video-in-artwork-slot
             VideoSurfaceView(player: avPlayer)
                 .aspectRatio(player.videoAspectRatio ?? 16.0 / 9.0, contentMode: .fit)
                 .frame(maxWidth: .infinity)
@@ -260,8 +249,6 @@ extension NowPlayingView {
                     )
                 )
         } else if !player.artUrl.isEmpty {
-            // 1600, as the lock-screen artwork loads, so both share one download and cache
-            // entry; width matches maxPixelSize, as at every other call site.
             CachedImage(url: APIClient.shared.imageProxyURL(for: player.artUrl, width: 1600), maxPixelSize: 1600) {
                 artPlaceholder
             }

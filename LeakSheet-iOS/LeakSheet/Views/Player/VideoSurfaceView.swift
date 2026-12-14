@@ -4,8 +4,6 @@ import SwiftUI
 
 #if os(macOS)
 
-/// macOS video surface. AVKit's SwiftUI `VideoPlayer` renders the same shared
-/// AVPlayer with its own transport chrome and full-screen button, the Mac convention.
 struct VideoSurfaceView: View {
     let player: AVPlayer?
 
@@ -18,8 +16,6 @@ struct VideoSurfaceView: View {
     }
 }
 
-/// No-op on macOS — `VideoPlayer` owns its own full-screen affordance. Kept so
-/// `NowPlayingView` needs no conditional at its call site.
 struct NativeFullScreenVideoPresenter: View {
     let player: AVPlayer?
     @Binding var isPresented: Bool
@@ -29,15 +25,11 @@ struct NativeFullScreenVideoPresenter: View {
 
 #else
 
-/// AVPlayerLayer host bound to the engine's shared AVPlayer, shown in place of the
-/// Now Playing artwork for video. When the view goes away the layer detaches and
-/// playback continues audio-only.
 struct VideoSurfaceView: UIViewRepresentable {
     let player: AVPlayer?
 
     final class PlayerLayerView: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
-        // `layerClass` makes `layer` an AVPlayerLayer, so the cast cannot fail.
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }  // swiftlint:disable:this force_cast
     }
 
@@ -54,9 +46,6 @@ struct VideoSurfaceView: UIViewRepresentable {
     }
 }
 
-/// Presents the native AVPlayerViewController modally (its OWN chrome, nothing
-/// layered on top) when `isPresented` flips true, bound to the same AVPlayer.
-/// Attach via `.background(...)`; it renders nothing itself.
 struct NativeFullScreenVideoPresenter: UIViewControllerRepresentable {
     let player: AVPlayer?
     @Binding var isPresented: Bool
@@ -89,8 +78,6 @@ struct NativeFullScreenVideoPresenter: UIViewControllerRepresentable {
         var playerController: DismissReportingPlayerViewController?
     }
 
-    /// The presenter's view branch disappears when the track loses its video (autoplay
-    /// to an audio-only song); dismiss here so the fullscreen player isn't orphaned.
     static func dismantleUIViewController(_ host: UIViewController, coordinator: Coordinator) {
         if let controller = coordinator.playerController {
             coordinator.playerController = nil
@@ -100,8 +87,6 @@ struct NativeFullScreenVideoPresenter: UIViewControllerRepresentable {
     }
 }
 
-/// AVPlayerViewController that reports when its own Done button (or any
-/// other dismissal) removed it, so the SwiftUI binding stays in sync.
 final class DismissReportingPlayerViewController: AVPlayerViewController {
     var onDismiss: (() -> Void)?
 

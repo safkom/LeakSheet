@@ -1,13 +1,9 @@
 import SwiftUI
 
-/// The tracker's history, era by era, from each era's `timeline` events (date +
-/// note). Eras are already chronological, so they render in sequence.
 struct TrackerTimelineSheet: View {
     let artist: Artist
     @Environment(\.dismiss) private var dismiss
 
-    /// Each era's events, minus ones an earlier era already listed: trackers repeat the
-    /// event that ends one era ("X releases") as the first event of the next.
     static func sections(_ eras: [Era]) -> [(era: Era, events: [TimelineEvent])] {
         var seen = Set<String>()
         return eras.compactMap { era in

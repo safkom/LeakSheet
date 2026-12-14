@@ -1,8 +1,6 @@
 #if os(macOS)
 import SwiftUI
 
-/// Source list: the two fixed destinations, then every tracker you have opened
-/// (on the Mac the recents list IS the sidebar). Settings lives in the ⌘, scene.
 struct MacSidebar: View {
     @Binding var selection: MacSelection?
     @Environment(RecentTrackersManager.self) private var recents
@@ -24,7 +22,6 @@ struct MacSidebar: View {
                         MacTrackerRow(entry: entry)
                             .tag(MacSelection.tracker(slug: entry.slug))
                             .contextMenu {
-                                // Only for a parsed tracker: selecting an unparsed one already loads it.
                                 if MacUIState.shared.tracker(entry.slug) != nil {
                                     Button("Refresh") {
                                         selection = .tracker(slug: entry.slug)
@@ -42,7 +39,6 @@ struct MacSidebar: View {
                 }
             }
         }
-        // Delete removes the selected tracker, as in Finder's sidebar.
         .onDeleteCommand {
             guard case .tracker(let slug) = selection,
                   let entry = recents.trackers.first(where: { $0.slug == slug })
@@ -78,16 +74,12 @@ struct MacSidebar: View {
     }
 
     private func remove(_ entry: RecentTrackersManager.RecentTracker) {
-        // Clear the selection first: removing the row the split view is showing
-        // leaves the detail column pointed at a slug with no source URL.
         if selection == .tracker(slug: entry.slug) { selection = .browse }
         MacUIState.shared.forget(slug: entry.slug)
         recents.remove(entry)
     }
 }
 
-/// One tracker in the source list. Deliberately compact — a sidebar row is a
-/// label, not the card the iOS landing screen shows.
 private struct MacTrackerRow: View {
     let entry: RecentTrackersManager.RecentTracker
 

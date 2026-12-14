@@ -1,8 +1,6 @@
 #if os(macOS)
 import SwiftUI
 
-/// The trailing rail: Details and Queue in one panel, switched by a segmented
-/// control. Neither is modal, so reading details or reordering never blocks the window.
 struct MacInspector: View {
     @State private var uiState = MacUIState.shared
     @Environment(ArtistViewModel.self) private var artistVM: ArtistViewModel?
@@ -36,8 +34,6 @@ struct MacInspector: View {
                         )
                     }
                 case .era:
-                    // The inspector's view model is optional (no tracker open); EraInfoSheet needs one.
-                    // The era whose info button was used, else the open one; never one this tracker lacks.
                     if let artistVM, let eraName = [uiState.selectedEra, artistVM.expandedEra]
                         .compactMap({ $0 })
                         .first(where: { name in artistVM.artist.eras.contains { $0.name == name } }) {
@@ -55,7 +51,6 @@ struct MacInspector: View {
                     QueueSheet(embedded: true)
                 }
             }
-            // Fills the rail so the picker sits at the top, not centred with short content.
             .frame(maxHeight: .infinity)
         }
         .background(Color.lsBackground)

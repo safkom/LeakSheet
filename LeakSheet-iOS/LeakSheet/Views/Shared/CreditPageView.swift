@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A credited name as a pill that opens its page. Pushed when the host has a
-/// NavigationStack; the Mac inspector has none, so it hands the ref to `onOpen`.
 struct CreditNameLink: View {
     let ref: CreditRef
     let text: String
@@ -37,8 +35,6 @@ struct CreditNameLink: View {
     }
 }
 
-/// A producer's or featured artist's page: what they worked on, drawn from the loaded tracker.
-/// Pushed onto a NavigationStack, so it declares none of its own.
 struct CreditPageView: View {
     let ref: CreditRef
 
@@ -48,7 +44,6 @@ struct CreditPageView: View {
 
     @State var role: ArtistViewModel.CreditRole
     @State var profile: CreditProfile?
-    /// Set after the first compute, so a name with no page shows a message, not a spinner.
     @State var resolved = false
     @State var description: DescriptionSheet.Payload?
 
@@ -85,7 +80,6 @@ struct CreditPageView: View {
         .toolbarTitleDisplayMode(.inline)
         #endif
         .task(id: role) {
-            // Popping back from a collaborator's page re-runs the task: the profile still stands.
             guard profile?.role != role else { return }
             profile = CreditProfile.compute(
                 key: ref.key, role: role, artist: viewModel.artist,
@@ -138,7 +132,6 @@ struct CreditPageView: View {
         .accessibilityLabel("Credit role")
     }
 
-    /// The sheet's own picks (grail, best, special) as artwork cards in a carousel.
     @ViewBuilder
     private func bestOfSection(_ profile: CreditProfile) -> some View {
         if !profile.bestOf.isEmpty {
@@ -268,7 +261,6 @@ struct CreditPageView: View {
     }
 
     private func allSongsSection(_ profile: CreditProfile) -> some View {
-        // Lazy per era: a prolific producer's page holds hundreds of rows.
         LazyVStack(alignment: .leading, spacing: 16) {
             Text("All Songs")
                 .font(.title3.weight(.bold))
@@ -306,10 +298,8 @@ struct CreditPageView: View {
             }
         }
     }
-
 }
 
-/// Hosts a credit page in its own stack with a Done button, for hosts without one.
 struct CreditPageSheet: View {
     let ref: CreditRef
     @Environment(\.dismiss) var dismiss

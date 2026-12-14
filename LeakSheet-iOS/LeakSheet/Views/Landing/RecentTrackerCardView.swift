@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Card displaying a recently viewed tracker.
 struct RecentTrackerCardView: View {
     let entry: RecentTrackersManager.RecentTracker
     var onTap: () -> Void
@@ -8,7 +7,6 @@ struct RecentTrackerCardView: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
-                // Explicit 1:1 crop — see DECISIONS.md::RecentTrackerCardView.swift::thumbnail-aspect-ratio
                 Group {
                     if let artUrl = entry.artUrl {
                         CachedImage(url: APIClient.shared.imageProxyURL(for: artUrl, width: 320), maxPixelSize: 320) {
@@ -23,7 +21,6 @@ struct RecentTrackerCardView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .clipped()
 
-                // Info
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name)
                         .font(.subheadline.weight(.semibold))
@@ -56,9 +53,6 @@ struct RecentTrackerCardView: View {
         .buttonStyle(.plain)
     }
 
-    // Matches header's navigationSubtitle count — see DECISIONS.md::RecentTrackerCardView.swift::stat-line-count
-    // .formatted() explicitly: interpolating an Int into a String skips the locale
-    // grouping Text applies, so "9368" would not match the header's "9.368".
     private var statLine: String {
         var parts = ["\(entry.totalVersions.formatted()) tracks"]
         if entry.availableCount > 0 { parts.append("\(entry.availableCount.formatted()) available") }

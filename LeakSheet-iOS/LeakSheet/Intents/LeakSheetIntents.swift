@@ -2,7 +2,6 @@ import AppIntents
 import CoreSpotlight
 import Observation
 
-/// Where an intent leaves a tracker for the foreground UI to open, since an intent can run before any view exists.
 @MainActor
 @Observable
 final class DeepLinkRouter {
@@ -14,9 +13,7 @@ nonisolated struct IntentFailure: Error, CustomLocalizedStringResourceConvertibl
     let localizedStringResource: LocalizedStringResource
 }
 
-/// Also what Spotlight runs when a tracker result is tapped.
 struct OpenTrackerIntent: OpenIntent {
-    // Not a nonisolated type: a nonisolated @Parameter var doesn't compile, so only the statics are.
     nonisolated static let title: LocalizedStringResource = "Open Tracker"
     nonisolated static let description = IntentDescription("Opens a music tracker in LeakSheet.")
     nonisolated static let openAppWhenRun = true
@@ -99,22 +96,17 @@ nonisolated struct LeakSheetShortcuts: AppShortcutsProvider {
     }
 }
 
-/// Keeps Spotlight's copy of trackers and favourites current. Songs inside trackers are not indexed:
-/// thousands of rows per tracker, and a song needs its tracker loaded before it can play.
 enum SpotlightIndexer {
     @MainActor
     static func refresh() async {
         let index = CSSearchableIndex.default()
         let fetched = await TrackerCatalog.all()
         let songs = FavouritesManager.shared.entries.map(FavouriteSongEntity.init(entry:))
-        // Offline: add to the last good catalog instead of wiping it down to the recents.
-        // A favourite removed meanwhile stays findable until the next online refresh.
         guard let trackers = fetched else {
             try? await index.indexAppEntities(TrackerCatalog.recents())
             try? await index.indexAppEntities(songs)
             return
         }
-        // Wiped first so removed favourites don't linger.
         try? await index.deleteAllSearchableItems()
         try? await index.indexAppEntities(trackers)
         try? await index.indexAppEntities(songs)

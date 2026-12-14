@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Shared context menu items for song/version rows.
 struct SongContextMenu: View {
     let version: SongVersion
     let song: Song?
@@ -11,8 +10,6 @@ struct SongContextMenu: View {
     let eraArt: String?
     var onPlay: ((SongVersion) -> Void)?
     var onShowDescription: (DescriptionSheet.Payload) -> Void
-    /// Classified links a content-tab entry carries beyond its audio stream (images,
-    /// videos, archives, embeds); empty for songs, so the section disappears.
     var extraLinks: [MiscLink] = []
     var onSelectLink: ((MiscLink) -> Void)?
 
@@ -79,7 +76,6 @@ struct SongContextMenu: View {
                                 artistSlug: artistSlug
                             )
                         } label: {
-                            // The checkmark marks the source Play uses.
                             Label("Source \(index + 1) · \(Format.shortHost(link))",
                                   systemImage: version.streamableLink == link ? "checkmark" : "play")
                         }
@@ -89,8 +85,6 @@ struct SongContextMenu: View {
                 }
             }
         }
-        // A payload with no Song is still favouritable: Now Playing, the player's
-        // description sheet and content-tab rows all carry a bare version.
         Button {
             if let song {
                 favourites.toggle(
@@ -125,8 +119,6 @@ struct SongContextMenu: View {
             }
         }
         if let onSelectLink, !extraLinks.isEmpty {
-            // SwiftUI.Section explicitly: the app's own `Section` model (an
-            // era's song grouping) shadows it in every file that imports both.
             SwiftUI.Section("Links") {
                 ForEach(extraLinks) { link in
                     Button {
@@ -140,7 +132,6 @@ struct SongContextMenu: View {
     }
 }
 
-/// Reusable three-dot menu button wrapping SongContextMenu.
 struct ThreeDotMenu: View {
     let version: SongVersion
     let song: Song?

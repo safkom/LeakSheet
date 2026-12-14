@@ -906,3 +906,369 @@ placeholder on a warm-disk hit; wrong art is worse than none.
 A row wraps only when the next item overflows `maxWidth` by more than 1pt: the reported
 width is the row's own width, and placement can hand back a hair less after pixel rounding,
 which must not push the last item onto a row that was never measured.
+
+## LeakSheetCommands.swift::menu-bar — shortcuts, gating and window routing
+
+Play/Pause has no bare-`Space` shortcut: a modifier-less menu shortcut fires even while a
+`TextField` has focus. Skip Forward is also disabled while `duration` is 0: before the asset
+reports its length `min(currentTime + 15, 0)` is 0 and the skip would seek to the start. Both
+scenes are singleton `Window`s, so the menu needs no File ▸ New removal and no hand-rolled
+Window-menu items. The empty Help group removes the stock item, since the app has no help book.
+Find (⌘F) and the inspector toggles call `openWindow(id: "main")`: the artist screen's search
+focus and the inspector live only in the main window, so a toggle while Now Playing is key
+would otherwise have no visible effect. Find bumps `focusSearchToken` because the artist
+screen owns the search field's focus state.
+
+## MacArtistView.swift::header-and-identity — layout and identity choices
+
+The filter chips use `FlowLayout`, not a horizontal scroller: a Mac shows no scroll affordance
+on an indicator-less strip, so chips past the fold would be invisible. The separator between
+filter and tab chips is a 1pt `Rectangle` because `Divider` in a custom layout draws a
+full-width line. The header sits inside the scrolling list so it does not take the top part of
+a short window. The era-playback hook is keyed on the view model's identity, not the slug, since
+⌘R replaces the parsed tracker in place under the same slug. The open era reads
+`viewModel.expandedEra` directly: a second copy desyncs when turning off a badge filter clears it.
+`MacArtistView+Content` re-ids the list per mode and era so selection starts fresh, and clears
+`selectedSong` itself because the new list starts unselected without reporting it.
+
+## MacEraGrid.swift::empty-state — every emptying chip is listed
+
+The check that picks "No Matches" over "No Songs" must name every chip that can empty the list;
+a missing one makes a filtered-out tracker claim it is empty.
+
+## MacRootView.swift::detail-column — modifier order and load bookkeeping
+
+The mini player's `safeAreaBar` sits on the detail column, not the split view: window-wide it
+covers the sidebar and inspector. `.frame(minWidth:minHeight:)` comes after `.inspector` so the
+minimum covers the inspector; before it, the content minimum grew past the default window when
+the inspector opened. A selection change clears `selectedSong` and `selectedEra` so the Details
+panel cannot resolve a stale song against another tracker's era tree. `selectToken` makes the
+latest selecting `open` win, so a queued earlier open finishing late does not steal the
+selection. A second ⌘R while the same URL is re-parsing is ignored to avoid queuing another
+full parse. A failed refresh writes its error to the loaded view model's `loadNotice`, because
+the loaded copy stays on screen; a nil error means a cancel and says nothing. The loading pane
+shows phase progress only when `loadingURL` is its own tracker's, since a queued open waits
+behind another tracker's load. The recent-plays shelf is `fixedSize` vertically: the lazy row
+would otherwise take the pane's slack.
+
+## MacSidebar.swift::remove — selection moves before the row goes
+
+`remove` sets the selection to Browse before forgetting the tracker: removing the row the split
+view is showing leaves the detail column pointed at a slug with no source URL.
+
+## MacSongList.swift::clicks — taps, not a second gesture
+
+Double-click is read from `NSApp.currentEvent.clickCount`: a `count: 2` gesture delays every
+single click by the double-click interval. `clickCount` can be 2 on non-mouse events (a VoiceOver
+press after arrowing), so only mouse-down and mouse-up events count. A multi-version song
+expands on one click; the tap gesture takes the click from the `List`, so it sets the selection
+itself. A `.song` row id includes the version id, because two versions of one song can both
+match a search.
+
+## MacSongRow.swift::row-chrome — title colour, hover controls, badges
+
+The title is plain `.primary`, never the accent: SwiftUI inverts a primary label on a selected
+row, while an accent title on the accent selection is blue on blue. `backgroundProminence` does
+not reach that read, so the speaker glyph marks the playing row. The trailing controls hide with
+`opacity`, not `if`: removing the buttons changes the row height and makes the list twitch as
+the pointer crosses it. Hidden controls are also `disabled` and `accessibilityHidden`, so they
+stay out of the key-view loop and VoiceOver; the context menu and Return keep every action
+reachable. A collapsed multi-version row badges `bestPlayableVersion`, the version a play would
+reach, not `versions.first`. The also-known-as title is `.secondary`: `.tertiary` falls under
+2:1 contrast on the light background.
+
+## MacUIState.swift::tracker-cache — bounded, LRU, playing tracker kept
+
+A parsed tracker plus its view model is tens of MB, so `trackers` is capped (eight with 16 GB or
+more, else three). `touch` runs on selection change, not from `tracker(_:)`, which `body` reads.
+Eviction skips the playing tracker: the mini player and Details panel resolve through this cache.
+
+## ArtistView.swift::list-chrome — scroll, inset and toolbar behaviour
+
+The screen's content is direct children of one `LazyVStack`, each branch its own `View` type
+with narrow inputs, so toggling one mode does not share an invalidation boundary with the
+others. The data-age chip always occupies its line (`" "` when there is no text), so a late
+timestamp cannot shunt the list down under the user's finger; a `TimelineView` re-evaluates the
+label so "N seconds ago" keeps ticking. The misc list is `.id`'d by tab key: without it the
+`@State` set of expanded era names bleeds across tab switches. `scrollEdgeEffectStyle(.soft)`
+keeps row text from bleeding through the floating mini player. The filtering spinner is
+bottom-anchored so it cannot hide behind the navigation bar or the search drawer.
+`toolbarMinimizationSafeAreaAdjustment(.disabled)` stays: with a large title, a search drawer
+and a refresh control, the adjustment made the list jump while the bar collapsed. The era
+playback registration is keyed on the view model, since a pull-to-refresh swaps in a new one.
+
+## ArtistContentLists.swift::lists — tabs, empty states and rounding
+
+Content-tab labels are `fixedSize()` because the scroll view scrolls the tabs; a label must
+never truncate. The empty-state check must name every chip that can empty a list, or the empty
+state claims "No Songs" when the truth is "No Matches". Search results use the eras branch's
+song panel, with each era's run rounded at both ends. Tap opens Details and never plays; Play
+is a swipe, long-press, menu or Details button away.
+
+## ArtistRowViews.swift::rows — row identity, contrast and accessibility
+
+`EraRowView` wraps its switch in a single-root container so each row is unary and `LazyVStack`
+can template row identity from the `ForEach` ids without evaluating every row's body. The era
+title uses `readableHeader`, not the dominant colour: a dark cover's raw colour is near-black on
+the black background, and `EraDisplayColors` guarantees contrast. A song row renders the badges
+of `bestPlayableVersion` and acts on it, so the two agree and the version is playable whenever
+any is. A notice chip without a link is a plain label: a disabled `Button` dims the text past
+legibility in Light. The spoken label starts with "Alert" or "Notice" because the kind icon is
+hidden from VoiceOver, and the trailing arrow is decoration.
+
+## ArtistStatsBarView.swift::count-nowrap — a count never breaks across lines
+
+Each stat is `fixedSize()`: a formatted count like "9.381" split into "9.3" and "81" reads as
+two numbers.
+
+## EraCardView.swift::card-structure — separate controls, one text view
+
+Only the header toggles the era: a `Button` inside another `Button`'s label never receives
+taps, and the description needs its own control. The alt names and subtitle are part of the
+header's accessibility value, not a hint, because a hint can be turned off. The title and alt
+names use one font and one view in both states so expanding does not draw old and new text over
+each other mid-animation. The border shape draws top and sides always and the bottom only when
+collapsed, so an expanded card flushes into the song list without a seam. Colours are keyed on
+the raw art URL, unique per image, unlike the era name.
+
+## MiscEntryRowView.swift::row — one computation per row
+
+`mediaLinks` classifies every link (URL parses) and `asSongVersion` rebuilds on each access, on
+tabs of about 1,900 entries, so each is computed once per row. Images go through the proxy like
+every other `CachedImage` call site: backend downscale, `429`/`Retry-After` handling and no
+hotlink blocking. A video thumbnail is a still frame, so it carries a badge to read as playable.
+The row mirrors `SongRowView` visually and shares its pieces; it cannot be one because that view
+requires a `Song`.
+
+## MiscListView.swift::list — flat rows, honest empties
+
+Each card, section label and entry is a direct `LazyVStack` child so an expanded group does not
+build every row at once. Empty states name the page and the responsible filter, not "the current
+filters". A live search expands every group so results are never hidden. The era-card reuse is
+in `ArtistContentLists.swift::era-card-reuse`.
+
+## RecentsListView.swift::list — unary rows and live-count paging
+
+Each row body has a single root so `LazyVStack` can template identity from the `ForEach` ids.
+Paging compares against the live count, not the `visible` snapshot a fast scroll would append
+from repeatedly, and fires eight rows early so the next page lands in time. The name wins the
+row and the rule takes what is left. A date label shows only when it changes and sits inside
+the panel so a group reads as one surface.
+
+## SongContextMenu.swift::menu — Section shadowing and bare versions
+
+`SwiftUI.Section` is spelled out because the app's own `Section` model (an era's song grouping)
+shadows it in every file that imports both. A payload with no `Song` is still favouritable:
+Now Playing, the player's description sheet and content-tab rows all carry a bare version.
+
+## SongRowView.swift::row — symbol effects and host-down taps
+
+Repeating symbol effects are not suppressed by Reduce Motion, so the playing glyph checks it
+itself. The play control stays tappable while its host is down because the backend may already
+be back. The summary row's badges describe the version its play button plays. One accessibility
+element per song names its actions.
+
+## BrowseArtistsView.swift::browse — states and refresh
+
+The list stays mounted (with its search field) and the no-results state overlays it when a query
+matches nothing. The view fills the pane: otherwise the enclosing detail column centres a
+content-sized block and the URL field floats mid-window. The search field uses the artist
+screen's placement because `.automatic` puts it in the bottom slot on iPhone. `.task` runs once
+per process, so pull-to-refresh and Retry are how the list picks up feed changes or recovers
+from an error. The list is re-sorted locally (best first, then name) so the order survives a
+backend that does not. The library recommendation pass is not awaited: alias lookups take
+seconds and would hold the refresh spinner. Cancellation arrives as `URLError.cancelled`, not
+`CancellationError`, and a failed refresh keeps the list on screen. Denied and restricted
+library access look alike, so no "go to Settings" is offered. A link-health warning shows only
+for a definite `false` (the feed is tri-state), before the user opens a tracker whose files are
+gone. Secondary text is `.secondary`: `.tertiary` fails WCAG AA on OLED black.
+
+## LandingView.swift::pick — queued picks and progress
+
+The loader refuses a second load while one is in flight, so a pick waits for it instead of
+vanishing. The view-model build and first-screenful art warm run inside `preparing` so the
+progress row stays up through them.
+
+## RecentTrackerCardView.swift::count-format — grouping matches the header
+
+Counts use `.formatted()`: interpolating an `Int` into a `String` skips the locale grouping
+`Text` applies, so "9368" would not match the header's "9.368".
+
+## RecentTrackersListView.swift::clear — role on the confirmation only
+
+The Clear button has no destructive role: it only opens the confirmation, whose button is the
+destructive one.
+
+## TrackerInputView.swift::field — glass, focus and paste
+
+The line of progress sits below the glass shape, not inside it: growing the glass while it
+faded in drew the line clipped under the field's edge. At accessibility sizes the action button
+gets its own line so the field keeps usable width. Focus selects all, so retyping replaces the
+old URL instead of appending to it. The system `PasteButton` is explicit consent, so it never
+raises the "Allow Paste?" prompt. The Parse label is one line at any text size, or the field's
+greedy width squeezes it into a letter-per-line column. Honest progress escalates its label by
+the seconds spent in `.connecting`, one long server-side wait.
+
+## MiniPlayerBar.swift::bar — sheet host and spinner
+
+The sheet hangs off the outer `Group`, not the bar: attached inside the `if`, it is torn down
+when the track ends and `currentTrack` goes nil. The loading spinner overlays the play button
+rather than replacing it, so a slow stream can still be paused while it loads. A failed play is
+reported on the bar, not only in Now Playing. The label's empty space is claimed inside the
+`Button` label (see "contentShape goes INSIDE a .plain Button's label").
+
+## NowPlayingView.swift::layout — what scrolls, what gives way
+
+At standard text sizes the controls are fixed and the artwork gives way; only accessibility
+sizes, where the text alone can outgrow the screen, scroll. On iOS the artwork is a clear square
+the artwork fills rather than an aspect-fit image, because covers are not always square and the
+frame is. Video breaks out of the 1:1 frame and renders full width at its natural aspect ratio.
+There is no `NavigationStack`: this is a window on the Mac and its titlebar supplies the chrome.
+The era-tinted progress indicator is explicitly untinted inside glass buttons: `.tint` applies
+to the whole button subtree and would draw it in the era colour on a button filled with it.
+The secondary controls row has incompressible children, so tight spacing plus horizontal
+padding keeps it inside a non-Max iPhone's width. The artwork request uses the lock-screen
+artwork's size so both share one download and cache entry.
+
+## ScrubberSlider.swift::accessibility — adjustable action and labels
+
+`Slider`'s built-in adjustment writes only the binding and never calls `onEditingChanged`, so a
+VoiceOver swipe would move nothing; `accessibilityAdjustableAction` seeks directly. With no
+known length (loading, or a live stream) it returns early: clamping to 0 would send every swipe
+to the start. The value is spoken in words ("2 minutes, 22 seconds"), as "2:22" reads
+ambiguously, and without a label VoiceOver reads the raw `TimeInterval`. The elapsed-time label
+is hidden from VoiceOver: the slider already speaks the position.
+
+## VideoSurfaceView.swift::surfaces — macOS and iOS hosts
+
+On the Mac `VideoPlayer` owns its transport chrome and full-screen button, so the full-screen
+presenter is a no-op kept to spare `NowPlayingView` a conditional. On iOS the presenter dismisses
+itself when the track loses its video (autoplay to an audio-only song) so the full-screen player
+is not orphaned, and its view controller reports its own dismissal so the SwiftUI binding stays
+in sync.
+
+## EmbedPlayerView.swift::embed — pausing and inline playback
+
+The sheet pauses `AudioEngine` on appear: the Mac has no audio session to arbitrate two players.
+`allowsInlineMediaPlayback` is iOS-only because macOS plays inline unconditionally. The
+navigation guard keeps the sheet on the provider's player, which has no address bar; a page it
+links to opens in the browser, and the providers' own sites, subdomains included, stay inside
+(a consent page is one of them).
+
+## AppAppearance.swift::system-follow — nil needs no plist override
+
+A nil colour scheme follows the system only because the iOS Info.plist does not force
+`UIUserInterfaceStyle`.
+
+## SettingsView.swift::appearance-and-draft — presenter scheme and typed address
+
+`preferredColorScheme(nil)` on a sheet does not release an override it already applied, and a
+presented sheet does not pick up the root's new appearance until reopened, so the sheet takes
+`appearance.colorScheme ?? presenterScheme`. The server address is edited in a draft: binding the
+field to `APIClient.baseURL`, which reads the stored key live, made every half-typed address the
+server for requests in flight. The draft is compared on disappear, not per keystroke, and an
+invalid draft is dropped so the stored address keeps working. The appearance picker is the stock
+inline picker: a checkmark row per option, selection announced by VoiceOver for free.
+
+## FavouritesView.swift::list — macOS selection and toolbar
+
+On the Mac the row button eats the click `List` selects on, so the button sets `selectedKey`
+itself. Entries read `primaryVersion` first because new writes leave the legacy flat fields
+nil. `swipeActions` are ignored on macOS, so the context menu is its only way to un-favourite.
+Clear All is `Self.clearPlacement` because a Mac puts `.secondaryAction` mid-toolbar, away from
+Smart Shuffle. Done sits where every sheet puts it and Clear All out of the cancel slot; the
+`if` wraps the item so no empty glass capsule remains. Rows have no play glyph: tapping opens
+Details, not playback.
+
+## QueueSheet.swift::queue — indices, moves and chrome
+
+The item's position is resolved at tap time (`index(of:)`): a captured row index goes stale as
+soon as the queue advances or is reordered. `moveInQueue` takes a destination in the pre-move
+queue, so moving down one lands two past the source, and `.before(id)` is that item's index while
+`.end` is the count. Drag is the only visible way to reorder, which VoiceOver and Switch Control
+cannot do, so per-item move actions exist too, and `swipeActions` are ignored on macOS so remove
+is also in the context menu. Clear sits in `.destructiveAction`, not the leading slot where
+Cancel lives, and asks first; its condition wraps the item or an empty glass capsule would
+remain, and the role alone renders neutral text in the glass toolbar, hence the explicit colour.
+The embedded form fills the rail, or a short empty state centres the header in it.
+
+## SongDescriptionSheet.swift::active-version — the sheet follows one value
+
+Everything reads `active`, never `payload`, so a picker chip re-points the whole sheet. An
+era-unique song is recovered by base name from the tracker rather than trusting the payload's
+copy, since `songKeyEras` drops single-era keys and a badge filter may have truncated the
+payload's song. Playing uses `allVersions`: a filtered copy would queue only the versions that
+matched the badge filter, so playback stopped after one track. The environment's view model
+is used only when it describes the payload's artist (the Favourites sheet gets the playing
+artist's). Contrast is judged against the Mac inspector's real appearance.
+
+## SongDescriptionSheet+Body.swift::body — art, accent and actions
+
+The accent extraction is keyed on `artUrl`: picking a version from a different era swaps the art,
+so the accent must re-run, not just the image, and a version from an era without art has no
+extraction to replace the old accent. The title is plain `.primary`: run through the contrast
+maths, a stand-in colour comes out mid-grey in light appearance. The link list filters to valid
+URLs first so its header never renders above an empty list, and shows only links the sheet can
+open, since a pill for anything else does nothing. Picking a source plays it and leaves the
+sheet open so sources can be compared. Embedded, there is no toolbar to hang the overflow menu
+on, so it moves to the bottom bar.
+
+## SongDescriptionSheet+Sections.swift::sections — chips and credits
+
+A linked song's chip leads with its own title (the tag alone, "V2", would not say which song it
+is), and every chip names its era because that is why the picker reaches across eras. Credit
+roles are one row each, the label in a fixed column so it lines up with the first pill. "with"
+is a collaboration and the credit index files it with features. Date cells show verbatim,
+digits or not: trackers write "Spring" or "Late 2004 sessions", and hiding them loses
+information. Actions sit trailing (`+Chrome`), not in the leading slot other sheets use to
+close; Done is the confirmation.
+
+## SongInfoSections.swift::sections — async state and untrusted images
+
+`.task(id:)` restarts but keeps `@State`, so the previous version's info is reset first or it
+would stay on screen under the new one. A metadata failure is never worth surfacing in the
+sheet, so `try?` falls through to the player's captured format; the player result can arrive
+while the request awaits, so a good published result is not overwritten. Evidence screenshots
+load only through the image proxy: a direct fetch would reach a third party.
+
+## TrackerStatsSheet.swift::full-count — max of two fields
+
+Trackers use `full` or `totalFull` and send the other as 0 (not nil), so the row takes the max;
+`??` would never fall through past `Optional(0)`.
+
+## EraTimelineList.swift::date-above — dates sit over the event
+
+The date is above the event, not beside it: tracker dates run from "2009" to "Dec 8th, 2023 -
+Mar 12th, 2024", and a fixed column wraps the long ones.
+
+## CreditPageView.swift::profile-task — recompute only on a new role
+
+Popping back from a collaborator's page re-runs the task; the guard on the stored role skips
+recomputation because the profile still stands. Eras build lazily: a prolific producer's page
+holds hundreds of rows.
+
+## ContentView.swift::prepared-artist — one loading state, held by reference
+
+The view model is built inside the landing screen's `onArtistLoaded`, while its spinner is still
+up, so the app shows one loading state per tracker instead of "Loading…" then "Preparing…".
+`PreparedArtist` is a class: SwiftUI keeps old copies of the view in closures it caches, and a
+value in `@State` would keep every tracker opened alive. `vmForCurrentPlayback` reads the
+singleton, not `@Environment`, because this view installs `PlayerViewModel` itself. A deep link
+first closes the sheets and pops the stack: behind either, the load would run unseen.
+
+## LeakSheetIntents.swift::intents — isolation and index upkeep
+
+`OpenTrackerIntent` is not a `nonisolated` type: a `nonisolated` `@Parameter var` does not
+compile, so only its statics are. `DeepLinkRouter` carries the tracker to the UI because an
+intent can run before any view exists; the views also check it on first appearance. The
+Spotlight indexer skips songs: thousands of rows per tracker, and a song needs its tracker
+loaded before it can play. Offline it adds to the last good catalog instead of wiping it down
+to the recents, so a favourite removed meanwhile stays findable until the next online refresh;
+online it deletes everything first so removed favourites do not linger.
+
+## LeakSheetApp.swift::audio-session — category only at launch
+
+Launch sets the `.playback` category but does not activate the session: activating would
+interrupt other apps' audio, and `AudioEngine` activates it right before playback. macOS has no
+`AVAudioSession`. The Now Playing window gets the playing tracker's view model so song details
+resolve the full version set.

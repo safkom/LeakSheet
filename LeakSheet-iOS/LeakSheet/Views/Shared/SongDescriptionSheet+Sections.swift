@@ -3,9 +3,6 @@ import SwiftUI
 extension SongDescriptionSheet {
     // MARK: - Version picker
 
-    /// Horizontal chip row of every version of this song, including other eras' (see
-    /// `pickerVersions`, read exactly once here: it is a cross-era lookup). A chip
-    /// re-points the whole sheet via `active`.
     @ViewBuilder
     var versionPicker: some View {
         let versions = pickerVersions
@@ -22,8 +19,6 @@ extension SongDescriptionSheet {
         }
     }
 
-    /// Opens scrolled to the version the sheet was opened for, so a deep version's
-    /// chip isn't off-screen.
     private func chipRow(
         title: String, entries: [ArtistViewModel.CrossEraVersion], showsTitle: Bool
     ) -> some View {
@@ -64,20 +59,15 @@ extension SongDescriptionSheet {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    // A linked song's chip leads with its own title — the tag
-                    // alone ("V2") would not say which song it is.
                     Text(showsTitle ? entry.version.name : (entry.version.versionTag ?? entry.version.name))
                         .font(.caption.weight(.bold))
                         .lineLimit(1)
-                    // The chip's own badge, as in VersionRowView, so the ⭐ version stands out.
                     if let rawBadge = entry.version.badge, let badge = Badge(rawValue: rawBadge) {
                         Text(badge.emoji)
                             .font(.caption2)
                             .accessibilityLabel(badge.label)
                     }
                 }
-                // Era name: the reason this picker reaches across eras at
-                // all, so every chip says where its version lives.
                 Text(entry.eraName)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -116,8 +106,6 @@ extension SongDescriptionSheet {
         }
 
         if !credits.isEmpty {
-            // One row per role, the label in a fixed column beside its names so it lines up
-            // with the first pill instead of floating among them.
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(credits, id: \.0) { label, value in
                     HStack(alignment: .top, spacing: 8) {
@@ -153,17 +141,14 @@ extension SongDescriptionSheet {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    /// The page role a credit label names, or nil for labels that stay plain text.
     private static func creditRole(_ label: String) -> ArtistViewModel.CreditRole? {
         switch label {
-        // "with" is a collaboration; the credit index files it with features.
         case "feat.", "with": return .feature
         case "prod.": return .producer
         default: return nil
         }
     }
 
-    /// One credited name: a link to its page when it has one, plain text otherwise.
     @ViewBuilder
     private func creditName(_ name: String, role: ArtistViewModel.CreditRole) -> some View {
         let key = CreditNames.key(name)
@@ -186,8 +171,6 @@ extension SongDescriptionSheet {
     // MARK: - Detail grid
 
     var detailGrid: some View {
-        // Date cells are shown verbatim, digits or not: trackers write "Spring" or
-        // "Late 2004 sessions", and hiding them loses information.
         InfoGrid(items: [
             ("Version", active.version.versionTag),
             ("Duration", active.version.trackLength),
@@ -202,7 +185,6 @@ extension SongDescriptionSheet {
 
     // MARK: - Helpers
 
-    /// Fan star rating (1-5) from the tracker's availability cell.
     func ratingPill(_ rating: Int) -> some View {
         HStack(spacing: 2) {
             ForEach(1...5, id: \.self) { star in
@@ -219,8 +201,6 @@ extension SongDescriptionSheet {
         .accessibilityLabel("Fan rating \(rating) of 5 stars")
     }
 
-    /// Favourite the whole song when one's known, else just this version —
-    /// same branch the sticky bottom bar and the overflow menu both need.
     func toggleFavourite() {
         if let song = active.song, let slug = payload.artistSlug {
             favourites.toggle(

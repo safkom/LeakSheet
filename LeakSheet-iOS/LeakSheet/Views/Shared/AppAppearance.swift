@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The appearance the user picked in Settings: iOS defaults to Dark, the Mac to
-/// System. See DECISIONS.md::AppAppearance.swift.
 enum AppAppearance: String, CaseIterable, Identifiable {
     case dark
     case light
@@ -27,8 +25,6 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Nil follows the system, which works only because the iOS Info.plist does not
-    /// force `UIUserInterfaceStyle`.
     var colorScheme: ColorScheme? {
         switch self {
         case .dark: .dark

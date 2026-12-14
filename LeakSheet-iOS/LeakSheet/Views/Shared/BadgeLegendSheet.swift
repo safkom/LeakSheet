@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A glossary of the quality / availability / badge vocabulary a tracker uses, so
-/// the colour-coded pills are legible without prior knowledge.
 struct BadgeLegendSheet: View {
     @Environment(\.dismiss) private var dismiss
 

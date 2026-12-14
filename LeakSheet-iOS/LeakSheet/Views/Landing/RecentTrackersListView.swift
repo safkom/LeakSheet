@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The recents shelf — a header with a Clear action over a list of tracker
-/// cards. Shared by the iOS landing screen and the macOS sidebar's Recents pane.
 struct RecentTrackersListView: View {
     @Environment(RecentTrackersManager.self) private var recents
 
@@ -19,8 +17,6 @@ struct RecentTrackersListView: View {
                             .font(.headline)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        // No destructive role here: this only opens the
-                        // confirmation, whose button is the destructive one.
                         Button("Clear") {
                             showClearConfirm = true
                         }
@@ -36,7 +32,6 @@ struct RecentTrackersListView: View {
                             onSelect(entry)
                         }
                         .rowHoverHighlight()
-                        // One entry at a time; removing it also releases its pinned artist name.
                         .contextMenu {
                             Button("Remove from Recents", systemImage: "trash", role: .destructive) {
                                 recents.remove(entry)

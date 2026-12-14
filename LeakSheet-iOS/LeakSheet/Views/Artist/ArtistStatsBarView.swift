@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// Total / available / snippets / full HQ as one line of text that wraps at large
-/// sizes. Tappable (when `onTap` is set) to open the full `TrackerStats` breakdown.
 struct ArtistStatsBarView: View {
     let stats: ArtistViewModel.Stats
-    /// What the totals count — "tracks" for the song tree, "entries" for a tab.
     var unit: String = "tracks"
     var onTap: (() -> Void)? = nil
 
@@ -12,7 +9,6 @@ struct ArtistStatsBarView: View {
         Button { onTap?() } label: {
             HStack(spacing: 6) {
                 FlowLayout(spacing: 12) {
-                    // The navigation subtitle already gives the track total.
                     if unit != "tracks" {
                         StatText(value: stats.total, label: unit, color: .primary)
                     }
@@ -48,8 +44,6 @@ private struct StatText: View {
     let color: Color
 
     var body: some View {
-        // A count must never break across lines: "9.381" split into "9.3"
-        // and "81" reads as two numbers.
         Text("\(Text(value.formatted()).foregroundStyle(color).fontWeight(.semibold).monospacedDigit()) \(label)")
             .font(.footnote)
             .foregroundStyle(.secondary)

@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Everything about one era: its description, dates, quality mix, the tracker's own
-/// counts, timeline, credits and sections, with era-wide playback.
-/// Sheet on iOS, inspector tab (`embedded`) on the Mac.
 struct EraInfoSheet: View {
     @State var eraName: String
     let embedded: Bool
@@ -17,7 +14,6 @@ struct EraInfoSheet: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) var colorScheme
     @State var accentColor: Color?
-    /// The credit page the embedded form presents, since it has no stack to push onto.
     @State var creditSheet: CreditRef?
 
     private var era: Era? { viewModel.artist.eras.first { $0.name == eraName } }
@@ -178,11 +174,9 @@ struct EraInfoSheet: View {
         }
     }
 
-    /// The counts the tracker states in its era header, which can differ from what parsed.
     @ViewBuilder
     private func trackerCounts(_ stats: EraStats?) -> some View {
         let items: [StatGrid.Item] = stats.map { stat in
-            // Tinted like the availability pills on the rows, so the two read as one vocabulary.
             [StatGrid.Item(label: "OG Files", value: stat.ogFiles ?? 0, tint: BadgeVariant.ogfile.color),
              StatGrid.Item(
                  label: "Full",
@@ -269,10 +263,8 @@ struct EraInfoSheet: View {
             .buttonStyle(.bordered)
         }
     }
-
 }
 
-/// Icon after the title, for a "Next ›" button.
 private struct TrailingIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 4) {
