@@ -3,7 +3,6 @@
  "leaksheet/config.py": 95,
  "leaksheet/host_health.py": 28,
  "leaksheet/models.py": 196,
- "leaksheet/parser.py": 557,
  "leaksheet/sheets_api.py": 15,
  "leaksheet/streaming.py": 131,
  "leaksheet/tracker_seed.py": 1,

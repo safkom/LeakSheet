@@ -97,6 +97,10 @@ through `NSWorkspace` on macOS. `_clean_link` returns "" for anything that is no
 unwrapping Google `url?q=` wrappers (nested ones too, and an inner `q%3D`), so every producer (rows, Source column, notes, notices, misc tabs)
 drops them in one place. The apps check again (`SafariItem.isWebURL`) for cached or older payloads.
 
+Only a URL that is itself a Google wrapper unwraps again: a `web.archive.org` payload keeps its own. The
+`q=` value is read by hand, which gives what `parse_qs(urlparse(url).query)["q"][0]` gives at a fraction of
+the cost.
+
 ## parser.py::_text_links — URLs typed in a link cell
 
 A link cell's text can hold URLs its hrefs lack (a text-only cell, an extra line, or a visible
@@ -864,6 +868,10 @@ era NAMES ("2009 Album", "1977 Sessions", "38 Special Sessions"); matching those
 pair turned 86 Bonnie McKee song rows into empty eras. A real discography block always
 states several counts, so it needs `_MIN_DISCOGRAPHY_PAIRS` (two).
 
+`N Total Links` is the global tracker footer, not an era stat: matching it turns the footer row into a phantom
+era at the bottom of every sheet. Visual-media counts (videos folded into an era block) are listed longer form
+first so the label reads right in a match dump.
+
 ## parser.py::broken-stats-formula — spreadsheet errors are never content
 
 A broken formula shows as `#REF!`, `#N/A` and the like. A `#REF!` in the era-stats
@@ -933,6 +941,9 @@ A derived name never takes a name a named era already has, and when two nameless
 derive the same name only the last keeps it: a scrapped era's range usually ends with
 the next album's release ("(2021) (Neon Nights is released)"), and renaming the real
 "Neon Nights" to "Neon Nights (2)" would move its cover-art key and its favourites.
+
+The description patterns (`<Name> is the fifth album …`, `<Name> was the working title …`, `<Name> is
+(officially) released`) use bounded quantifiers so they stay linear on hostile cells.
 
 ## parser.py::backfill-era-priority — image-only header backfill ordering
 
@@ -1568,6 +1579,10 @@ the scheme unencoded inside `q=`, so splitting there would strand the `&sa=…&u
 link. The grid path (`%0A`-encoded `q=`) and htmlview give the same links. List punctuation (`, ; |`)
 is trimmed off the earlier link.
 
+A scheme right after `web.archive.org/web/<ts>/` or `href.li/?` (raw or percent-encoded) is the wrapper's
+payload, not a second link. A same-host scheme after `/` is a paste restarted. A glued piece that is a prefix of
+the next one is an abandoned paste and is dropped.
+
 ## sheets_api.py — content tabs through the Sheets API, the rest on htmlview
 
 Cold loads are network-bound: 8–16 htmlview pages per workbook. One `spreadsheets.get`
@@ -1629,6 +1644,9 @@ Each rule was found by diffing API cells against `extract_table` on real workboo
 cannot delay every tab's fallback. A body naming `SERVICE_DISABLED` or `API_KEY_*` (API not
 enabled, restricted or invalid key) pauses the API for 60 s; a plain 403 does not, since it is
 one private workbook.
+
+The row body is trimmed, but the declared grid size is not: an empty tab can declare millions of cells, so the
+`_MAX_GRID_CELLS` cap checks the declared size and a grid over it raises `ValueError` before any row is built.
 
 ## api.py::_evict_image_cache — era originals have their own budget
 
@@ -1771,6 +1789,10 @@ or the row has other track data. A banner row with no other data stays a header;
 date or length keeps the text in `notes`.
 `Status` stays unmapped on content tabs: it names release status as often as availability.
 
+The map is separate so these tabs' quirks (`Media Length`, `Streaming`) never perturb main-tab detection.
+Carti's Released tab has both `Rel. Era` and `Rec. Era`: the first in header order (release era) wins.
+BPM, Key and Made By / Creator have no `MiscEntry` field and are dropped on purpose.
+
 ## parser.py::_is_placeholder_name — unknown tracks never group by title
 
 A title is a placeholder once decoration is gone: leading symbols, a trailing `*`, the
@@ -1853,6 +1875,9 @@ so the rule stays. Consequences: a label whose rows are all such versions ends u
 `_consolidate_group_labels`), and `V._sec` of a row is its song's first section, not the label
 above it.
 
+A name of pure punctuation has an empty key; it falls back to the exact text rather than lumping every such
+row into one song.
+
 ## parser.py::_era_header_names — credit lines and paren groups
 
 Lines under an era name in the header cell are alt names, with two exceptions. A line that opens
@@ -1918,6 +1943,130 @@ A line under a column label made only of contact hosts (a known contact TLD), in
 links live: no notice. `(pillows.su) + socials`, `(pillows.su + socials)`, `pillows.su | instagram` qualify.
 Any other word keeps the line a notice, as does a host with a file path. It applies in
 `_extract_header_notices` only: `_is_contact_line` stays as it was, so `B.M.W`, `Moon.Tape`, `1.5` are names.
+
+## parser.py::_TableExtractor — cell state exists before any `<td>`
+
+`_cell_link_lines` is reset per `<td>` but read in the `</td>` handler, so it is also set in `__init__`: a stray
+closing tag before any opening one would otherwise raise `AttributeError`.
+
+## parser.py::extract_table — lxml first, the stdlib parser as fallback
+
+lxml is the fast path. It raises `ValueError` for a `str` that starts with an XML declaration (`<?xml …?>`, which
+some mirrored exports carry) and rejects some malformed input; both retry with the lenient stdlib
+`HTMLParser` implementation, which is meant to give the same rows.
+
+## parser.py::_match_column_alias — prefix matching only on glued text
+
+A prefix alias match fires only when the extra text is glued on (`noteswelcome to the tracker` → notes). After a
+space the header is another column: `Project Type` is not Era, `Dates Added` is not Date.
+
+## parser.py::_ALERT_KEYWORDS — pairs are checked from the first X
+
+An `X … Y` alert pair must share a line and is checked from the first `X` only, since a later `X` has less of
+the line after it for `Y` to match.
+
+## parser.py::_STAT_PAIR_RE — lookbehind keeps digit runs linear
+
+The pattern counts `<int> <word>` pairs in a cell. Its lookbehind starts each attempt at a digit run's first
+digit, so a long run of digits does not retry from every position. `_STATS_LIKE_ERA_RE` does the same.
+
+## parser.py::_transfer_era_metadata — the fuller name wins, unless versions differ
+
+A stub's name replaces the target's when it is longer, except when the two name different versions
+(`[V1]` against `[V10]`): then the target keeps its own.
+
+## parser.py::_normalize_unicode — Latin diacritics only
+
+NFKD splits `ë` into `e` plus a combining mark, and only marks on Latin bases are dropped. Marks carry meaning
+outside Latin (か/が, и/й), so those scripts keep them.
+
+## parser.py::_era_match_key — what the key drops
+
+The key cuts at the first `(` glued to the previous word, drops `[V1]` tags, a trailing `*` (Travis Scott's
+features sub-section: `Rodeo*` is `Rodeo`), diacritics and punctuation (`Meet The Woo, Vol. 2` equals
+`Meet The Woo Vol 2`, `AT.LONG.LAST.A$AP` equals `AT LONG LAST A$AP`). A name that is only a parenthetical uses
+the text inside. `_song_match_key` runs the same recipe, except that a title of only symbols is keyed by
+them: NFKD would turn `⁉` into `!?`.
+
+## parser.py::_fuzzy_era_match — shared credit prefix and the cache
+
+The `Collaboration with X` / `exec. prod. X` prefix every such era shares names no era, so overlap scoring
+ignores it. The two scoring helpers run once per era key for every unmatched row, which is millions of calls
+on a big tracker over heavily repeating keys, so they are cached.
+
+## parser.py::_register_era_keys — comma and slash aliases
+
+An era name with a comma (`Glass Hour, Neon City`) is one alias, not two. Slash parts go to the fallback
+dict, so a genuine `Ay Ay` era declared later beats the slash part of `38 Baby / Ay Ay`.
+
+## parser.py::_SheetWalk — flat-era mode and era-column counts
+
+A tab without era header rows takes the Era column as the only era signal, so it is authoritative and the
+abbreviated-era heuristic is off (it would collapse the tab into one era). The walk counts how often each
+era-column value occurs: a one-character value seen once is a typo (Ye's `x` on a sub-era label), seen
+repeatedly it is an era the sheet declares only in cells. An era-less single-line label row repeated with the
+same notes is the same label, not new content.
+
+## parser.py::_TagIndex — newest era wins
+
+Pending eras are indexed in era order, so a newer era overwrites an older one for the same tag key. An era
+is indexed once a backfilled name gives it keys: an empty key set is never cached, so a rename
+by `_backfill_era_name` is seen.
+
+## parser.py::parse_sheet — empty metadata and the row-accounting identity
+
+A tab with no rows returns an empty `ParseMetadata`, not `None`: it zeroes state that nothing was read and
+keeps the row-accounting identity true on every path. Unmatched rows log at DEBUG because the walk runs per
+candidate tab and `parse_metadata` already carries them.
+
+## parser.py::_disambiguate_era_names — names are identity keys
+
+The era name is every client's identity key (iOS `Era.id`, `EraRow.id`, expand state), and SwiftUI keeps only
+the first row per duplicate id. Renaming on the server fixes every client at once. A generated `Foo (2)`
+skips a real `Foo (2)` seen earlier.
+
+## parser.py::_find_global_stats — content, not column index
+
+Trackers place the four stats cells in different columns because of colspan differences, so cells are
+matched by the labels they carry. One cell may hold several stat lines, so a footer row counts parsed fields:
+an era header or a note that mentions a total yields at most one.
+
+## parser.py::_trailing_star_rating — scanned from the end
+
+Travis-style trackers fold a fan star rating into the availability cell, with stars separated by spaces or
+newlines. The run is found by scanning from the end because an end-anchored regex is quadratic. U+FE0F often
+follows `⭐` and would break the run, so selectors are removed first. The compound-availability pattern has no
+leading `\s*` for the same reason: the caller strips.
+
+## parser.py::_add_placeholder_version — alt titles bridge renames
+
+Any shared alt title joins the group, so a row listing several alts bridges renames (`???. Bon Iver` later known as
+`Time2Time`). The real key comes first, so `??? (Alt)` and a titled `Alt` row end as one song in either order.
+A placeholder with no fan-made alt title leaves `song_key` empty: there is no cross-era link.
+
+## parser.py::parse_misc_tab — era banners are not track data
+
+Some era header rows put the era description in the `date`, Full Length or Availability column. A date or
+length cell is short and carries a digit (or is a placeholder like `?:??`, `N/A`); an availability is a short
+non-URL vocabulary value, so a long blurb, a URL or `(` plus a date reads as the banner. A header row with no image
+records `""` in `era_art`, so an API row is worth one htmlview reread.
+
+## parser.py::art-tab-layout — own header detection and carried era
+
+The Art tab has no Name or Links columns, so it gets its own header detection instead of `COLUMN_ALIASES`. It
+leaves the era cell blank on an era's continuation rows, so the last seen era carries forward. A tab with no
+header row scans the first non-empty text cell instead. The first versioned key filed under a stripped
+key wins, so an era spelled without a version tag still resolves.
+
+## parser.py::parse_file — cp1252 fallback
+
+Some exports arrive cp1252-encoded (smart quotes), so a UTF-8 decode failure retries as cp1252.
+
+## parser.py::parse_artistgrid_csv — sheet ids against domains
+
+`url` is a bare Google Sheets file id for almost every row and a bare domain for the few non-Google trackers
+(`franktracker.net`); sheet ids never contain a dot, which tells the two apart. `links_work` is tri-state:
+`2` means partially working and reads as unknown, like any value other than `1` and `0`.
 
 ## models.py::parse_timeline — open-ended and grouped events
 
