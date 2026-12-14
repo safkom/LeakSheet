@@ -789,21 +789,6 @@ def _parsed_timestamp(meta: dict) -> float:
     return float(meta.get("parsed_timestamp") or 0)
 
 
-def _get_cached_parsed(url: str, cache_ttl: float = DEFAULT_CACHE_TTL) -> Artist | None:
-    key = _cache_key(url)
-    parsed_file = CACHE_DIR / f"{key}.parsed.json"
-    meta_file = CACHE_DIR / f"{key}.meta.json"
-    if parsed_file.exists() and meta_file.exists():
-        try:
-            meta = json.loads(meta_file.read_text())
-            if _current_wire(meta) and time.time() - _parsed_timestamp(meta) < cache_ttl:
-                data = json.loads(parsed_file.read_text(encoding="utf-8"))
-                return Artist.model_validate(data)
-        except Exception as e:
-            logger.warning("Parsed cache read failed for %s: %s", url[:80], e)
-    return None
-
-
 # See docs/decisions.md::fetcher.py::WIRE_VERSION
 WIRE_VERSION = 1
 
@@ -1946,15 +1931,6 @@ async def async_fetch_and_parse(
     url_norm = _normalize_url(url)
     await _assert_sheet_host_allowed(url_norm)
     t.report("fetching", "Opening the tracker")
-
-    if use_cache and cache_ttl > 0:
-        with t.phase("cache_read"):
-            cached_artist = await asyncio.to_thread(
-                lambda: _get_cached_parsed(_entry_url(url_norm, gid), cache_ttl)
-            )
-        if cached_artist is not None:
-            cached_artist.source_url = url_norm
-            return cached_artist
 
     run = _FetchRun(
         url, url_norm, artist_name, _get_sheets_client(), timeout=timeout, cache_ttl=cache_ttl,

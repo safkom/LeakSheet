@@ -41,7 +41,7 @@ class TestFreshnessSeparation:
         _set_cache(URL, "<html>new</html>", "T")
 
         assert fetcher.cached_state(URL)[1] > 3600, "parse must still read as stale"
-        assert fetcher._get_cached_parsed(URL, cache_ttl=3600) is None
+        assert fetcher.get_cached_parsed_bytes(URL, max_age=3600) is None
 
     def test_html_write_preserves_the_content_hash(self):
         _set_cache(URL, "<html></html>", "T")
@@ -369,7 +369,6 @@ class TestWireVersion:
         monkeypatch.setattr(fetcher, "WIRE_VERSION", fetcher.WIRE_VERSION + 1)
         assert fetcher.get_cached_parsed_bytes(URL) is None
         assert fetcher.cached_state(URL)[0] is None
-        assert fetcher._get_cached_parsed(URL) is None
 
     def test_an_entry_written_before_versions_existed_counts_as_version_one(self):
         _set_cached_parsed(URL, _artist())

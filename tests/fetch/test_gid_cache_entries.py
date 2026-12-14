@@ -218,24 +218,3 @@ async def test_a_fallback_reread_of_the_requested_tab_is_that_tab_alone(workbook
     assert parsed(fetcher._gid_entry_url(URL, "100")).exists()
     assert not parsed(URL).exists()
     assert not _listed()
-
-
-async def test_a_cached_answer_is_served_without_a_fetch_until_it_expires(patch_sheets_client):
-    tabs, names = WORKBOOKS["no Unreleased tab"]
-    inner = make_workbook_handler(tabs, tab_names=names).handler
-    requests: list[httpx.Request] = []
-
-    def counting(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return inner(request)
-
-    patch_sheets_client(httpx.AsyncClient(transport=httpx.MockTransport(counting), follow_redirects=True))
-    urls = (URL, f"{URL}#gid=400")
-    for url in urls:
-        await async_fetch_and_parse(url)
-    requests.clear()
-    for url in urls:
-        await async_fetch_and_parse(url)
-    assert requests == []
-    await async_fetch_and_parse(urls[1], cache_ttl=1e-9)
-    assert requests
