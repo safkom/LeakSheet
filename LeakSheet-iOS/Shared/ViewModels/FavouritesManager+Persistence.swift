@@ -13,8 +13,6 @@ extension FavouritesManager {
     )
 
     var groupedByArtist: [GroupedArtist] {
-        // Read `entries` before the cache check: the cache is @ObservationIgnored, so a hit
-        // that never touched `entries` would leave the reading view subscribed to nothing.
         let current = entries
         if let cached = groupedCache { return cached }
         let result = Self.grouped(from: current)
@@ -22,8 +20,6 @@ extension FavouritesManager {
         return result
     }
 
-    /// Group entries by artist → era with a DETERMINISTIC order: artists and eras by
-    /// their most recently added favourite, entries in stored order (newest first).
     static func grouped(from entries: [FavouriteEntry]) -> [GroupedArtist] {
         struct EraBucket {
             let art: String?
@@ -84,14 +80,10 @@ extension FavouritesManager {
     private static let storageFile: URL = appSupportDir.appendingPathComponent("favourites.json")
 
     func load() {
-        // One-shot migration from UserDefaults
         if let legacyData = UserDefaults.standard.data(forKey: Self.storageKey),
            let migrated = try? JSONDecoder().decode([FavouriteEntry].self, from: legacyData) {
-            // Migrate here too: this branch returns early, and holds the oldest keys.
             entries = Self.migratingAll(migrated)
             trackerUrlBySlug = Self.trackerUrls(bySlugIn: entries)
-            // Written synchronously, and the old copy removed only once the new one exists,
-            // so there is never a moment with neither.
             if let data = try? JSONEncoder().encode(entries),
                (try? data.write(to: Self.storageFile, options: .atomic)) != nil {
                 UserDefaults.standard.removeObject(forKey: Self.storageKey)
@@ -104,15 +96,12 @@ extension FavouritesManager {
             let (stored, dropped) = try Self.decodeStored(data)
             if dropped > 0 {
                 Self.log.error("Skipped \(dropped, privacy: .public) unreadable favourites")
-                // The next save rewrites the file without them: keep the original beside it.
                 try? FileManager.default.copyItem(at: Self.storageFile, to: Self.freshAsideURL())
             }
             let migrated = Self.migratingAll(stored)
             entries = migrated
             trackerUrlBySlug = Self.trackerUrls(bySlugIn: migrated)
-            // Persist the rewrite, or it re-runs on every launch forever.
             if migrated.map(\.key) != stored.map(\.key) {
-                // Keys are rewritten in place: keep the file as it was beside the new one.
                 if dropped == 0 { try? FileManager.default.copyItem(at: Self.storageFile, to: Self.freshAsideURL()) }
                 save()
             }
@@ -121,8 +110,6 @@ extension FavouritesManager {
                 Failed to decode favourites (\(data.count, privacy: .public) bytes): \
                 \(error.localizedDescription, privacy: .public)
                 """)
-            // Keep the unreadable file: the next save would otherwise replace
-            // every favourite with whatever the user hearts next.
             try? FileManager.default.moveItem(at: Self.storageFile, to: Self.freshAsideURL())
             entries = []
         }
@@ -135,8 +122,6 @@ extension FavouritesManager {
         )
     }
 
-    /// Moves slug keys onto the tracker URL: the entry's own, or the one Recents has for an
-    /// unambiguous slug. Entries with no URL to be found keep their slug key.
     static func migratingTrackerKeys(
         _ stored: [FavouriteEntry], recents: [RecentTrackersManager.RecentTracker]
     ) -> [FavouriteEntry] {
@@ -144,12 +129,10 @@ extension FavouritesManager {
         return stored.compactMap { entry in
             let url = resolvedSourceUrl(entry.sourceUrl, artistSlug: entry.artistSlug, recents: recents)
             let rekeyed = rekeying(entry, toTrackerUrl: url)
-            // One tracker saved under two slugs can hold the same song twice.
             return seen.insert(rekeyed.key).inserted ? rekeyed : nil
         }
     }
 
-    /// The url-less favourites saved under `slug` take `sourceUrl`; the rest are untouched.
     static func adoptingTracker(_ entries: [FavouriteEntry], slug: String, sourceUrl: String) -> [FavouriteEntry] {
         var seen = Set(entries.map(\.key))
         return entries.map { entry in
@@ -159,8 +142,6 @@ extension FavouritesManager {
         }
     }
 
-    /// Swaps the slug at the front of the key for the URL identity, keeping the rest
-    /// (era, name, placeholder discriminator) as stored.
     private static func rekeying(_ entry: FavouriteEntry, toTrackerUrl url: String?) -> FavouriteEntry {
         let slugPrefix = entry.artistSlug.lowercased() + "::"
         let identity = trackerIdentity(slug: entry.artistSlug, sourceUrl: url).lowercased()
@@ -172,7 +153,6 @@ extension FavouritesManager {
         )
     }
 
-    /// Slug to tracker URL, for the slugs whose favourites all name one tracker.
     static func trackerUrls(bySlugIn entries: [FavouriteEntry]) -> [String: String] {
         var urls: [String: Set<String>] = [:]
         for entry in entries {
@@ -182,7 +162,6 @@ extension FavouritesManager {
         return urls.compactMapValues { $0.count == 1 ? $0.first : nil }
     }
 
-    /// Decodes entry by entry, so one unreadable favourite does not take the rest with it.
     nonisolated static func decodeStored(_ data: Data) throws -> (entries: [FavouriteEntry], dropped: Int) {
         struct Lossy: Decodable {
             let entry: FavouriteEntry?
@@ -193,7 +172,6 @@ extension FavouritesManager {
         return (kept, all.count - kept.count)
     }
 
-    /// A rescue-file name that never replaces an earlier rescue.
     private static func freshAsideURL() -> URL {
         let base = storageFile.deletingPathExtension()
         let first = base.appendingPathExtension("unreadable.json")
@@ -201,31 +179,22 @@ extension FavouritesManager {
         return base.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970)).json")
     }
 
-    /// Lower-cases the name part of keys saved before `key` did.
     static func migratingKeyCase(_ stored: [FavouriteEntry]) -> [FavouriteEntry] {
         var seen = Set<String>()
         return stored.compactMap { entry in
             let parts = entry.key.components(separatedBy: "::")
             let newKey = (parts.prefix(3).map { $0.lowercased() } + parts.dropFirst(3)).joined(separator: "::")
-            // Two entries that differed only in case are one favourite now.
             guard seen.insert(newKey).inserted else { return nil }
             return newKey == entry.key ? entry : entry.rekeyed(to: newKey, baseName: entry.songBaseName)
         }
     }
 
-    /// Version-tag families the backend recognises now but did not always: older
-    /// entries carry them in `songBaseName` ("90210 [Demo 8]") and stopped matching.
-    /// Narrow on purpose, so a genuine bracketed title like "X [Mixtape]" is left alone.
-    ///
-    /// ponytail: delete once no install predates the backend change.
     private static let orphanedTagRE = try? NSRegularExpression(
         pattern: #"\s*\[(?:Demo(?:\s+\d+)?|OG File|Master File|Instrumental|Rough Mix|"#
             + #"Final(?:\s+Mix)?(?:\s+\d+)?|Remix|Mix [A-Z]|Live)\]\s*$"#,
         options: [.caseInsensitive]
     )
 
-    /// Re-key placeholder favourites onto their file. Old "???" keys collide across an
-    /// era, so each takes its stored version's link; one without a link keeps its key.
     static func migratingPlaceholderKeys(_ stored: [FavouriteEntry]) -> [FavouriteEntry] {
         var seen = Set(stored.map(\.key))
         return stored.map { entry in
@@ -242,10 +211,6 @@ extension FavouritesManager {
         }
     }
 
-    /// Re-keys the favourites of one loaded tracker whose key its current songs no longer produce:
-    /// the stored song is matched against the tracker (name, or file for a placeholder), never
-    /// rewritten as text. A match that is not exactly one song leaves the entry alone, and an
-    /// entry landing on a key already stored folds into it, so a heart is never duplicated.
     static func migrating(_ stored: [FavouriteEntry], with resolver: SongResolver, identity: String) -> [FavouriteEntry] {
         let tracker = identity.lowercased()
         guard stored.contains(where: { $0.trackerIdentity.lowercased() == tracker }) else { return stored }
@@ -275,17 +240,14 @@ extension FavouritesManager {
             else { return entry }
             let stripped = String(name[name.startIndex..<swiftRange.lowerBound])
             let newKey = key(artistSlug: entry.trackerIdentity, eraName: entry.eraName, baseName: stripped)
-            // Another version of the same song is already favourited under the stripped
-            // name: leave this one alone rather than create a duplicate key.
             guard !seen.contains(newKey) else { return entry }
             seen.insert(newKey)
             return entry.rekeyed(to: newKey, baseName: stripped)
         }
     }
 
-    /// Persist off the main actor and coalesce bursts of toggles into one write.
     func save() {
-        let snapshot = entries              // Sendable value snapshot
+        let snapshot = entries
         let file = Self.storageFile
         let logger = Self.log
         saveTask?.cancel()
@@ -296,10 +258,6 @@ extension FavouritesManager {
         }
     }
 
-    /// Persist immediately, skipping the debounce (the app is backgrounding).
-    ///
-    /// Awaits the in-flight task rather than cancelling it: once `persist` is running
-    /// it checks no cancellation, so a second writer could land an OLDER snapshot last.
     func flush() async {
         let inFlight = saveTask
         saveTask = nil
@@ -308,7 +266,6 @@ extension FavouritesManager {
         await Self.persist(entries, to: Self.storageFile, logger: Self.log)
     }
 
-    // @concurrent required — see DECISIONS.md::FavouritesManager.swift::concurrent-persist
     @concurrent
     private nonisolated static func persist(
         _ entries: [FavouriteEntry], to file: URL, logger: Logger

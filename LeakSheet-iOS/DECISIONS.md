@@ -734,3 +734,25 @@ with `onKeyPress` plus `ScrollViewReader`.
 The backend now joins `Artist - Title`, strips leading symbols, renames a placeholder a titled row joins and moves version tags into `version_tag`, so a version's own name no longer gives its song. `SongResolver(artist:)` is built when a tracker loads (`FavouritesManager.noteSongs`, `ListeningHistory.noteSongs`; the view model builds its own `versionOwners` in `Precomputed`). `owners` maps `SongVersion.ownerKey(era:)` (era, name, tag, discriminator) to the owning song's base name and favourite discriminators; the version-level favourite paths and `crossEraRefs` read it and derive the name only when the tracker is not loaded. The same index migrates stored shapes by matching, never by rewriting text: a stored favourite resolves to the one song with the same title (symbols, non-descriptive tags and an `Artist - ` prefix ignored, descriptive tags kept, so "X" and "X [Music Video]" stay two songs), a stored history key to the one version with the same title and tag set, and a placeholder by its file (links with a `google.com/url` wrapper unwrapped, OG names without a `#1:` lead-in, notes). Zero or several matches leave the entry as stored; an entry landing on a key already stored folds into it. A run is idempotent: keys the tracker produces now are skipped. The earlier text migrations still run at launch; this pass runs after them.
 
 Ambiguity and cost (SongResolver.swift::owner-index, continued): an owner key (era, name, tag, discriminator) that two different songs claim, such as link-less `???` namesakes, resolves to no owner, in `SongResolver.owners` and the view model's `versionOwners` alike (`Claims`), so those versions keep the derived-name behaviour instead of taking the last song's favourite. The owner index is the only eager part (no regex per version); the migration indexes are built on first use, and `noteSongs` touches them only when stored favourites or history exist for the tracker. TrackerLoader builds one `SongResolver` per load for both stores. A recent row that alone claims a shared link-less history key takes that tally by move, so it is neither duplicated nor retried.
+
+## FavouritesManager.swift::flush — awaits the in-flight write
+
+`flush()` (and `ListeningHistory.flush()`) awaits the in-flight save task instead of
+cancelling it: once `persist` is running it checks no cancellation, so a second
+writer could land an older snapshot last. `groupedByArtist` reads `entries` before
+the cache check because `groupedCache` is `@ObservationIgnored`: a cache hit that
+never touched `entries` would leave the reading view subscribed to nothing.
+
+## ArtistViewModel.swift::era-color-flush — one eraDisplay write per burst
+
+`setEraColor` buffers into `pendingEraColors` and a single main-actor task merges
+them into `eraDisplay`, so a burst of cover extractions is one write. Per-card
+writes trip the glassEffect multiple-updates fault.
+
+## TrackerLoader.swift::load-gate — one load at a time, phases never rewind
+
+Loads are gated across every call site: concurrent loads raced into multiple
+navigation pushes. A default call drops when one is running; `waitForInFlight`
+(Mac sidebar) queues behind it and re-checks cancellation before starting. Progress
+phases only move forward by `rank`; two `.downloading` updates tie, so a late chunk
+callback is also dropped when its byte count is lower.

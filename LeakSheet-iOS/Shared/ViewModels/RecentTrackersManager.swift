@@ -1,15 +1,12 @@
 import Foundation
 import Observation
 
-/// Manages recently viewed trackers with UserDefaults persistence. Cap: 20 (Mac: 200).
 @MainActor
 @Observable
 final class RecentTrackersManager {
     static let shared = RecentTrackersManager()
 
     private static let storageKey = "leaksheet_recent_trackers"
-    /// The Mac sidebar is a user-curated list that never reorders, so dropping its tail
-    /// would drop a tracker by when it was added, not when it was last used.
     #if os(macOS)
     private nonisolated static let maxEntries = 200
     #else
@@ -19,15 +16,11 @@ final class RecentTrackersManager {
     var trackers: [RecentTracker] = []
 
     nonisolated struct RecentTracker: Codable, Identifiable, Sendable {
-        // Identity is the normalized tracker URL, so URL variants collapse to one entry;
-        // entries without a URL fall back to the artist slug.
         var id: String { RecentTrackersManager.identityKey(sourceUrl: sourceUrl, slug: slug) }
         let name: String
         let slug: String
         let sourceUrl: String
         let totalSongs: Int
-        /// Total playable versions across the tracker: what the artist header's "N tracks"
-        /// subtitle counts. See DECISIONS.md::RecentTrackerCardView.swift::stat-line-count.
         let totalVersions: Int
         let artUrl: String?
         let availableCount: Int
@@ -42,15 +35,12 @@ final class RecentTrackersManager {
             self.slug = slug
             self.sourceUrl = sourceUrl
             self.totalSongs = totalSongs
-            // Defaults to the song count when a caller (e.g. older code paths
-            // or tests) doesn't distinguish versions from songs.
             self.totalVersions = totalVersions ?? totalSongs
             self.artUrl = artUrl
             self.availableCount = availableCount
             self.snippetCount = snippetCount
         }
 
-        // Backward-compatible decode — see DECISIONS.md::RecentTrackersManager.swift::totalVersions-decode
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             name = try container.decode(String.self, forKey: .name)
@@ -93,20 +83,15 @@ final class RecentTrackersManager {
         save()
     }
 
-    /// Drop one tracker. The macOS sidebar lists these as navigable rows, so
-    /// removing a single stale entry has to be possible without Clear All.
     func remove(_ entry: RecentTracker) {
         trackers.removeAll { $0.id == entry.id }
         save()
     }
 
-    /// The name this tracker URL was last opened under, if it is in recents.
-    /// See DECISIONS.md::TrackerLoader.swift::sticky-artist-name.
     func savedName(forSourceUrl url: String) -> String? {
         Self.savedName(forSourceUrl: url, in: trackers)
     }
 
-    /// Pure half, so the URL-variant matching is testable without the singleton.
     nonisolated static func savedName(forSourceUrl url: String, in trackers: [RecentTracker]) -> String? {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -122,8 +107,6 @@ final class RecentTrackersManager {
         return TrackerURLNormalizer.normalize(trimmed)
     }
 
-    /// Keeps the first occurrence per identity key (the list is newest-first,
-    /// so first = most recent) and enforces the entry cap.
     nonisolated static func deduplicated(
         _ entries: [RecentTracker], cap: Int = RecentTrackersManager.maxEntries
     ) -> [RecentTracker] {
@@ -137,8 +120,6 @@ final class RecentTrackersManager {
         return result
     }
 
-    /// New entries go first. An existing one moves to the front unless `keepPosition`:
-    /// the Mac sidebar lists these, and a row jumping under the pointer on each load misleads.
     nonisolated static func upserted(
         _ entry: RecentTracker, into entries: [RecentTracker], keepPosition: Bool,
         cap: Int = RecentTrackersManager.maxEntries
@@ -161,7 +142,6 @@ final class RecentTrackersManager {
     // MARK: - Stats helper
 
     private static func computeStats(eras: [Era]) -> (available: Int, snippets: Int) {
-        // Delegates to single source of truth — see DECISIONS.md::RecentTrackersManager.swift::stats-source
         var available = 0, snippets = 0
         for era in eras {
             let stats = ArtistViewModel.computeEraStats(era)
@@ -176,15 +156,12 @@ final class RecentTrackersManager {
     private func load() {
         guard let data = UserDefaults.standard.data(forKey: Self.storageKey) else { return }
         let decoded = Self.decodeEntries(data)
-        // Collapse duplicates persisted under an older identity scheme, before first
-        // render, so ForEach ids stay unique.
         trackers = Self.deduplicated(decoded)
         if trackers.count != decoded.count {
             save()
         }
     }
 
-    /// Element-wise, so one undecodable entry costs only itself, not the whole list.
     nonisolated static func decodeEntries(_ data: Data) -> [RecentTracker] {
         nonisolated struct Lossy: Decodable {
             let value: RecentTracker?

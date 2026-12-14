@@ -1,7 +1,5 @@
 import Foundation
 
-/// The numbers and lists the era info sheet shows, derived from one era of a loaded artist.
-/// Per-era work is a few hundred versions at most, so it runs on the main actor.
 struct EraInsights {
     struct Count: Identifiable, Equatable {
         let label: String
@@ -10,7 +8,6 @@ struct EraInsights {
     }
 
     struct DateRange: Equatable {
-        /// The raw sheet strings of the earliest and latest parsed dates.
         let first: String
         let last: String
     }
@@ -20,7 +17,6 @@ struct EraInsights {
     let playableCount: Int
     let leakDates: DateRange?
     let fileDates: DateRange?
-    /// Quality tiers in display order, empty tiers dropped.
     let quality: [(variant: BadgeVariant, count: Int)]
     let topProducers: [Count]
     let topFeatures: [Count]
@@ -65,7 +61,6 @@ struct EraInsights {
             versionCount: versions.count,
             playableCount: versions.filter(\.isStreamable).count,
             leakDates: dateRange(versions.compactMap(\.leakDate)),
-            // Trackers name the same fact "File Date" or "Recording Date"; the parser keeps both.
             fileDates: dateRange(versions.compactMap { $0.fileDate ?? $0.dateOfRecording }),
             quality: qualityOrder.compactMap { variant in tiers[variant].map { (variant, $0) } },
             topProducers: top(producers, limit: topLimit),
@@ -80,7 +75,6 @@ struct EraInsights {
         )
     }
 
-    /// Earliest and latest of the dates that parse; unparseable strings are skipped.
     static func dateRange(_ raws: [String]) -> DateRange? {
         let parsed = raws.map { ($0, ArtistViewModel.parseLeakDate($0)) }.filter { $0.1 > 0 }
         guard let first = parsed.min(by: { $0.1 < $1.1 }),
@@ -88,11 +82,7 @@ struct EraInsights {
         return DateRange(first: first.0, last: last.0)
     }
 
-    /// Case-folded names that are the tracker's own artist, who can't feature on their own sheet.
-    /// The sheet's name is unreliable ("Ye" credits as "Kanye West"), so the tracker-wide top
-    /// feature counts too when it clearly leads: the artist guests on other people's songs.
     static func selfNames(_ artist: Artist) -> Set<String> {
-        // Scans the whole tracker, and every credit pill asks: cache per loaded tracker.
         let cacheKey = "\(artist.slug)|\(artist.sourceUrl ?? "")|\(artist.computedTotalVersions)"
         if let cached = selfNamesCache[cacheKey] { return cached }
         let names = computeSelfNames(artist)

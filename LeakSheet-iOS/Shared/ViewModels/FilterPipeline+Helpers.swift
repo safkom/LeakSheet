@@ -11,15 +11,11 @@ extension ArtistViewModel {
         let fullHQ: Int
     }
 
-    /// Same shape as `computeEraStats`, over a content tab's entries, so the stats
-    /// bar describes the tab on screen.
     nonisolated static func computeTabStats(_ entries: [MiscEntry]) -> Stats {
         tally(entries, available: \.available, quality: \.quality, streamable: \.isStreamable)
     }
 
     nonisolated static func computeEraStats(_ era: Era) -> Stats {
-        // .lazy: `allSongs` is itself a flatMap, so an eager one here would
-        // materialise a second full-size array per era just to count it.
         tally(
             era.allSongs.lazy.flatMap(\.versions),
             available: \.availableLength,
@@ -57,7 +53,6 @@ extension ArtistViewModel {
 
     // MARK: - Private helpers
 
-    // Badge.isBestOf is the single predicate (matches web's BEST_OF_BADGES).
     nonisolated static func isBestOfVersion(_ version: SongVersion) -> Bool {
         version.badge.flatMap { Badge(rawValue: $0) }?.isBestOf ?? false
     }
@@ -66,14 +61,11 @@ extension ArtistViewModel {
         version.badge.flatMap { Badge(rawValue: $0) } == .worst
     }
 
-    /// The combined "grails" filter — the grail and wanted badges together
-    /// (the most sought-after tracks), surfaced as one chip.
     nonisolated static func isGrailOrWantedVersion(_ version: SongVersion) -> Bool {
         guard let badge = version.badge.flatMap({ Badge(rawValue: $0) }) else { return false }
         return badge == .grail || badge == .wanted
     }
 
-    /// Prebuilt lowercased search fields for one song (see Precomputed.searchIndex).
     nonisolated struct SongSearchFields: Sendable {
         let baseName: String
         let altTitles: [String]
@@ -92,8 +84,6 @@ extension ArtistViewModel {
         }
     }
 
-    /// Index-backed scorer — MUST stay identical in ranking to
-    /// `scoreSong(_ song:query:)` below (the FilterPipelineTests pin the order).
     nonisolated static func scoreSong(fields: SongSearchFields, query: String) -> Int {
         if fields.baseName == query { return 100 }
         if fields.altTitles.contains(query) { return 90 }
@@ -123,7 +113,6 @@ extension ArtistViewModel {
         return 0
     }
 
-    /// Shared No-Snippets predicate for song versions AND misc entries.
     nonisolated static func isSnippetLike(available: String?, quality: String?) -> Bool {
         let availableKey = (available ?? "").lowercased()
         let qualityKey = (quality ?? "").lowercased()
@@ -165,7 +154,6 @@ extension ArtistViewModel {
         return formatter
     }()
 
-    // Dominant date format — see DECISIONS.md::FilterPipeline.swift::date-format-priority
     private nonisolated static let _abbrevMonthDayFmt: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -173,7 +161,6 @@ extension ArtistViewModel {
         return formatter
     }()
 
-    // "March 20, 2023"
     private nonisolated static let _fullMonthDayFmt: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -181,7 +168,6 @@ extension ArtistViewModel {
         return formatter
     }()
 
-    // "Mar 2023"
     private nonisolated static let _abbrevMonthYearFmt: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -189,7 +175,6 @@ extension ArtistViewModel {
         return formatter
     }()
 
-    // "20 Mar 2023" / "20 March 2023": day-first, which no month-first formatter accepts.
     private nonisolated static let _dayFirstFmt: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -197,7 +182,6 @@ extension ArtistViewModel {
         return formatter
     }()
 
-    // ISO-8601 w/ time — see DECISIONS.md::FilterPipeline.swift::iso8601-formatter
     private nonisolated static let _iso8601Fmt: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -205,7 +189,6 @@ extension ArtistViewModel {
         return formatter
     }()
 
-    // "3/5/19": US order like the four-digit form; yy maps into a 1950–2049 window.
     private nonisolated static let _shortYearSlashFmt: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -213,13 +196,11 @@ extension ArtistViewModel {
         return formatter
     }()
 
-    /// "Sept 13th, 1996", "Sep. 13 1996", "13th September 1996" → shapes the formatters accept.
     nonisolated static func normalizedDate(_ raw: String) -> String {
         var text = raw.trimmingCharacters(in: .whitespaces)
         text = text.replacing(/(\d{1,2})(?:st|nd|rd|th)\b/) { String($0.output.1) }
         text = text.replacing(/\b(Sept)\b\.?/.ignoresCase()) { _ in "Sep" }
         text = text.replacing(/\b([A-Za-z]{3})\.(?=\s)/) { String($0.output.1) }
-        // "Sep 13 1996" → "Sep 13, 1996"; a full month name is shortened so one formatter fits.
         text = text.replacing(/^([A-Za-z]+) (\d{1,2}) (\d{4})$/) { "\($0.output.1) \($0.output.2), \($0.output.3)" }
         text = text.replacing(/^(\d{1,2}) ([A-Za-z]{4,}) (\d{4})$/) {
             "\($0.output.1) \($0.output.2.prefix(3)) \($0.output.3)"
@@ -227,14 +208,11 @@ extension ArtistViewModel {
         return text
     }
 
-    // Internal (not private) so LeakSheetTests can pin the accepted formats.
     nonisolated static func parseLeakDate(_ raw: String) -> TimeInterval {
         let dateStr = leadingDate(raw)
         if let time = exactDate(dateStr) { return time }
-        // Irregular spellings keep day precision instead of collapsing to the year.
         let normalized = normalizedDate(dateStr)
         if normalized != dateStr, let time = exactDate(normalized) { return time }
-        // Extract bare year with Swift Regex (compile-time checked)
         if let match = dateStr.firstMatch(of: /(\d{4})/),
            let date = _yearFmt.date(from: String(match.output.1)) {
             return date.timeIntervalSince1970
@@ -242,8 +220,6 @@ extension ArtistViewModel {
         return 0
     }
 
-    /// The one date a free-text cell leads with: the `O:` date of "O: … C: …", the first day of
-    /// a range, no bound or "c." prefix, no trailing "?" (DECISIONS.md::FilterPipeline.swift::lead-date).
     nonisolated static func leadingDate(_ raw: String) -> String {
         let lines = raw.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         let line = lines.first { $0.hasPrefix("O:") } ?? lines.first ?? ""
@@ -257,11 +233,9 @@ extension ArtistViewModel {
     }
 
     private nonisolated static func exactDate(_ dateStr: String) -> TimeInterval? {
-        // Before the four-digit form, which reads "03/20/23" as the year 23.
         if dateStr.wholeMatch(of: /\d{1,2}\/\d{1,2}\/\d{2}/) != nil {
             return _shortYearSlashFmt.date(from: dateStr)?.timeIntervalSince1970
         }
-        // The dominant form first: DECISIONS.md::FilterPipeline.swift::date-format-priority.
         if let date = _abbrevMonthDayFmt.date(from: dateStr) { return date.timeIntervalSince1970 }
         if let date = _slashFmt.date(from: dateStr) { return date.timeIntervalSince1970 }
         if let date = _isoFmt.date(from: dateStr) { return date.timeIntervalSince1970 }

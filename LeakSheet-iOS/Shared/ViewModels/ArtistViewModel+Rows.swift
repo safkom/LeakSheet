@@ -11,8 +11,6 @@ extension ArtistViewModel {
         rebuildEraRows()
     }
 
-    /// Set (or clear) the single expanded era outright, whatever was open before
-    /// (`toggleEra` flips).
     func openEra(_ name: String?) {
         guard !isBadgeFilterActive, expandedEra != name else { return }
         expandedEra = name
@@ -29,8 +27,6 @@ extension ArtistViewModel {
     }
 
     func toggleSongExpansion(eraName: String, ordinal: Int) {
-        // Keyed by positional ordinal, not baseName, so expanding one of
-        // several same-named ("???") songs doesn't expand its siblings.
         let key = "\(eraName)::\(ordinal)"
         if expandedSongs.contains(key) {
             expandedSongs.remove(key)
@@ -40,18 +36,14 @@ extension ArtistViewModel {
         rebuildEraRows()
     }
 
-    /// The filtered era backing a row — era-scoped playback context.
     func filteredEra(named name: String) -> FilteredEra? {
         content.eras.first { $0.era.name == name }
     }
 
     func toggleBestOf() {
         bestOf.toggle()
-        // The badge filters are mutually exclusive — enabling one clears the
-        // others so the AND pipeline never intersects two badge sets.
         if bestOf { worstOf = false; grails = false }
         if !isBadgeFilterActive && !recents { expandedEra = nil }
-        // No sync rebuildEraRows() here — see DECISIONS.md::ArtistViewModel.swift::no-sync-rebuild
         applyFilters()
     }
 
@@ -83,9 +75,6 @@ extension ArtistViewModel {
         applyFilters()
     }
 
-    /// Selects a content tab (tapping the active chip deselects it).
-    /// Entering a tab resets the filter chips — except No Snippets, which
-    /// keeps excluding short clips on every page.
     func selectTab(_ key: String?) {
         selectedTabKey = (selectedTabKey == key) ? nil : key
         if selectedTabKey != nil {
@@ -114,8 +103,6 @@ extension ArtistViewModel {
             if expanded {
                 rows.append(.divider(eraName: eraName))
                 let startCount = rows.count
-                // One running ordinal across all sections of the era so every
-                // song row has a unique positional identity within the era.
                 var ordinal = 0
                 if filtered.sections.isEmpty {
                     appendSongRows(&rows, songs: filtered.songs, eraName: eraName, eraArt: eraArt, ordinal: &ordinal)
@@ -123,7 +110,6 @@ extension ArtistViewModel {
                     var previousGroup: String?
                     var seen: [String: Int] = [:]
                     for section in filtered.sections {
-                        // The parser stamps the group on every section under it: one header per run.
                         let startsRun = section.group != nil && section.group != previousGroup
                         if startsRun, let group = section.group {
                             let key = "grp:\(group)"
@@ -133,7 +119,6 @@ extension ArtistViewModel {
                         previousGroup = section.group
                         if !section.name.isEmpty {
                             let key = "sec:\(section.group ?? ""):\(section.name)"
-                            // `group` only when a group header sits directly above (tighter spacing).
                             rows.append(.sectionHeader(
                                 name: section.name, eraName: eraName, group: startsRun ? section.group : nil,
                                 occurrence: seen[key, default: 0], notes: section.notes
@@ -143,7 +128,6 @@ extension ArtistViewModel {
                         appendSongRows(&rows, songs: section.songs, eraName: eraName, eraArt: eraArt, ordinal: &ordinal)
                     }
                 }
-                // Mark the era's final content row for bottom-corner rounding.
                 if rows.count > startCount {
                     rows[rows.count - 1] = markedLast(rows[rows.count - 1])
                 }
@@ -168,8 +152,6 @@ extension ArtistViewModel {
                 expanded: expanded, hasMultiple: hasMultiple, isLast: false, ordinal: ordinal
             ))
             if expanded {
-                // `versions` (what matched the filter): the array the row's count and chevron use.
-                // Playback context uses `allVersions` elsewhere, so auto-advance is unaffected.
                 for (idx, version) in song.versions.enumerated() {
                     rows.append(.version(
                         version, index: idx, song: song,

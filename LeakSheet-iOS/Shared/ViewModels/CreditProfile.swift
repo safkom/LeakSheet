@@ -1,17 +1,12 @@
 import Foundation
 
-/// One credited name in one role: what a credit page opens for. Lives here, not with the
-/// views, because the tvOS target compiles the view-model code only.
 struct CreditRef: Hashable, Identifiable {
     let key: String
     let role: ArtistViewModel.CreditRole
     var id: Self { self }
 }
 
-/// What one producer or featured artist worked on, derived from the loaded tracker.
-/// Main-actor like the other insight types: a tracker holds a few thousand versions at most.
 struct CreditProfile {
-    /// One credited version and where it sits in the tracker.
     struct Credited: Identifiable {
         let eraName: String
         let eraArt: String?
@@ -23,7 +18,6 @@ struct CreditProfile {
 
     struct Collaborator: Identifiable {
         let name: String
-        /// Opens the collaborator's own page, in the role they are credited in more often.
         let ref: CreditRef
         let sharedVersions: Int
         var id: CreditRef { ref }
@@ -33,7 +27,6 @@ struct CreditProfile {
 
     let name: String
     let role: ArtistViewModel.CreditRole
-    /// Hits in the other role, 0 when that role has no page for this name.
     let otherRoleCount: Int
     let songCount: Int
     let versionCount: Int
@@ -44,15 +37,12 @@ struct CreditProfile {
     let topEras: [EraInsights.Count]
     let quality: [(variant: BadgeVariant, count: Int)]
     let collaborators: [Collaborator]
-    /// Credited versions grouped by era, in tracker order.
     let eras: [(eraName: String, versions: [Credited])]
 
     var streamable: [Credited] {
         eras.flatMap { $0.versions }.filter { $0.version.isStreamable }
     }
 
-    /// Whether the name has a page for this role. A feature page never opens for the sheet's own artist.
-    /// See DECISIONS.md::CreditPageView.swift::self-artist.
     static func hasPage(key: String, role: ArtistViewModel.CreditRole, artist: Artist, index: Index) -> Bool {
         guard index[role]?[key]?.isEmpty == false else { return false }
         return role == .producer || !selfKeys(artist).contains(key)
@@ -122,7 +112,6 @@ struct CreditProfile {
         return EraInsights.qualityOrder.compactMap { tier in tiers[tier].map { (variant: tier, count: $0) } }
     }
 
-    /// Grail first, then best, then special; ties keep tracker order.
     private static func bestOf(_ credited: [Credited]) -> [Credited] {
         let rank: [Badge] = [.grail, .best, .special]
         return credited.enumerated()
@@ -160,12 +149,10 @@ struct CreditProfile {
         }.prefix(8))
     }
 
-    /// Keys of the tracker's own artist, who cannot feature on their own sheet.
     private static func selfKeys(_ artist: Artist) -> Set<String> {
         Set(EraInsights.selfNames(artist).map(CreditNames.key))
     }
 
-    /// The role a collaborator's page opens in: the one they are credited in more often.
     private static func collaboratorRole(_ key: String, _ index: Index) -> ArtistViewModel.CreditRole {
         (index[.producer]?[key]?.count ?? 0) >= (index[.feature]?[key]?.count ?? 0) ? .producer : .feature
     }
