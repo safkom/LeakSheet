@@ -63,7 +63,7 @@ class TestParsePillowsMetadata:
             "media_kind": "unknown",
         }
 
-    def test_video_file_flagged(self):
+    def test_an_mp4_behind_an_opaque_id_is_flagged_as_video(self):
         text = (
             "FILE FORMAT INFO:CONTAINER: MPEG-4CODEC: H.264"
             "CODEC PROFILE: High ProfileDURATION: 212.4s"

@@ -117,7 +117,7 @@ class TestExtractVersionTag:
     def test_song_number_tag(self):
         assert extract_version_tag("For Real[Song 2]") == ("Song 2", "For Real")
 
-    def test_collaboration_brackets_not_matched(self):
+    def test_a_collaborations_bracket_is_a_section_label_not_a_version_tag(self):
         assert extract_version_tag("Unknown [Kanye West Collaborations]") == (
             None, "Unknown [Kanye West Collaborations]"
         )

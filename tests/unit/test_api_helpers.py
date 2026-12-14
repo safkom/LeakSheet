@@ -160,7 +160,7 @@ class TestSliceByteStream:
         out = await _collect(_slice_byte_stream(_chunks(b"ab", b"cd"), 2, 2))
         assert out == b"c"
 
-    async def test_range_end_beyond_stream(self):
+    async def test_a_range_past_a_short_stream_serves_what_exists(self):
         out = await _collect(_slice_byte_stream(_chunks(b"abc"), 1, 100))
         assert out == b"bc"
 
