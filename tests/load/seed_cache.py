@@ -1,11 +1,3 @@
-"""Seed a parse cache for the k6 load test: one synthetic tracker, no network.
-
-The synthetic main tab is repeated into a few hundred eras (a mid-size tracker, a few
-MB on the wire), so the warm /sheet path is measured on a realistic payload.
-
-Usage: python -m tests.load.seed_cache CACHE_DIR
-"""
-
 from __future__ import annotations
 
 import sys
@@ -14,7 +6,6 @@ from pathlib import Path
 from leaksheet import fetcher
 from leaksheet.parser import parse_sheet
 
-# A docs.google.com URL passes the /sheet host allowlist; the cache answers before any fetch.
 SHEET_URL = "https://docs.google.com/spreadsheets/d/k6-synthetic-tracker/htmlview"
 ERA_COPIES = 300
 

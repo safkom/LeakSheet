@@ -1,12 +1,3 @@
-"""Every self-hosted tracker in the ArtistGrid feed is in the curated seed.
-
-The image proxy trusts only the seed (plus LEAKSHEET_EXTRA_SHEET_HOSTS), not the
-feed, because the feed is third-party. So a self-hosted tracker the feed lists
-but the seed does not can be opened, but every era cover 403s. That is how the
-A$AP Rocky tracker shipped with 45 grey covers. This fails when the feed gains
-a new one, so the seed gets reviewed rather than silently falling behind.
-"""
-
 from __future__ import annotations
 
 from urllib.parse import urlparse

@@ -2342,6 +2342,22 @@ name a module writes into `CACHE_DIR`. An idle lock with no entry may be evicted
 warm hits on a hot tracker must not queue behind each other, only a writer excludes them. The
 Sheets API pause is per worker, so only the key or the quota may set it, never one document.
 
+## tests/live/ and tests/load/seed_cache.py — what the network suites tolerate
+
+The live tests assert the `_health.live_violations` invariants: ratios and accounting identities,
+never exact counts, so a normal daily edit of a tracker does not fail CI. A fetch failure skips
+the tracker, since availability is not the parser's fault; only a parse break fails.
+`test_most_trackers_were_reachable` runs after the parametrized fetches and fails when more than half ofthem skipped, because a blocked runner must not pass as green. `test_mass_validation.py` is
+`live` and `slow`, fetches the ArtistGrid registry inside the test (never at collection time, so
+offline runs stay offline) and is for deliberate local sweeps. `test_feed_hosts_curated.py`
+exists because the image proxy trusts only the curated seed (plus `LEAKSHEET_EXTRA_SHEET_HOSTS`),
+not the third-party feed: a self-hosted tracker the feed lists and the seed does not opens, but
+every era cover 403s. The test fails when the feed gains one, so the seed gets reviewed.
+
+`seed_cache.py` stores its synthetic tracker under a `docs.google.com` URL because that passes
+the `/sheet` host allowlist, and the cache answers before any fetch. The main tab is repeated into
+a few hundred eras so the warm `/sheet` path is measured on a mid-size payload.
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.
