@@ -1746,7 +1746,7 @@ middleware is pure ASGI so it never buffers the streaming response body.
 
 ## api.py::_parses — one parse per tracker per worker
 
-`_parse_once` joins the parse already running for a normalized URL; the first caller's
+`_parse_once` joins the parse already running for the same `request_key`; the first caller's
 cache flags decide, and the task is shielded so a caller that goes away never cancels a
 parse others await. A whole cold parse, every tab included, is bounded so a slow-drip host
 cannot hold it and every joiner forever, and the bound stays under Cloudflare's 125 s edge
