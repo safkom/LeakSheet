@@ -100,7 +100,7 @@ def test_a_repeated_label_is_dropped_and_a_double_label_fills_both_fields(raw, f
 
 
 def test_a_capitalised_with_line_is_still_a_collaborator():
-    # The census (docs/decisions.md::_reconcile_title_misreads) found real collaborators too.
+    # The census (docs/decisions.md::parser.py::_reconcile_title_misreads) found real collaborators too.
     assert parse_song_credits("Moon Tape\n(With Nova Vale)").collaboration == "Nova Vale"
 
 

@@ -2,3 +2,11 @@
 excluded:
   - build
   - LeakSheet.xcodeproj
+
+custom_rules:
+  no_comments:
+    name: "No comments"
+    regex: '//(?!\s*(swiftlint|MARK):)|/\*'
+    match_kinds: [comment, doccomment, doccomment.field]
+    message: "No comments: say it in a name or a test; a why goes to LeakSheet-iOS/DECISIONS.md, keyed File.swift::symbol. MARK: and swiftlint: stay."
+    severity: error

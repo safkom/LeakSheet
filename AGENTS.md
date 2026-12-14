@@ -9,6 +9,8 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
   `tests/conftest.py` refuses network access.
 - `uv run pytest -m live` (real trackers) · `uv run pytest -m accuracy` (local corpus + labels)
 - `uv run ruff check .`
+- `uv run python -m tests.unit.test_comment_ban` — lower `tests/comment_baseline.json` after
+  removing comments. `cd LeakSheet-iOS && swiftlint lint --only-rule no_comments` for Swift.
 - `uv run uvicorn leaksheet.api:app --reload` — local API on :8000.
 - `uv run python -m tests.parse.test_wire_contract` — regenerate the Swift contract fixture
   after an intended change to the `/sheet` wire format.
@@ -76,9 +78,14 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 
 ## Working rules
 
-- **Comments:** at most 2 lines, present tense, only *why* something non-obvious is so. No
-  history ("used to", "was X"), dates, review references or corpus statistics in code:
-  history lives in git, rationale in `docs/decisions.md` / `LeakSheet-iOS/DECISIONS.md`.
+- **No comments.** Say it in a name, a type or a test. A why with no other home goes to
+  `docs/decisions.md` / `LeakSheet-iOS/DECISIONS.md`, keyed `file::symbol`. Enforced by
+  `tests/unit/test_comment_ban.py` and SwiftLint's `no_comments`; their messages list what may stay.
+- **Corrections become checks:** a correction to how code is written lands as a test or lint
+  rule whose failure message says what to do instead. A rule here is the last resort; delete
+  it once a check enforces it.
+- **View changes** show a simulator screenshot of each changed iOS, macOS or tvOS view in the
+  merge request, on synthetic content only.
 - **Commits:** subject line plus a body of at most 8 lines.
 - **Concurrency, caching and parsing changes** need a failing test first, and an
   adversarial review of the diff before merging, not another review round after it.
@@ -111,7 +118,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 ## Docs
 
 - `docs/decisions.md`, `LeakSheet-iOS/DECISIONS.md` — why non-obvious code is the way it
-  is, keyed `file::symbol`; source sites carry a one-line pointer.
+  is, keyed `file::symbol`; a source site keeps a pointer only on the check's `POINTER_SPOTS`.
 - `README.md`, `LeakSheet-iOS/README.md`. Local, untracked notes may live in `AGENTS.local.md`.
 - `docs/invariants.md` — implicit invariants, each proved, bounded or refuted, and the check in
   `tests/proofs/` or `tests/property/` that holds it.

@@ -1620,6 +1620,19 @@ scores stale metadata. Equivalent mutants stay unmarked: add `# pragma: no mutat
 where one line yields 4 or more of them. A survivor that exposes a real bug is reported and
 fixed, never tested around.
 
+## tests/unit/test_comment_ban.py — no comments, and where a why goes
+
+A comment drifts from the code it describes, and an agent reads a stale one as truth.
+So code carries no comments or docstrings: a name, a type or a test says it, and a why
+with no other home lives here, keyed `file::symbol`, where a search finds it. What
+stays: tool directives without prose (their tools read them), one-line docstrings on
+FastAPI routes and public pydantic models (they become the OpenAPI text), and a
+`# See docs/decisions.md::<key>` pointer on `POINTER_SPOTS`: code dangerous to
+simplify, as in caching, concurrency, SSRF and regex. A pointer must name a heading
+here. `tests/comment_baseline.json` holds the counts not yet removed, per file; it
+may only shrink, and goes once it is empty. Swift has the same rule in SwiftLint's
+`no_comments` (`MARK:` and `swiftlint:` stay), with no pointers.
+
 ## tests/conftest.py — Hypothesis profiles
 
 `dev` (100 examples, the default), Hypothesis's built-in `ci` (picked when `CI` is set) and

@@ -15,7 +15,7 @@ from leaksheet.models import Era, Section, SongVersion, extract_version_tag, ver
 from leaksheet.parser import _add_version_to_era, _Cell, _parse_song_row, _song_match_key
 
 # Every shape the pattern reads: the older families, the shapes it missed, and the
-# descriptive tags the owner counts as version tags (docs/decisions.md::VERSION_TAG_PATTERN).
+# descriptive tags the owner counts as version tags (docs/decisions.md::models.py::VERSION_TAG_PATTERN).
 OLD_TAGS = ["V1", "v12", "V1-V3", "V2-25", "V1-V?", "V2-V??", "V5-??", "V?", "Alt", "Alt.", "Radio Mix", "Unfinished",
             "Master File", "MASTER", "CD VERSION", "Album", "Clean", "Song 2", "Demo", "Demo 7", "OG File", "Instrumental",
             "Rough Mix", "Final Mix", "Final Mix 2", "Final", "Remix", "Mix B", "Live"]

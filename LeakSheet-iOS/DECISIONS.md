@@ -1,8 +1,8 @@
 # iOS app decisions
 
 Why the non-obvious lines in `LeakSheet-iOS/LeakSheet/` look the way they do. Same
-convention as [`../docs/decisions.md`](../docs/decisions.md): the source keeps a
-one-line pointer, the archaeology lives here. Entries are keyed `File.swift::symbol`.
+convention as [`../docs/decisions.md`](../docs/decisions.md): the source carries no
+comments (SwiftLint's `no_comments`), the why lives here. Entries are keyed `File.swift::symbol`.
 
 ---
 
