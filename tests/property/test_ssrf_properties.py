@@ -1,5 +1,3 @@
-"""_ip_is_public refuses every non-global address, however an IPv6 form wraps an IPv4 one."""
-
 from __future__ import annotations
 
 import asyncio
@@ -52,10 +50,6 @@ def test_known_global_addresses_are_allowed(ip):
         assert all(_ip_is_public(form) for form in _wrapped(ipaddress.IPv4Address(ip)))
 
 
-# ---------------------------------------------------------------------------
-# A redirect chain with a non-global hop at any position never connects to that hop
-# ---------------------------------------------------------------------------
-
 _PUBLIC_V4 = st.sampled_from(["8.8.8.8", "1.1.1.1", "93.184.216.34", "151.101.1.69"])
 _BLOCKED_ANY = _blocked_v4().map(str) | st.sampled_from(_V6_BLOCKED).flatmap(lambda net: st.ip_addresses(v=6, network=net)).map(str)
 _WRAPPED_BLOCKED = _blocked_v4().flatmap(lambda v4: st.sampled_from(_wrapped(v4)))
@@ -63,7 +57,6 @@ _WRAPPED_BLOCKED = _blocked_v4().flatmap(lambda v4: st.sampled_from(_wrapped(v4)
 
 @st.composite
 def _hop(draw):
-    """(host as written in the Location, resolved addresses, is_public)."""
     kind = draw(st.sampled_from(["name", "v4", "v6"]))
     if kind == "name":
         addrs = draw(st.lists(_PUBLIC_V4 | _BLOCKED_ANY | _WRAPPED_BLOCKED, min_size=1, max_size=3))
@@ -107,7 +100,6 @@ async def _walk(hops):
 @example([("a.example", ["8.8.8.8", "10.0.0.1"], False)])
 @example([("a.example", ["8.8.8.8"], True), ("[::ffff:127.0.0.1]", ["::ffff:127.0.0.1"], False)])
 def test_a_non_global_hop_is_refused_before_it_connects(hops):
-    # One DNS answer per name: a repeated name would share one address list.
     hops = [(f"h{i}.example" if h.endswith(".example") else h, a, p) for i, (h, a, p) in enumerate(hops)]
     sent, refused = asyncio.run(_walk(hops))
     bad = next((i for i, (_, _, public) in enumerate(hops) if not public), None)
@@ -115,12 +107,8 @@ def test_a_non_global_hop_is_refused_before_it_connects(hops):
         assert not refused and len(sent) == len(hops)
     else:
         assert refused
-        assert len(sent) == bad  # the first non-public hop never reaches the socket
+        assert len(sent) == bad
 
-
-# ---------------------------------------------------------------------------
-# /sheet connects only to allowlisted hosts, whatever the URL's spelling
-# ---------------------------------------------------------------------------
 
 _SEED = config._SHEET_HOST_SEED
 _LABEL = st.from_regex(r"[a-z][a-z0-9-]{0,10}", fullmatch=True)
@@ -158,7 +146,6 @@ def test_sheet_fetch_host_is_always_an_allowlisted_one(host, decor, scheme):
             asyncio.run(_assert_sheet_host_allowed(url))
         except InvalidURLError:
             return
-    # Admitted: the host httpx will connect to is one the allowlist names.
     assert httpx_host in _SEED, (raw, url)
 
 

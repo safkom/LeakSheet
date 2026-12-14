@@ -1,5 +1,3 @@
-"""parse_sheet on generated tracker-shaped tables: no crash and the row-accounting invariants hold."""
-
 from __future__ import annotations
 
 from html import escape

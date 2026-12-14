@@ -1,5 +1,3 @@
-"""Every playable-host file id typed in a link cell's text reaches the links."""
-
 from __future__ import annotations
 
 from hypothesis import given

@@ -1,26 +1,9 @@
-"""Regression test for a real bug found against yetracker.net: a URL whose
-GID fragment points at the Misc tab itself (e.g. copied from the browser
-while viewing that tab) was silently parsed as if it were the main
-eras/songs tab, because parse_sheet's Era/Name/Available/Quality columns are
-similar enough to the Misc tab's grammar to extract a plausible-looking but
-wrong "eras" list from it — which then skipped discovery of the real main
-tab and skipped parsing the Misc tab as misc entries entirely.
-
-The fix classifies the requested GID against the workbook's tab listing
-before trusting parse_sheet on it. These tests cover the two pure functions
-that decision is built from (async_fetch_and_parse uses _get_content_tabs),
-using the exact tab-listing shape (and the exact "Misc" tab name) that
-yetracker.net's real page embeds.
-"""
-
 import pytest
 
 from leaksheet.fetcher import _discover_named_tabs, _file_content_tabs, _get_content_tabs
 from leaksheet.models import Artist, MiscEntry
 from tests.conftest import fetch_run, synthetic_artist
 
-# Real items.push() JS shape from yetracker.net's /htmlview page (trimmed to
-# the fields these functions read).
 YETRACKER_TAB_LISTING_JS = """
 <script>
 items.push({name: "Unreleased", pageUrl: "/htmlview/sheet?headers=true&gid=34972268", gid: "34972268", isSelected: true});
@@ -53,9 +36,9 @@ class TestContentTabClassification:
     def test_main_and_art_tabs_are_not_content(self):
         tabs = _discover_named_tabs(YETRACKER_TAB_LISTING_JS)
         content_gids = {gid for gid, _kind, _name in _get_content_tabs(tabs)}
-        assert "34972268" not in content_gids  # Unreleased (main tab)
-        assert "1219860820" not in content_gids  # Art
-        assert "1022200924" not in content_gids  # Groupbuys (deliberately unparsed)
+        assert "34972268" not in content_gids
+        assert "1219860820" not in content_gids
+        assert "1022200924" not in content_gids
 
     def test_music_videos_tab_is_classified_separately(self):
         tabs = {"1": "Unreleased", "2": "Music Videos"}
@@ -73,13 +56,8 @@ class TestContentTabClassification:
         assert _get_content_tabs(tabs) == []
 
     def test_this_is_the_exact_decision_the_gid_shortcut_relies_on(self):
-        """Mirrors `gid_is_misc_tab = gid in {g for g, _k, _n in
-        _get_content_tabs(named_tabs)}` from async_fetch_and_parse for the
-        real yetracker.net Misc tab GID — this must be True so the
-        gid-shortcut skips parse_sheet and falls through to full tab
-        discovery instead."""
         tabs = _discover_named_tabs(YETRACKER_TAB_LISTING_JS)
-        requested_gid = "70063278"  # what a URL like ".../#gid=70063278" carries
+        requested_gid = "70063278"
         gid_is_misc_tab = requested_gid in {
             g for g, _kind, _n in _get_content_tabs(tabs)
         }
@@ -87,8 +65,6 @@ class TestContentTabClassification:
 
 
 class TestFileContentTabs:
-    """Entries land on the artist by tab kind; badge tabs only annotate."""
-
     @staticmethod
     def _filed(content_tabs, results):
         artist = Artist(name="SynthWave", slug="synthwave", eras=[])
@@ -124,14 +100,11 @@ class TestFileContentTabs:
 
 
 class TestRequestedGidShortcut:
-    """`_parse_requested_gid` with its fetches replaced: what it asks for, reports and hands on."""
-
     HTML = "<table>tab</table>"
     TABS = {"1": "Unreleased", "2": "Early Songs", "3": "Art", "4": "Misc"}
 
     @pytest.fixture
     def harness(self, monkeypatch):
-        """Run `_parse_requested_gid`; `calls` records every collaborator's arguments."""
         import leaksheet.fetcher as fetcher
         calls: dict = {}
 
@@ -204,9 +177,9 @@ class TestRequestedGidShortcut:
         assert (await harness("1", tabs={"1": "Songs", "2": "Unreleased"}))["result"] is None
 
     @pytest.mark.parametrize("tabs", [
-        {"1": "Unreleased", "2": "Early Songs"},  # the requested tab is the unreleased one
-        {"1": "Songs", "2": "Early Songs"},  # no unreleased tab at all
-        {},  # base page unreadable: parse_sheet is trusted
+        {"1": "Unreleased", "2": "Early Songs"},
+        {"1": "Songs", "2": "Early Songs"},
+        {},
     ])
     async def test_the_requested_tab_stands_when_no_other_tab_is_unreleased(self, harness, tabs):
         calls = await harness("1", tabs=tabs)
@@ -214,7 +187,6 @@ class TestRequestedGidShortcut:
 
     @pytest.mark.parametrize("songs, eras", [(0, 3), (0, 0)])
     async def test_a_tab_without_songs_is_never_the_tracker(self, harness, songs, eras):
-        # Eras alone mean a hub tab; discovery must still run.
         assert (await harness("1", artist=synthetic_artist(songs=songs, eras=eras)))["result"] is None
 
     async def test_a_tab_with_songs_but_no_eras_is_never_the_tracker(self, harness):

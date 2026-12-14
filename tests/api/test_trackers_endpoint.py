@@ -1,5 +1,3 @@
-"""Tests for the /trackers ArtistGrid discovery endpoint."""
-
 
 import httpx
 import pytest
@@ -56,13 +54,10 @@ class TestParseArtistgridCsv:
         assert fifty.up_to_date is True
         assert fifty.working_links is True
 
-        # bare domain (non-Google tracker) passes through instead of being
-        # treated as a Sheets file ID — dots are the discriminator.
         deftones = entries[1]
         assert deftones.best is True
         assert deftones.url == "https://deftonestracker.net/"
 
-        # best entries sort first, then alphabetical
         assert [e.best for e in entries] == [True, True, False, False]
 
         plain = next(e for e in entries if e.name == "Plain Artist")
@@ -92,9 +87,6 @@ class FakeResponse:
 
 
 class FakeClient:
-    """A real httpx client over a mock transport, so the production read path
-    (streaming, size cap) runs unchanged."""
-
     def __init__(self):
         self.response: FakeResponse | None = FakeResponse(FIXTURE_CSV)
         self.calls = 0
@@ -136,7 +128,6 @@ class TestTrackersEndpoint:
         client, fake = trackers_env
         assert client.get("/trackers").status_code == 200
 
-        # Expire the TTL cache and kill the upstream.
         monkeypatch.setattr(api, "_trackers_cache", api.TTLCache(ttl=3600.0, max_entries=1))
         fake.response = None
         r = client.get("/trackers")

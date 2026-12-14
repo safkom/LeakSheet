@@ -1,5 +1,3 @@
-"""GET /health: the container HEALTHCHECK's probe, and where a deploy's version shows."""
-
 import re
 
 from leaksheet.config import VERSION

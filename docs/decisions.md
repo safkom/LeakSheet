@@ -2231,6 +2231,46 @@ fixed, never tested around.
 
 Unlinking a held `*.meta.lock` lets another worker flock a fresh file and interleave a parsed body with the other's content hash. `clear_cache` removes the entry's html and leaves the lock file.
 
+## tests/api/test_sheet_endpoint.py::_populate_cache — aged entries age both timestamps
+
+An old entry is old in both `timestamp` (the HTML) and `parsed_timestamp` (the parse). Ageing only `timestamp` leaves the parse fresh, so the endpoint answers "hit" and not "stale".
+
+## tests/api/test_host_health_endpoint.py::clock — the clock patch is scoped to host_health
+
+The fixture replaces `time` inside `host_health` only: a module-level `time.time` patch would reach the whole app.
+
+## tests/api/test_era_art_warm.py::_drawn — one distinct picture per seed
+
+Solid colours all hash alike under the cover dHash, so a fixture picture is drawn per seed. A thumbnail test writes its thumbnail by hand: a solid-colour fixture does not get smaller when resized, and the proxy caches only a resize that shrank.
+
+## tests/api/test_image_proxy.py::FakeResponse — url is the final url
+
+`url` models the address after redirects, which the proxy's post-redirect host check reads. It defaults to the requested url (no redirect); a redirect test sets it to the target. `aiter_bytes` yields two chunks so a cap mid-body sees a partial read, as a real stream gives.
+
+## tests/api/test_stream_endpoint.py::_TrickleThenHang — a real httpx.Response
+
+The upstream is a real `httpx.Response` over a stream that yields its chunks and then blocks. A fixed `aiter_bytes(chunk_size=...)` would hold the first bytes back until a full chunk arrived, which a stalled download never delivers.
+
+## tests/parse/test_link_rule_contract.py::KNOWN_DIFFERENCES — where the two resolvers still disagree
+
+`KNOWN_DIFFERENCES` and `KNOWN_URL_DIFFERENCES` record the links and URLs on which the Swift resolver and normalizer still answer differently from the Python rules, with the Swift answer pinned by hand; Swift may only be the stricter side. A change on either side fails a test until the entry is re-recorded, or the difference is closed and the case moves into the shared vectors.
+
+## tests/property/test_parser_bug_properties.py::_chain — what the link strategies model
+
+`_chain` builds 1-4 wrappers around one target, each level raw or percent-encoded. The raw levels cannot hold "&" or "#" (the tail would end the `q=` value), so a target with either is always encoded. In `_cell_urls` a plain URL after a wrapper splits only at raw whitespace: an encoded or glued separator there is the wrapper's own tail by design, and a glued URL the next one extends is an abandoned paste, dropped by design.
+
+## tests/property/test_parser_bug_properties.py::_tagged_tables — stats eras keep distinct names
+
+Two real stats blocks with one name are two eras by design, so the generated stats eras are distinct. Input names carry no parentheses, so a "(n)" suffix on an era can only come from a duplicate era.
+
+## tests/property/test_grid_parity.py — what the grid model leaves out
+
+The generated grid excludes what the API lacks or is documented to differ on: in-cell images, `\r` line breaks, control characters, merges that touch hidden rows or columns or cross a freezebar, overlapping merges, and trailing rows the API trims.
+
+## tests/property/test_models_properties.py::test_credits_never_raise_and_invent_no_text — output is a subsequence of the input
+
+Each credit field is a subsequence of the input's letters and digits, case-insensitively, not a substring: stripped credit groups glue their neighbours ("0(feat. [V1]0" gives "00") and credits are re-joined with ", ".
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.

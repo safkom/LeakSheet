@@ -1,4 +1,3 @@
-"""/stream for krakenfiles.com: view page → CDN audio URL → bytes, offline."""
 from __future__ import annotations
 
 import httpx
@@ -11,7 +10,6 @@ from leaksheet import host_health
 VIEW = "https://krakenfiles.com/view/AbCdEf0123/file.html"
 CDN = "https://hs0.krakenfiles.com/uploads/01-01-2030/AbCdEf0123/music.m4a"
 
-# Layout of a live view page: og tags, waveform art, and the jPlayer media setup.
 PAGE = f"""<!DOCTYPE html><html><head>
 <meta property="og:image" content="https://hs0.krakenfiles.com/uploads/01-01-2030/AbCdEf0123/">
 </head><body>
@@ -62,9 +60,6 @@ def test_an_unreachable_page_marks_kraken_down_at_once(api_client, kraken):
 
     assert api_client.get("/stream", params={"url": VIEW}).status_code == 503
     assert host_health.down("kraken") is not None
-
-
-# --- mutation-killing: the view-page request, status split and cache key ------------------
 
 
 async def test_the_view_page_is_requested_with_the_stream_agent_and_krakens_referer(kraken):

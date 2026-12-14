@@ -1,13 +1,3 @@
-"""Parse-layer tests over the DMCA-safe synthetic fixtures.
-
-These drive the real ``parse_sheet`` / ``parse_misc_tab`` / ``parse_art_tab`` on
-committed, invented-content HTML that reproduces real tracker grammar, then pin
-exact counts and attribute assignments AND assert the unified ``_health``
-invariants. Because the fixtures are committed and deterministic, this is the
-authoritative parse gate that runs everywhere (including a clean checkout / CI),
-replacing the old accuracy harnesses that needed the gitignored ``Trackers/``.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -21,11 +11,6 @@ from tests.conftest import read_synthetic
 @pytest.fixture(scope="module")
 def main():
     return parse_sheet(read_synthetic("main_tab"), "SynthWave")
-
-
-# ---------------------------------------------------------------------------
-# Main tab — counts, row accounting, and attribute assignment
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -53,7 +38,6 @@ class TestMainTabCounts:
         assert (md.total_rows, md.song_rows, md.skipped_rows, md.footer_rows, md.other_rows) == (
             9, 5, 0, 1, 3
         )
-        # total == song + skipped + footer + other, with nothing dropped.
         assert md.total_rows == md.song_rows + md.skipped_rows + md.footer_rows + md.other_rows
         assert md.dropped_columns == []
         assert md.skipped_rows == 0
@@ -76,7 +60,7 @@ class TestMainTabAttributes:
     def test_badge_and_quality(self, main):
         sunrise = main.eras[0].songs[0]
         v = sunrise.primary
-        assert sunrise.badge == Badge.BEST          # ⭐ prefix
+        assert sunrise.badge == Badge.BEST
         assert v.quality == "High Quality"
         assert v.available_length == "Full"
         assert v.track_length == "3:14"
@@ -87,7 +71,6 @@ class TestMainTabAttributes:
         v = main.eras[0].songs[0].primary
         assert v.og_filename == "sunrise_master"
         assert v.og_filenames == ["sunrise_master"]
-        # The OG line is lifted into the structured field, not left in notes.
         assert v.notes is None
 
     def test_version_tag_grouping(self, main):
@@ -96,7 +79,6 @@ class TestMainTabAttributes:
         assert [v.version_tag for v in nightfall.versions] == ["V1", "V2"]
 
     def test_google_redirect_link_cleaned(self, main):
-        # Nightfall V1's link was wrapped in a google.com/url?q= redirect.
         v1 = main.eras[0].songs[1].versions[0]
         assert v1.links == ["https://pillows.su/f/night1"]
 
@@ -116,10 +98,6 @@ class TestMainTabAttributes:
         assert guest.primary.featuring == "Aurora"
 
 
-# ---------------------------------------------------------------------------
-# Travis-style tab — compound availability + Sources column, no Quality column
-# ---------------------------------------------------------------------------
-
 class TestCompoundAvailability:
     def test_no_quality_column_folds_into_availability(self, travis):
         stay = next(
@@ -129,7 +107,6 @@ class TestCompoundAvailability:
         assert stay.available_length == "Full (Unofficial)"
         assert stay.quality == "High Quality"
         assert stay.rating == 4
-        # The compound markers must not remain in the availability string.
         assert "- HQ" not in (stay.available_length or "")
 
     def test_sources_extracted_with_labels_and_cleaned(self, travis):
@@ -152,10 +129,6 @@ class TestCompoundAvailability:
         assert antidote.quality == "Low Quality"
         assert antidote.rating is None
 
-
-# ---------------------------------------------------------------------------
-# Misc + Art tabs
-# ---------------------------------------------------------------------------
 
 class TestMiscTab:
     def test_entries_parsed(self, misc):
@@ -181,7 +154,7 @@ class TestArtTab:
 
     def test_candidates_need_a_main_tab_cover(self, art_map):
         artist = parse_sheet(read_synthetic("main_tab"), "SynthWave")
-        assert all(e.art_url is None for e in artist.eras)  # main tab has no art
+        assert all(e.art_url is None for e in artist.eras)
         assert art_tab_candidates(artist, art_map) == {}
         for era in artist.eras:
             era.art_url = "https://lh3.googleusercontent.com/inline"
@@ -190,10 +163,6 @@ class TestArtTab:
             artist.eras[1].name: "https://lh3.googleusercontent.com/soph-hq",
         }
 
-
-# ---------------------------------------------------------------------------
-# Empty / malformed input must not crash
-# ---------------------------------------------------------------------------
 
 class TestDegenerateInput:
     def test_empty_html_yields_empty_artist(self):
@@ -208,12 +177,6 @@ class TestDegenerateInput:
     def test_misc_tab_without_header_returns_empty(self):
         assert parse_misc_tab("<html><body>nope</body></html>", "misc") == []
 
-
-# ---------------------------------------------------------------------------
-# Era routing — the most regression-prone parser path (2026-07-20 fixes). This
-# fixture exercises what main_tab.html can't, so an era-routing regression fails
-# in CI (offline) instead of only in the gitignored -m accuracy suite.
-# ---------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def routing():
@@ -233,18 +196,13 @@ class TestEraRoutingFixture:
         assert md.dropped_columns == []
 
     def test_digit_leading_era_is_created(self, routing):
-        # "38 Special Sessions" starts with a digit — must be an era, not a
-        # rejected stats/numeric line — and must own its song.
         assert self._songs(routing, "38 Special Sessions") == ["Opener"]
 
     def test_sibling_eras_do_not_steal_each_others_rows(self, routing):
-        # "Grail Freestyle [V2]" and "[V3]" share the version-stripped key
-        # "grail freestyle"; each keeps its own rows (positional-exact prior).
         assert self._songs(routing, "Grail Freestyle [V2]") == ["Alpha", "???", "???"]
         assert self._songs(routing, "Grail Freestyle [V3]") == ["Beta"]
 
     def test_placeholder_songs_stay_distinct(self, routing):
-        # The two "???" rows must remain two separate Song objects, never grouped.
         v2 = next(e for e in routing.eras if e.name == "Grail Freestyle [V2]")
         placeholders = [s for sec in v2.sections for s in sec.songs if s.base_name == "???"]
         assert len(placeholders) == 2
@@ -252,10 +210,6 @@ class TestEraRoutingFixture:
     def test_passes_health_invariants(self, routing):
         assert_healthy(routing)
 
-
-# ---------------------------------------------------------------------------
-# Streaming column (2026-07-24 review: value was silently dropped before)
-# ---------------------------------------------------------------------------
 
 class TestStreamingColumn:
     HTML = """
@@ -284,10 +238,6 @@ class TestStreamingColumn:
         assert "Streaming" not in artist.parse_metadata.dropped_columns
 
 
-# ---------------------------------------------------------------------------
-# Notice dedupe — the pre-era banner append site must not duplicate notices
-# ---------------------------------------------------------------------------
-
 class TestNoticeDedupe:
     def test_repeated_banner_rows_produce_one_notice(self):
         html = """
@@ -303,12 +253,6 @@ class TestNoticeDedupe:
         assert len(banner) == 1
 
 
-# ---------------------------------------------------------------------------
-# Wire payload (2026-07-24 review): dead per-version color fields are gone;
-# era stats stay serialized because cache bytes ARE the wire bytes and the
-# health harness reads stats off cache-hit artists (see Era.dict comment)
-# ---------------------------------------------------------------------------
-
 class TestWirePayload:
     def test_color_fields_removed_from_versions(self, main):
         payload = main.model_dump()
@@ -317,9 +261,6 @@ class TestWirePayload:
             assert key not in version, f"{key} was removed from the model"
 
     def test_era_stats_survive_the_cache_round_trip(self, main):
-        # The parsed-JSON cache stores model_dump() and the API serves those
-        # raw bytes; stats must survive dump → validate or the starved-era
-        # health check goes blind on cache hits.
         from leaksheet.models import Artist
         reloaded = Artist.model_validate(main.model_dump())
         era_with_stats = next((e for e in main.eras if e.stats is not None), None)

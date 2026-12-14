@@ -1,9 +1,3 @@
-"""Pure-function unit tests for URL handling and tab discovery in leaksheet.fetcher.
-
-No network: these exercise the deterministic helpers that decide which sheet tab
-becomes the main tracker. The end-to-end wiring is covered in test_tab_selection.
-"""
-
 from __future__ import annotations
 
 
@@ -38,7 +32,6 @@ class TestNormalizeUrl:
             assert _normalize_url(variant) == "https://docs.google.com/spreadsheets/d/ABC123/htmlview"
 
     def test_published_sheet_keeps_its_own_id_space(self):
-        # /d/e/2PACX-… ids are not sheet ids: htmlview 404s for them, only pubhtml serves.
         want = "https://docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml"
         for variant in (
             "https://docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml",
@@ -66,7 +59,6 @@ class TestNormalizeUrl:
             _normalize_url("https://[::1/x")
 
     def test_a_url_without_a_host_keeps_an_empty_host(self):
-        # Pins malformed input: no placeholder host is invented for it.
         assert _normalize_url("https:///x") == "https:///x"
         assert _normalize_url("https://:8080/x") == "https://:8080/x"
 
@@ -117,7 +109,7 @@ class TestTabDiscovery:
     def test_classifiers(self):
         tabs = _discover_named_tabs(self.BASE)
         assert _get_unreleased_tab_gid(tabs) == "100"
-        assert _get_art_tab_gid(tabs) == "300"        # emoji stripped before match
+        assert _get_art_tab_gid(tabs) == "300"
         assert _get_content_tabs(tabs) == [("200", "misc", "Misc")]
 
     def test_prioritize_puts_unreleased_first_and_drops_secondary(self):
@@ -125,11 +117,10 @@ class TestTabDiscovery:
         reordered, art_gid, unreleased_gid, misc_tabs, _named = _prioritize_gids(self.BASE, gids)
         assert unreleased_gid == "100"
         assert art_gid == "300"
-        # Post-PR #10: content tabs carry (gid, kind, display_name).
         assert misc_tabs == [("200", "misc", "Misc")]
-        assert reordered[0] == "100"           # unreleased tried first
-        assert "300" not in reordered          # art excluded from candidates
-        assert "200" not in reordered          # misc excluded from candidates
+        assert reordered[0] == "100"
+        assert "300" not in reordered
+        assert "200" not in reordered
 
     def test_prioritize_without_unreleased_keeps_candidate_order(self):
         base = build_htmlview_base({"100": "Songs", "400": "Early Songs"})
@@ -139,13 +130,6 @@ class TestTabDiscovery:
         assert reordered == ["100", "400"]
 
 
-# ---------------------------------------------------------------------------
-# Tab discovery: JS unescaping, emoji cleaning, kind classification
-# (ported from PR #10's test_tabs.py)
-# ---------------------------------------------------------------------------
-
-# JS taken from real htmlview pages: names may contain escaped slashes and
-# hex escapes (\x26 == "&").
 TAB_JS = """
 items.push({name: "Unreleased", pageUrl: "x", gid: "100"});
 items.push({name: "\\ud83c\\udfc6 Grails \\/ \\ud83e\\udd47Wanted", pageUrl: "x", gid: "200"});
@@ -165,24 +149,20 @@ class TestDiscoveryUnescaping:
         assert _discover_named_tabs(TAB_JS)["400"] == "📻 Released"
 
     def test_lone_surrogate_does_not_raise(self):
-        # A truncated emoji escape must not abort tab discovery.
         js = 'items.push({name: "\\ud83c Broken", pageUrl: "x", gid: "9"});'
         tabs = _discover_named_tabs(js)
-        assert "9" in tabs  # name survives in some readable form
+        assert "9" in tabs
 
     def test_lone_surrogates_are_dropped_and_their_neighbours_kept(self):
-        # Both ends of the surrogate range go; the code points just outside stay.
         lone = _decode_js_string("\\uD7FFa\\uD800b\\uDFFFc\\uE000")
         assert lone == "\ud7ffabc\ue000"
 
 
 class TestTabNameCleaning:
     def test_enclosed_alphanumeric_emoji_stripped(self):
-        # 🆕 is U+1F195 (Enclosed Alphanumeric Supplement)
         assert _clean_tab_name("🆕 Recent") == "recent"
 
     def test_misc_technical_emoji_stripped(self):
-        # ⏭ is U+23ED (Miscellaneous Technical)
         assert _clean_tab_name("⏭️ Tracklists") == "tracklists"
 
     def test_existing_emoji_still_stripped(self):
@@ -190,8 +170,6 @@ class TestTabNameCleaning:
         assert _clean_tab_name("🗑️Worst Of") == "worst of"
 
     def test_wip_qualifiers_stripped(self):
-        # 2026-07-20 sweep: '(wip)'/'[wip]'-suffixed content tabs appeared
-        # 60+ times across trackers and fell out of classification entirely.
         assert _clean_tab_name("Released (WIP)") == "released"
         assert _clean_tab_name("Stems [WIP]") == "stems"
         assert _clean_tab_name("Art (wip)") == "art"
@@ -201,8 +179,6 @@ class TestTabNameCleaning:
 
 
 class TestSweepDrivenTabClassification:
-    """Tab variants observed ≥7× in the 2026-07-20 TrackerHub sweep."""
-
     def test_wip_content_tabs_classify(self):
         tabs = _get_content_tabs({"1": "Released (WIP)", "2": "Stems [WIP]", "3": "Misc (WIP)"})
         assert {kind for _, kind, _ in tabs} == {"released", "stems", "misc"}
@@ -232,8 +208,6 @@ class TestContentTabClassification:
         assert {kind for _, kind, _ in tabs} == {"best_of", "worst_of", "stems"}
 
     def test_badge_tabs_get_dedicated_kinds(self):
-        # Highlight tabs classify with their own kinds so the loader routes
-        # them to badge annotation instead of pages.
         tabs = self._tabs(g1="🏆 Grails / 🥇Wanted", g2="✨ Special", g3="Wanted")
         assert {kind for _, kind, _ in tabs} == {"grails", "special", "wanted"}
 
@@ -261,14 +235,6 @@ class TestContentTabClassification:
 
 
 class TestPageSwitcherDiscovery:
-    """Hosts whose switcher carries a PATH instead of a `gid:` key.
-
-    deftonestracker.net, franktracker.net and tylertracker.net answer the
-    ?gid= query form with a ~52KB shell page containing no <table>, so all
-    three failed with NoTablesError — Tyler alone is 49 eras / 1234 versions.
-    The switcher names the URL the host actually serves.
-    """
-
     HTMLVIEW = (
         '<script>function init(){var items=[];'
         'items.push({name: "Unreleased", pageUrl: "\\/htmlview\\/sheet\\/554276433.html"});'
@@ -287,7 +253,6 @@ class TestPageSwitcherDiscovery:
         out = _discover_page_urls(self.HTMLVIEW)
         assert out["554276433"] == ("Unreleased", "/htmlview/sheet/554276433.html")
         assert out["2075464323"][0] == "Released"
-        # JS escapes decoded, so keyword matching sees a real tab name.
         assert out["879105978"][0].endswith("Art")
 
     def test_preview_path_shape(self):
@@ -304,7 +269,6 @@ class TestPageSwitcherDiscovery:
     def test_url_builder_falls_back_to_the_query_form(self):
         from leaksheet.fetcher import _page_path_map
         paths = _page_path_map(self.HTMLVIEW)
-        # A gid the switcher doesn't mention keeps the old behaviour.
         out = _build_sheet_html_url("https://deftonestracker.net/", "999", paths)
         assert out == "https://deftonestracker.net/htmlview/sheet?headers=true&gid=999"
         assert _build_sheet_html_url("https://yetracker.net/", "5", {}) == (
@@ -318,16 +282,12 @@ class TestPageSwitcherDiscovery:
         assert out == "https://cdn.x.net/sheet/1.html"
 
     def test_switcher_names_feed_tab_classification(self):
-        """Without this these hosts had NO named tabs at all, so art/content
-        detection never fired for them."""
         from leaksheet.fetcher import _discover_named_tabs, _get_art_tab_gid
         tabs = _discover_named_tabs(self.HTMLVIEW)
         assert tabs["554276433"] == "Unreleased"
         assert _get_art_tab_gid(tabs) == "879105978"
 
     def test_gid_keyed_entries_still_win(self):
-        """A page with both shapes must not have the path form override the
-        canonical gid-keyed names."""
         from leaksheet.fetcher import _discover_named_tabs
         both = (
             'items.push({name: "Real Name", pageUrl: "\\/htmlview\\/sheet\\/42.html", gid: "42"});'

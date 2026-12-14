@@ -1,5 +1,3 @@
-"""Properties for bug classes in the HTTP layer and the stream resolver: limiter, admin token, client input, hosts, covers."""
-
 from __future__ import annotations
 
 import asyncio
@@ -34,10 +32,6 @@ def _scope(path="/sheet", ip="10.0.0.1", headers=()):
     return {"type": "http", "path": path, "client": (ip, 1234), "headers": list(headers)}
 
 
-# ---------------------------------------------------------------------------
-# Rate limiter: a bucket admits at most its budget per window, and refuses only when it is spent
-# ---------------------------------------------------------------------------
-
 _PATHS = ["/sheet", "/stream", "/metadata", "/image-proxy", "/health", "/trackers"]
 _EVENT = st.tuples(st.integers(0, 90), st.sampled_from(["10.0.0.1", "10.0.0.2", "unknown"]), st.sampled_from(_PATHS))
 
@@ -61,7 +55,7 @@ def test_limiter_admits_exactly_the_budget_per_bucket(events, limit):
             state["now"] += dt
             refused = mw._should_limit(_scope(path, ip))
             if path not in ("/sheet", "/stream", "/metadata", "/image-proxy"):
-                assert not refused  # cheap endpoints are never throttled
+                assert not refused
                 continue
             image = path == "/image-proxy"
             budget = limit * api._IMAGE_RATE_LIMIT_MULTIPLIER if image else limit
@@ -72,10 +66,6 @@ def test_limiter_admits_exactly_the_budget_per_bucket(events, limit):
                 hits.append(state["now"])
                 assert len([t for t in hits if t > state["now"] - api._RATE_LIMIT_WINDOW_S]) <= budget
 
-
-# ---------------------------------------------------------------------------
-# X-Forwarded-For is trusted only by the declared hop count, counted from the right
-# ---------------------------------------------------------------------------
 
 _ADDR = st.from_regex(r"[0-9a-f.:]{1,12}", fullmatch=True)
 _PAD = st.sampled_from(["", " ", "  "])
@@ -91,7 +81,6 @@ def test_forwarded_for_is_trusted_only_by_hop_count(chain, hops, pad, forged):
             assert got == "peer"
         else:
             assert got == chain[-hops]
-            # Whatever a client put to the left of the trusted proxies' entries changes nothing.
             forged_scope = _scope(ip="peer", headers=[(b"x-forwarded-for", ",".join([*forged, *chain]).encode())])
             assert _client_ip(forged_scope) == chain[-hops]
 
@@ -102,10 +91,6 @@ def test_forwarded_for_is_ignored_unless_hops_is_a_positive_int(chain, hops):
     with mock.patch.dict(os.environ, {"LEAKSHEET_TRUSTED_PROXY_HOPS": hops}):
         assert _client_ip(scope) == "peer"
 
-
-# ---------------------------------------------------------------------------
-# Admin token: only the exact token passes; wrong tokens of any bytes are throttled, never the right one
-# ---------------------------------------------------------------------------
 
 _TOKEN = st.text(st.characters(blacklist_categories=("Cs",), blacklist_characters="\0"), min_size=1, max_size=30)
 
@@ -137,7 +122,7 @@ def test_wrong_tokens_lock_themselves_out_but_never_the_right_one(token, attempt
         mw = api._RateLimitMiddleware(None)
         wrong = 0
         for attempt in attempts:
-            if attempt is None:  # the operator, mid-attack
+            if attempt is None:
                 assert not mw._should_limit(_scope("/cache/clear", headers=[(b"x-admin-token", right)]))
                 continue
             headers = [(b"x-admin-token", attempt)] if attempt != right else []
@@ -153,10 +138,6 @@ def test_a_wrong_admin_token_over_http_is_401_or_429(provided):
     if provided != b"s3cret-token":
         assert r.status_code in (401, 429)
 
-
-# ---------------------------------------------------------------------------
-# _entry_lock: concurrent read-modify-writes of one entry's meta lose no update
-# ---------------------------------------------------------------------------
 
 _KEYS = itertools.count()
 
@@ -181,10 +162,6 @@ def test_concurrent_meta_merges_lose_nothing(threads, writes):
     assert not errors
     assert set(fetcher._read_meta(key)) == {f"t{t}n{n}" for t in range(threads) for n in range(writes)}
 
-
-# ---------------------------------------------------------------------------
-# Range plans: a valid 206 inside the file, a 416, or the full 200
-# ---------------------------------------------------------------------------
 
 _DIGITS = st.integers(0, 10**12).map(str) | st.integers(1, 6000).map(lambda n: "9" * n)
 _RANGE = st.one_of(
@@ -220,11 +197,6 @@ def test_a_range_wholly_past_the_end_is_416_and_one_inside_is_206(total, a, b):
         assert plan.end == min(max(a, b), total - 1)
 
 
-# ---------------------------------------------------------------------------
-# Content-Length: a repeated header is one length, a conflicting or unreadable one is none
-# ---------------------------------------------------------------------------
-
-
 @given(st.integers(0, 10**12), st.integers(1, 4), st.sampled_from([", ", ",", " , "]))
 def test_a_repeated_content_length_is_one_length(n, copies, sep):
     assert _parse_content_length(sep.join([str(n)] * copies)) == n
@@ -246,8 +218,6 @@ def test_content_length_is_ascii_digits_or_none(raw):
     assert got is None or (len(parts) == 1 and next(iter(parts)).isascii() and next(iter(parts)).isdigit())
 
 
-# Every place that turns header text into a number: only ASCII digits count, never a sign,
-# an underscore, another script's digits or a digit-like symbol ("²" is isdigit() but not int()).
 _NUMERIC = st.text(st.sampled_from("0123456789-+_ ٣５²¹ⅷ"), min_size=1, max_size=8)
 
 
@@ -259,10 +229,10 @@ def _ascii_digits(text: str) -> bool:
     st.integers(0, 10**12), st.integers(-3, 10**6), st.integers(1, 10**12), st.booleans(),
     st.sampled_from([None, "audio/mpeg"]), st.sampled_from([None, 'attachment; filename="a.mp3"']),
 )
-@example(7, 0, 100, True, None, None)  # a one-byte range: end == start
-@example(10, 9, 100, True, "audio/mpeg", None)  # start > 0: the length is end - start + 1
+@example(7, 0, 100, True, None, None)
+@example(10, 9, 100, True, "audio/mpeg", None)
 def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, span, total, ranged, ct, disposition):
-    upstream = {"content-length": str(total)}  # pillows.su sends the total size on a 206
+    upstream = {"content-length": str(total)}
     expected = {"Accept-Ranges": "bytes", "Content-Length": str(total)}
     if ranged:
         upstream["content-range"] = expected["Content-Range"] = f"bytes {start}-{start + span}/{total}"
@@ -279,7 +249,7 @@ def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, spa
 @example("٣", "5")
 @example("²", "²")
 @example("0 ", "0")
-@example("9" * 19, "9" * 20)  # the 19-digit cap: int64 offsets, never Python's 4300-digit limit
+@example("9" * 19, "9" * 20)
 def test_every_numeric_header_reads_ascii_digits_only(a, b):
     assert _parse_content_length(a) is None or _ascii_digits(a.strip())
     assert (api._ascii_int(a) is not None) == (_ascii_digits(a) and len(a) <= 19)
@@ -288,16 +258,11 @@ def test_every_numeric_header_reads_ascii_digits_only(a, b):
     assert channels == a or (_ascii_digits(a) and channels == int(a))
     for header in (f"bytes={a}-{b}", f"bytes={a}-", f"bytes=-{a}"):
         forwarded, start, _suffix = api._client_range(header)
-        # The header is matched stripped, so a trailing blank after the digits is allowed.
         assert forwarded is None or (_ascii_digits(a.strip()) and start == (int(a) if "=-" not in header else 0))
-    resp = httpx.Response(206, headers=[(b"content-range", f"bytes {a}-{b}/99".encode())])  # as upstream bytes
+    resp = httpx.Response(206, headers=[(b"content-range", f"bytes {a}-{b}/99".encode())])
     length = api._passthrough_206_headers(resp, None, None).get("Content-Length")
     assert length is None or (_ascii_digits(a) and _ascii_digits(b))
 
-
-# ---------------------------------------------------------------------------
-# A malformed URL, port or host is a client error on every endpoint, never a 5xx
-# ---------------------------------------------------------------------------
 
 _HOSTS = st.sampled_from([
     "pillows.su", "www.pillows.su", "pixeldrain.com", "krakenfiles.com", "music.froste.lol", "imgur.gg",
@@ -360,16 +325,11 @@ def test_no_host_allowlist_admits_a_url_with_a_bad_port(host, port):
     assert not _is_allowed_domain(url, _IMAGE_ALLOWED_DOMAINS | {host}, _IMAGE_ALLOWED_PARENT_DOMAINS)
 
 
-# ---------------------------------------------------------------------------
-# Stream hosts: every spelling of an allowlisted host resolves to its canonical URL, whole id
-# ---------------------------------------------------------------------------
-
 _SCHEME = st.sampled_from(["http", "https", "HTTPS", "Http"])
 _WWW = st.sampled_from(["", "www.", "WWW."])
 _ID_ALPHA = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 _ID = st.text(_ID_ALPHA, min_size=1, max_size=40)
 _HEX = st.text("0123456789abcdefABCDEF", min_size=1, max_size=40)
-# Tails that start with a non-id character: the id ends there.
 _TAIL = st.sampled_from(["", "/", "/extra", "?x=1", "#t=5", "&sa=D&source=editors&ust=1&usg=AOvVaw0", ".mp3", ")", ";x", " ", "\n", "&keep=me"])
 
 
@@ -457,14 +417,10 @@ def test_kraken_cdn_gate_admits_only_krakenfiles_shards(shard, ext, spoof):
         assert _KRAKEN_CDN_AUDIO_PATTERN.match(url)
 
 
-# ---------------------------------------------------------------------------
-# Era covers: over any sequence of warms of one picture, the stored width is the widest seen
-# ---------------------------------------------------------------------------
-
 _COVER_WIDTHS = (128, 300, 400, 900, 1280, 1600, 2400)
 _TRACKERS = itertools.count()
 _PICTURES: dict[int, bytes] = {}
-_PAD = b"0" * (16 * 1024 * 1024)  # past the 15 MB resize cap: never storable
+_PAD = b"0" * (16 * 1024 * 1024)
 
 
 def _picture(width: int) -> bytes:
@@ -481,8 +437,6 @@ def _picture(width: int) -> bytes:
 
 
 class _Upstream:
-    """Serves the cover for the one live token; every other token is Google's 403."""
-
     def __init__(self):
         self.live: dict[str, bytes] = {}
 

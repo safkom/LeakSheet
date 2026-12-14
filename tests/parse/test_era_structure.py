@@ -1,7 +1,3 @@
-"""Era headers and section structure: sub-headings, label rows, group notes, header lines.
-
-Every name below is invented.
-"""
 from __future__ import annotations
 
 import pytest
@@ -87,7 +83,6 @@ class TestSubHeadingUnderPopulatedEra:
         assert [e.name for e in parse_sheet(html, "SynthWave").eras] == ["Moon Tape", heading]
 
     def test_an_era_a_song_row_created_is_no_era_to_sit_under(self):
-        # Without a header the Era column is the only era signal: a heading there names its own era.
         html = _table(
             _song("Neon Nights", "Glass City"),
             _row("", "Prism Sessions<br>(2021)", "(Jan 1, 2021) (Prism begins)"),

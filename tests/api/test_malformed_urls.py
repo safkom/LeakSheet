@@ -1,10 +1,3 @@
-"""A malformed URL from a client is a 4xx on every endpoint, never a 500.
-
-urlparse raises ValueError on an unclosed IPv6 bracket ("http://[::1") and on
-an out-of-range port, so each place that parses a client's URL must turn that
-into a client error. Production answered 500 on /sheet, /stream and
-/image-proxy, and every one was filed as an unhandled error.
-"""
 import pytest
 
 MALFORMED = ["http://[::1", "https://[", "http://]/"]

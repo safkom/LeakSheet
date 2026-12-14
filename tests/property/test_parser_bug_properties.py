@@ -1,9 +1,3 @@
-"""Parser bug classes generalized over generated inputs: link unwrap and split, era headers,
-invisible and typographic characters, stats vocabulary and row accounting.
-
-Fixtures are invented; hosts and names are placeholders.
-"""
-
 from __future__ import annotations
 
 from urllib.parse import quote
@@ -18,7 +12,6 @@ _HEX = "0123456789abcdef"
 _SEG = st.text(alphabet=_ALNUM, min_size=1, max_size=12)
 _HOSTS = st.sampled_from(["a.example", "b.example", "media.example.org"])
 
-# link unwrap ------------------------------------------------------------------------
 
 _HTTP_TARGET = st.builds(
     lambda host, segs, query: f"https://{host}/" + "/".join(segs) + (f"?x={query}" if query else ""),
@@ -32,11 +25,6 @@ _TAIL = st.sampled_from(["", "&sa=D", "&sa=D&ust=1700000000&usg=AOvVaw0abc", "&s
 
 @st.composite
 def _chain(draw, target: st.SearchStrategy[str]):
-    """(wrapped, tail): 1-4 wrappers around one target, each level raw or percent-encoded.
-
-    The raw levels cannot hold "&" or "#" (the tail would end the q= value), so a target
-    with either is always encoded.
-    """
     inner = draw(target)
     depth = draw(st.integers(1, 4))
     levels = draw(st.lists(st.booleans(), min_size=depth, max_size=depth))
@@ -60,8 +48,6 @@ def test_a_wrapper_around_a_non_http_target_cleans_to_empty(case):
     assert _clean_link(wrapped + tail) == ""
 
 
-# several links in one cell ----------------------------------------------------------
-
 _FILE_URL = st.builds(
     lambda host, segs: f"https://{host}/" + "/".join(segs),
     _HOSTS,
@@ -69,27 +55,19 @@ _FILE_URL = st.builds(
 )
 _HEX_FILE = st.text(alphabet=_HEX, min_size=32, max_size=32).map(lambda i: f"https://pillows.su/f/{i}")
 _WRAPPED_FILE = _FILE_URL.map(lambda u: "https://www.google.com/url?q=" + quote(u, safe="") + "&sa=D")
-# A raw q= payload keeps its tracking tail, which must not split off as a second link.
 _RAW_WRAPPED_FILE = _FILE_URL.map(lambda u: "https://www.google.com/url?q=" + u + "&sa=D&ust=1700000000")
 _LINK_FORMS = st.one_of(_FILE_URL, _HEX_FILE, _WRAPPED_FILE, _RAW_WRAPPED_FILE)
-# "" glues the next URL onto the previous one; every form ends in an alphanumeric character.
 _SEPARATOR = st.sampled_from([" ", "\n", "\t", "%20", "%0A", "  \n ", ""])
 _RAW_SEPARATOR = st.sampled_from([" ", "\n", "\t", "  \n "])
 
 
 @st.composite
 def _cell_urls(draw):
-    """(cell text, the one link per URL it should yield, in order).
-
-    A plain URL after a wrapper is split only at raw whitespace: an encoded or glued
-    separator there is the wrapper's own tail by design (docs/decisions.md::parser.py::_split_links).
-    """
     urls = draw(st.lists(_LINK_FORMS, min_size=1, max_size=5))
     text, kept = urls[0], []
     for prev, url in zip(urls, urls[1:], strict=False):
         after_wrapper = prev.startswith("https://www.google.com/url") and not url.startswith("https://www.google.com/url")
         separator = draw(_RAW_SEPARATOR if after_wrapper else _SEPARATOR)
-        # A glued URL the next one extends is an abandoned paste, dropped by design.
         kept.append(separator != "" or not url.startswith(prev))
         text += separator + url
     return text, list(dict.fromkeys(_clean_link(u) for u, keep in zip(urls, [*kept, True], strict=True) if keep))
@@ -112,7 +90,6 @@ _PUNCT = st.sampled_from(["", ".", ",", ")"])
 
 @st.composite
 def _same_file_pair(draw):
-    """(href, typed text): two URLs for one file, in different forms the parser must fold."""
     if draw(st.booleans()):
         fid = draw(st.text(alphabet=_HEX, min_size=32, max_size=32))
         href = f"https://pillows.su/f/{fid}"
@@ -134,9 +111,6 @@ def test_a_typed_url_for_a_held_file_is_not_a_second_link(pair, punct, wrapped_h
     assert _cell_links(cell) == [href]
 
 
-
-# era headers ------------------------------------------------------------------------
-
 _ERA_POOL = ["Glass Era", "Moon Tape", "Harbor Sessions", "Velvet Years", "Paper Crown"]
 _TITLE_POOL = ["Sunrise", "Nightfall", "Glass House", "Low Tide", "Wire Song"]
 _HEADER = ["Era", "Name", "Notes", "Length", "Leak Date", "Available", "Quality", "Link(s)"]
@@ -156,10 +130,6 @@ def _stats_header(name: str) -> str:
 
 @st.composite
 def _tagged_tables(draw):
-    """Version-tagged single-line headings ("Moon Tape [V1]"), repeated and mixed with stats eras.
-
-    Stats eras keep distinct names: two real stats blocks with one name are two eras by design.
-    """
     rows, stats_used = [], set()
     for _ in range(draw(st.integers(1, 6))):
         base = draw(st.sampled_from(_ERA_POOL))
@@ -179,7 +149,6 @@ def test_repeated_era_headings_never_create_a_numbered_duplicate(case):
     table = case
     names = [era.name for era in parse_sheet(table, "Synth Artist").eras]
     assert len(names) == len(set(names))
-    # Input names carry no parentheses, so a "(n)" suffix can only come from a duplicate era.
     assert not [n for n in names if n and n.endswith(")") and "(" in n], names
 
 
@@ -214,8 +183,6 @@ def test_a_footer_keyword_mid_line_is_prose_not_a_footer(keyword, lead, tail):
     assert _is_tracker_footer([_Cell(text=f"\U0001F517 {keyword}")])
 
 
-# invisible and typographic characters ----------------------------------------------
-
 _INVISIBLE = ["​", "‌", "‎", "‏", "⁠", "﻿"]
 _WORD = st.text(alphabet=st.characters(whitelist_categories=("Lu", "Ll")), min_size=1, max_size=8)
 
@@ -239,7 +206,6 @@ def _strings(obj):
     )
 )
 def test_invisible_characters_never_survive_in_wire_strings(rows):
-    # The name cell holds only invisible characters on some rows: that row still counts.
     body = []
     for n, (word, invisible, name_only_invisible) in enumerate(rows):
         marks = "".join(invisible)
@@ -255,7 +221,6 @@ def test_invisible_characters_never_survive_in_wire_strings(rows):
     artist = parse_sheet(table, "Synth Artist")
     for text in _strings(artist.dict()):
         assert not any(ch in text for ch in _INVISIBLE), repr(text)
-    # Every row carries notes, so every row is kept, including the invisible-named ones.
     assert sum(len(song.versions) for era in artist.eras for song in era.songs) == len(rows)
 
 
@@ -282,8 +247,6 @@ def test_an_emoji_badge_prefix_is_dropped_and_read_as_the_badge(emoji, word):
     assert rest == word
 
 
-# stats vocabulary -------------------------------------------------------------------
-
 _STATUS_LABELS = [("Lost", "Losts"), ("Leak", "Leaks"), ("Snippet", "Snippets"), ("Partial", "Partials"),
                   ("Track", "Tracks"), ("Song", "Songs")]
 _RELEASE_LABELS = [("Album", "Albums"), ("Single", "Singles"), ("Remix", "Remixes"), ("Loosie", "Loosies"),
@@ -309,7 +272,6 @@ def test_singular_and_plural_release_labels_classify_alike(n, sep, labels, plura
 
     label = labels[1] if plural else labels[0]
     assert _DISCOGRAPHY_STATS_PATTERN.search(f"{n}{sep}{label}")
-    # Release counts need two pairs; the second pair is fixed so only the label varies.
     assert era_stats_match(f"{n}{sep}{label}{sep}7 Loosies")
 
 
@@ -319,8 +281,6 @@ def test_a_total_links_count_is_never_an_era_stat(n):
 
     assert not era_stats_match(f"{n} Total Links")
 
-
-# row accounting --------------------------------------------------------------------
 
 _BODY_TEMPLATES = {
     "era": _stats_header("Glass Era"),
@@ -337,7 +297,6 @@ def test_row_accounting_counts_every_body_row_including_duplicates(kinds):
     table = "<table>" + _tr(*_HEADER) + "".join(body) + "</table>"
     m = parse_sheet(table, "Synth Artist").parse_metadata
     assert m.total_rows == len(kinds)
-    # other_rows is clamped at zero, so the sum check alone would hide an over-count.
     assert m.song_rows + m.skipped_rows + m.footer_rows <= m.total_rows, m
     assert m.song_rows + m.skipped_rows + m.footer_rows + m.other_rows == m.total_rows, m
 
@@ -382,7 +341,6 @@ def test_a_streaming_column_value_reaches_the_version(value):
 
 @st.composite
 def _interleaved_tags(draw):
-    """Eras "Moon Tape [V1]", "Moon Tape [V2]"... then song rows whose Era cell repeats a tag."""
     tags = draw(st.lists(st.sampled_from(["[V1]", "[V2]", "[V3]"]), min_size=2, max_size=3, unique=True))
     labels = [f"Moon Tape {tag}" for tag in tags]
     rows = [_stats_header(label) for label in labels]

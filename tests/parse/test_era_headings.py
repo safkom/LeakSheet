@@ -1,9 +1,3 @@
-"""Heading rows a parse must not drop or leave unnamed.
-
-Sub-era headings pair a two-line label ('<Sub-era> Sessions' over the section)
-with the sub-era's '(date) (event)' range; some era headers carry their name
-only as an image, so the era's own description or timeline has to name it.
-"""
 from __future__ import annotations
 
 import pytest
@@ -70,8 +64,6 @@ class TestSubEraHeadingRows:
         assert artist.parse_metadata.unmatched_rows_total == 0
 
     def test_single_line_label_beside_a_range_is_not_a_heading(self):
-        # Only the two-line form is seen in trackers; a one-line label would inherit
-        # the group of an earlier two-line heading.
         html = _table(
             _row("1 Full", "Neon Nights", "(2020) (Neon Nights begins)"),
             _song("Neon Nights", "Glass City"),
@@ -93,8 +85,6 @@ class TestSubEraHeadingRows:
         assert [s.name for s in artist.eras[0].sections] == [""]
 
     def test_tab_without_stats_headers_keeps_label_rows_out(self):
-        # Without stats headers a label beside a range heads an ERA the rows name in their
-        # Era column; as a section it would split the previous era instead.
         html = _table(
             _song("Neon Nights", "Glass City"),
             _row("", "", "Prism", "(Jan 1, 2020) (Neon Nights is released)<br>(Jun 1, 2021) (Prism is released)"),
@@ -137,7 +127,6 @@ class TestImageOnlyEraNames:
         assert [e.name for e in artist.eras] == ["Glass Garden", "Prism", "Untitled Era 3"]
 
     def test_derived_name_never_takes_a_real_eras_name(self):
-        # A scrapped era's range often ends with the next album's release.
         html = _table(
             _row("1 Full", '<img src="https://example.com/a.png">',
                  "(2019) (Prism is released)<br>(2021) (Neon Nights is released)"),
@@ -176,7 +165,6 @@ class TestImageOnlyEraNames:
     (None, [("2001", "Glass Garden officially releases")], "Glass Garden"),
     (None, [("2001", "Glass Garden is officially released")], "Glass Garden"),
     (None, [("2001", "The Neon Years is released")], "The Neon Years"),
-    # A clause, a pronoun or a non-album subject is not a name.
     (None, [("2004", "The album is released")], None),
     (None, [("2004", "It is released")], None),
     ("The debut album is the band's most celebrated record.", [], None),

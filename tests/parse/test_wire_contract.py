@@ -1,10 +1,3 @@
-"""One /sheet payload shared with the Swift tests, so the two sides cannot drift apart.
-
-The payload comes from a synthetic parse through the real serializer. The Swift suite
-decodes the same committed file (LeakSheetTests/Fixtures/contract.json). Regenerate it
-after an intended wire change with: uv run python -m tests.parse.test_wire_contract
-"""
-
 from __future__ import annotations
 
 import json
@@ -46,14 +39,12 @@ STEMS = _table([
 def contract_payload() -> dict:
     artist = parse_sheet(MAIN, "Contract Artist")
     artist.tabs.append(TabSection(kind="stems", name="Stems", entries=parse_misc_tab(STEMS, "stems", ["Contract Era"])))
-    # Set by _finalize from the warmed image's shape, which a parse alone never sees.
     artist.eras[0].title_art_url = f"leaksheet:art/v2/{'0' * 32}/{'1' * 32}?v=1"
     body, _etag = serialize_artist(artist)
     return json.loads(body)
 
 
 def edge_payload() -> dict:
-    """Optional blocks absent, a song with no versions, and MiscEntry at its sparsest."""
     bare = MiscEntry(name="Bare", source_tab="other")
     artist = Artist(
         name="Edge Artist", slug="edge-artist",
@@ -94,7 +85,6 @@ def test_edge_payload_is_what_swift_can_decode():
     assert entry["era_name"] == ""
     assert entry["source_tab"] == "other"
     assert payload["eras"][0]["sections"][0]["songs"][0]["versions"] == []
-    # An empty versions list decodes; the invariant flags it as a content defect.
     assert ios_contract_violations(payload) == ["Song 'Hollow' has no versions"]
 
 
