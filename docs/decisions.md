@@ -1984,8 +1984,8 @@ the cover already stored.
 
 ## api.py::_image_base_headers — cover responses are readable and inert
 
-CORS is wider than the app allowlist: web clients read covers through a canvas
-(`crossorigin="anonymous"`), and reach is bounded by `_image_host_allowed`. The response
+`Access-Control-Allow-Origin: *` lets any web page read a cover through a canvas
+(`crossorigin="anonymous"`); reach is bounded by `_image_host_allowed`. The response
 carries a CSP so an image served from the app's own origin can never run script.
 `_image_request_headers` decides the Google Referer on the parsed hostname, not as a
 substring: `https://attacker.tld/?x=google.com` must not get a docs.google.com Referer.
@@ -2119,8 +2119,7 @@ The range shape is parsed early because the MIME sniffing decision needs it. The
 body byte is file byte 0 on a 200, or on a 206 whose range starts at 0; a 206 for a suffix
 range (`bytes=-N`) starts at the file tail and is never sniffed. A failure after headers
 arrived and before the body did means the success recorded on the headers was premature.
-`?download=true` adds a Content-Disposition with the corrected extension; an upstream that
-handled Range is passed through as is.
+An upstream that handled Range is passed through as is.
 
 ## api.py::cache-control-policies — Cache-Control per endpoint family
 

@@ -85,10 +85,11 @@ skip_covered = true
 [tool.mutmut]
 # Mutation testing: see AGENTS.md (commands) and docs/decisions.md::pyproject.toml::tool.mutmut.
 source_paths = ["leaksheet/"]
-# test_ops_config reads nginx/compose/deploy files and exercises no package code.
+# test_ops_config and test_comment_ban read files as text and exercise no package code.
 pytest_add_cli_args_test_selection = [
     "tests/unit", "tests/parse", "tests/fetch", "tests/api", "tests/property", "tests/proofs",
     "--ignore=tests/unit/test_ops_config.py", "--ignore=tests/api/test_schema_fuzz.py",
+    "--ignore=tests/unit/test_comment_ban.py",
 ]
 mutate_only_covered_lines = true
 # Repo files some tests read: tool imports and the Swift contract fixtures.

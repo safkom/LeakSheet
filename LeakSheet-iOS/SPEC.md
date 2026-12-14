@@ -245,7 +245,7 @@ Response: { provider, codec?, bitrate?, sample_rate?, duration?, ... }
 Cached: max-age=3600
 ```
 
-### GET /api/stream?url=...&download=false
+### GET /api/stream?url=...
 ```
 Proxies audio stream from supported file hosts.
 Hosts: pillows.su, pillowcase.su, plwcse.top, imgur.gg, temp.imgur.gg, music.froste.lol, krakenfiles.com,
