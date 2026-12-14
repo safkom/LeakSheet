@@ -1454,8 +1454,7 @@ htmlview's switcher JS escapes tab names (`\/`, `\x26`, `🏆` surrogate pairs),
 name that is not decoded matches no keyword set. A lone (truncated) surrogate cannot round-trip,
 so the raw string is kept rather than aborting tab discovery for the tracker. Switcher entries
 without a `gid:` key still name their tab and are merged in, so art, content and unreleased
-detection work for those hosts too. A normalized URL has no fragment, so a plain URL never
-reads as a gid.
+detection work for those hosts too.
 
 ## fetcher.py::_refresh_tracker_hosts — feed trouble never fails a request
 
@@ -1491,8 +1490,9 @@ so an outage is not an empty sheet.
 
 ## fetcher.py::cover-slots — how covers are keyed and chosen
 
-Covers are keyed by the stable (tracker_url, era_name) with an alias per token URL, because
-Google re-signs token URLs on every fetch; the version segment retires slots filled under older
+Covers are keyed by the stable (cover namespace, era name), with an alias per token URL, because
+Google re-signs token URLs on every fetch. The namespace is the tracker's URL, or `<url>#gid=<gid>`
+for a tab cached apart (`fetcher.py::gid-cache-entries`); the version segment retires slots filled under older
 adoption rules. A picture wider than any real cover (photo covers reach 3:2, a title logo
 banner is 4:1) is a logo. The Sheets API rows carry no images, so only the tabs whose header
 names a title era without a cover are reread from htmlview; the tab's content already came from
