@@ -1,11 +1,8 @@
 import SwiftUI
 
-/// Credit tags: featuring, producers, collaboration, refs.
 struct CreditTagsView: View {
     let version: SongVersion
 
-    /// Lay the tags out in one flowing line instead of stacking them (desktop rows,
-    /// where width isn't the scarce axis).
     var inline = false
 
     var body: some View {
@@ -47,8 +44,6 @@ struct CreditTagsView: View {
         HStack(alignment: .top, spacing: 4) {
             Text(type.label)
                 .font(.caption2.weight(.semibold))
-                // Full opacity over a 15% wash, the same composite as BadgePill, so every
-                // credit colour clears AA.
                 .foregroundStyle(type.color)
                 .fixedSize()
             Text(text)
@@ -58,7 +53,6 @@ struct CreditTagsView: View {
         }
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
-        // Opaque base — see BadgePill.
         .background {
             RoundedRectangle(cornerRadius: 4)
                 .fill(Color.lsBackground)
@@ -70,8 +64,6 @@ struct CreditTagsView: View {
     }
 }
 
-/// A version's credits as one line of text — "feat. X · prod. Y" — for list rows;
-/// it wraps like prose at large text sizes instead of taking a line per pill.
 struct CreditLineView: View {
     let version: SongVersion
 

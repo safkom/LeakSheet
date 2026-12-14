@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A wrapping HStack: lays subviews left-to-right, wrapping when the next would
-/// overflow, so pills wrap at large Dynamic Type sizes instead of clipping.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
@@ -15,7 +13,6 @@ struct FlowLayout: Layout {
     func makeCache(subviews: Subviews) -> Cache { Cache() }
 
     func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        // Subview composition may have changed — invalidate so the next pass recomputes.
         cache.width = .nan
     }
 
@@ -27,7 +24,6 @@ struct FlowLayout: Layout {
         let proposed = ProposedViewSize(width: bounds.width, height: bounds.height)
         let result = ensureLayout(proposal: proposed, subviews: subviews, cache: &cache)
         for (index, offset) in result.offsets.enumerated() where index < subviews.count {
-            // Clamped placement size — see DECISIONS.md::FlowLayout.swift::clamped-sizing
             let placedSize = index < result.sizes.count ? result.sizes[index] : nil
             subviews[index].place(
                 at: CGPoint(x: bounds.minX + offset.x, y: bounds.minY + offset.y),
@@ -60,11 +56,8 @@ struct FlowLayout: Layout {
         var maxX: CGFloat = 0
 
         for subview in subviews {
-            // Clamped measurement proposal — see DECISIONS.md::FlowLayout.swift::clamped-sizing
             var size = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
             size.width = min(size.width, maxWidth)
-            // The reported width is the row's own width; placement can hand back a hair less
-            // after pixel rounding, which must not wrap the last item onto an unmeasured row.
             if xPos + size.width > maxWidth + 1 && xPos > 0 {
                 xPos = 0
                 yPos += rowHeight + spacing
@@ -77,8 +70,6 @@ struct FlowLayout: Layout {
             maxX = max(maxX, xPos - spacing)
         }
 
-        // Clamp reported width to the available space so parents (especially LazyVStack)
-        // don't get an inflated size from one over-wide child.
         let clampedWidth = maxWidth < .infinity ? min(maxX, maxWidth) : maxX
         return (offsets, sizes, CGSize(width: clampedWidth, height: yPos + rowHeight))
     }

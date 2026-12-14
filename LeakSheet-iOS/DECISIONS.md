@@ -887,3 +887,22 @@ not start the SDK.
 
 A YouTube id goes into the embed URL's path, so it must be 6 to 20 ASCII letters, digits, `_`
 or `-`: anything else could steer the embed to another youtube.com page.
+
+## BadgePill.swift::opaque-base — the pill composites on the app background
+
+`BadgePill` and the credit tags fill `lsBackground` under their translucent tint, so the
+pill always composites against the app background (where its contrast is tested), not a
+selected row's fill. Text over 40 characters is cut to 39 plus an ellipsis, since a whole
+free-text cell can land in a pill and `fixedSize` would draw it past the row.
+
+## CachedImage.swift::clear-on-change — no stale art under a new label
+
+`CachedImage` sets `image = nil` before a load that missed the memory cache, and again when the
+load fails, so the previous URL's bitmap is never shown under the new one. This can flash the
+placeholder on a warm-disk hit; wrong art is worse than none.
+
+## FlowLayout.swift::wrap-tolerance — one point of slack
+
+A row wraps only when the next item overflows `maxWidth` by more than 1pt: the reported
+width is the row's own width, and placement can hand back a hair less after pixel rounding,
+which must not push the last item onto a row that was never measured.
