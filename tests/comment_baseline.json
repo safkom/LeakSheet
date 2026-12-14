@@ -65,11 +65,5 @@
  "tests/quality/invariants.py": 23,
  "tests/quality/make_label.py": 5,
  "tests/quality/test_invariants.py": 15,
- "tests/quality/test_labelled.py": 8,
- "tests/tools/census.py": 12,
- "tests/tools/corpus_sweep.py": 75,
- "tests/tools/golden.py": 5,
- "tests/tools/mutation_diff.py": 8,
- "tests/tools/mutation_gate.py": 5,
- "tests/tools/yetracker_diff.py": 4
+ "tests/quality/test_labelled.py": 8
 }

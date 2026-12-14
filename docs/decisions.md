@@ -2204,7 +2204,8 @@ coverage on the stale mutated copy in a warm `mutants/`, so a changed file keeps
 a few functions and drops every other verdict. The script therefore starts from an empty
 `mutants/`. The bar is the module's baseline score: changed code must be tested at least as well as
 the module around it. Module-level code (constants, compiled regexes) is never mutated, and the
-script lists those changed lines instead. The nightly full run still catches eroded tests.
+script lists those changed lines instead. A pure deletion counts as a change to the
+function the removed line sat in. The nightly full run still catches eroded tests.
 
 ## tests/tools/mutation_gate.py — scores and the ratchet
 
@@ -2230,6 +2231,53 @@ fixed, never tested around.
 ## tests/unit/test_cache_meta.py::test_clear_cache_keeps_the_cross_worker_lock_files — lock files outlive a clear
 
 Unlinking a held `*.meta.lock` lets another worker flock a fresh file and interleave a parsed body with the other's content hash. `clear_cache` removes the entry's html and leaves the lock file.
+
+## tests/tools/corpus_sweep.py — what each metric measures
+
+The sweep scores one main tab per workbook, picked by the fetcher's own ranking tuple
+`(has songs, songs, eras)`: a sweep of every tab counts badge sub-tabs, glossaries and artwork
+indexes as trackers and drags every ratio toward their content (`--all-tabs` is for debugging
+only). A workbook is its Google spreadsheet id, or the host for a self-hosted tracker whose tabs
+each live on their own path. `--limit` cuts whole workbooks because cache filenames are URL
+hashes, so a flat slice can drop a workbook's main tab. The per-tab detail is keyed by URL, not
+title: titles repeat across tabs, and a title-keyed diff compares unrelated tabs.
+
+A metric has to be quiet on healthy trackers, or nobody watches it:
+
+- A bare number is not a junk song name: real titles are numbers.
+- Unknown-duration placeholders (`?:??`, `tba`) and annotated durations (`~2:00`, `2:44*`,
+  `03:12\n(Open Vrs)`) are content; only header words, dates and malformed values count.
+- Unmatched era stats headers mirror the parser's `era_stats_match`, and skip the global stats
+  footer, which is stats-shaped and rejected on purpose.
+- An era's stats block counts versions, one line per link, so the shortfall compares against
+  versions, not songs.
+- Only an empty era whose own stats claim songs is a defect (`eras_starved`); placeholder eras
+  are empty in the source, so `pct_era_zero_song` is informational like the other corpus-shape
+  counts, which move when rows are reclassified.
+- A version field's population rate is not a bug when low (many trackers lack the column), but
+  a rate that drops between runs is.
+- Every parse passes the tab URL, as production does; without it relative art URLs never resolve
+  and `art_relative` measures nothing.
+
+## tests/tools/census.py — fixture slugs and snapshots
+
+`_slugify` is not `leaksheet.models.slugify`: they differ on symbols (`A$AP Rocky` becomes
+`a-ap-rocky` here), and swapping them renames the committed `fixture-*` baselines. A live
+snapshot is written only from a cache entry newer than the census run's start, so a stale entry
+is never pinned as a fresh fixture.
+
+## tests/tools/golden.py — what the oracle pins
+
+A page that raises is a result too: its exception name is pinned. The replay key drops the Sheets
+API `key` parameter, so a recording replays under any key. The Sheets API pause is process-wide
+state, so replay turns it into a no-op and one tracker's refusal does not change how the next
+ones load.
+
+## tests/tools/yetracker_diff.py — comparing with the oracle
+
+yetracker.cc orders bracket tags differently (`Song [V5] [Clean]` against our
+`Song [Clean] [V5]`), so titles match on a sorted tag list. Our parse runs against a temporary
+cache directory because every parse writes cover pointers.
 
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 

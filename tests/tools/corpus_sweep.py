@@ -1,22 +1,3 @@
-"""Aggregate parser-quality sweep over a corpus of captured tracker HTML.
-
-This replaces the per-tracker baseline dicts in the old ``tests/accuracy``
-harness. Those pinned the parser's own output as its own expectation, so a
-regression and an improvement looked identical: both were "a delta to triage".
-
-This tool measures *aggregate* quality signals instead — coverage ratios, junk
-counts, invariant violations — over every tab in the corpus. Aggregates move
-monotonically when the parser genuinely improves, so a baseline comparison is
-meaningful without anyone hand-verifying hundreds of numbers.
-
-The corpus is captured tracker HTML, which is never committed (DMCA — see
-.gitignore). Point ``--corpus`` at a local ``.cache`` directory.
-
-    uv run python -m tests.tools.corpus_sweep --report
-    uv run python -m tests.tools.corpus_sweep --out before.json
-    uv run python -m tests.tools.corpus_sweep --baseline before.json
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -40,9 +21,6 @@ from leaksheet.parser import (
     parse_sheet,
 )
 
-# Version fields whose population rate we track. A field being rare is not
-# automatically a bug — some columns genuinely do not exist on most trackers —
-# but a rate that *drops* between runs always is.
 VERSION_FIELDS = (
     "version_tag", "badge", "featuring", "producers", "credited_artists",
     "notes", "og_filename", "track_length", "file_date", "leak_date",
@@ -50,48 +28,26 @@ VERSION_FIELDS = (
     "type", "samples", "sources", "links", "alt_titles",
 )
 
-# A cell that looks like "<int> <words>" on most of its lines is an era stats
-# block, whatever vocabulary it uses. Used to count era headers the parser
-# fails to recognise.
 _STATS_LINE_RE = re.compile(r"^\s*(\d+)\s+([A-Za-z][A-Za-z()/ .\-]{1,40})\s*$")
 
-# Song names that are certainly not song names.
-#
-# A bare number is NOT one of them, though it reads like the archetypal
-# track-number-column bug. Measured over the corpus, the rule fired 427 times
-# and almost every hit was a real title: Tyler's "911" and "435", Ye's "530",
-# Bon Iver's "1867", KAYTRANADA's "2013". A metric that is 90% false cannot be
-# watched, so it was never going to catch the real thing it was aimed at.
 _JUNK_NAME_RES = (
-    re.compile(r"^https?://", re.IGNORECASE),         # bare URL
+    re.compile(r"^https?://", re.IGNORECASE),
     re.compile(r"^#(REF|N/A|VALUE|DIV/0|NAME|NULL|NUM|ERROR)", re.IGNORECASE),
 )
 
-# Header and glossary rows emitted as songs — the defect that WAS buried inside
-# the old bad-track-length count. A song whose track_length is the literal
-# column header means the header row was parsed as data.
 _HEADER_LEAK_VALUES = frozenset({
     "track length", "length of the song", "duration", "track duration",
 })
-# Google Sheets' epoch zero. A duration cell formatted as a date renders as
-# this, so it is a formatting artifact rather than content.
 _SHEETS_EPOCH_ZERO = "dec 30, 1899"
 
 _TIME_RE = re.compile(r"^\d{1,3}:[0-5?]\d(:[0-5]\d)?$")
-# Trackers write these for "we don't know how long it is". They are content,
-# not parse failures — the same allowance tests/quality/invariants.py makes.
-# Without it the metric counted 15,201 values, ~99% of them legitimate.
 _UNKNOWN_TIME = re.compile(
     r"^(n/?a|\?+:?\?*|-|—|\.|x|tba|tbd|unknown|info needed)$", re.IGNORECASE
 )
-# Annotations trackers hang off a duration: "~2:00" approximate, "2:44*" and
-# "2:00+" flagged, ">10:00" bounded, and a second line naming the take
-# ("03:12\n(Open Vrs)"). None of them change whether the cell parsed correctly.
 _DURATION_ANNOTATION = re.compile(r"^[~>< ]+|[*+ ]+$")
 
 
 def _duration_core(value: str) -> str:
-    """The duration itself, with tracker annotations stripped."""
     return _DURATION_ANNOTATION.sub("", value.split("\n")[0].strip())
 
 
@@ -111,7 +67,6 @@ class Totals:
     rows: int = 0
     rows_skipped: int = 0
     rows_fuzzy: int = 0
-    # quality defects
     art_relative: int = 0
     unmatched_stats_headers: int = 0
     tabs_with_unmatched_stats: int = 0
@@ -130,12 +85,6 @@ class Totals:
 
 
 def _count_unmatched_stats_headers(rows) -> tuple[int, collections.Counter]:
-    """Era-header-shaped rows whose stats cell the parser rejects.
-
-    A multi-line first cell where most lines read "<int> <words>" is an era
-    stats block by construction. If the production pattern does not match it,
-    the whole era header — name, cover art, timeline, description — is lost.
-    """
     misses = 0
     labels: collections.Counter = collections.Counter()
     for row in rows:
@@ -149,14 +98,8 @@ def _count_unmatched_stats_headers(rows) -> tuple[int, collections.Counter]:
         hits = sum(1 for m in matches if m)
         if hits < max(2, len(lines) - 1):
             continue
-        # Must mirror _is_era_header exactly, or the count measures the sweep's
-        # own rule instead of the parser's.
         if era_stats_match(cell):
             continue
-        # The global stats footer is stats-shaped and is SUPPOSED to be
-        # rejected — counting it as a lost era header put four labels at 20
-        # hits each on top of a list whose whole job is surfacing the real
-        # ones, which numbered three.
         if _FOOTER_KEYWORDS_RE.search(cell.lower()):
             continue
         misses += 1
@@ -168,14 +111,7 @@ def _count_unmatched_stats_headers(rows) -> tuple[int, collections.Counter]:
 
 def sweep_tab(html: str, title: str, t: Totals, url: str = "") -> None:
     rows = extract_table(html)
-    # Pass the URL: production does, and without it relative-art
-    # resolution is never exercised, so the metric measures nothing.
     artist = parse_sheet(html, title, url or None)
-    # Keyed by URL, never by title: 353 of 412 titles in a real cache cover
-    # more than one tab (one title spans 26), so a title-keyed map silently
-    # overwrites and a before/after diff then compares two different tabs.
-    # That is exactly how a "lost 765 songs" reading was once produced from
-    # two unrelated files. The title rides along in the value for readability.
     t.detail[url or title] = {
         "title": title,
         "eras": len(artist.eras),
@@ -192,8 +128,6 @@ def sweep_tab(html: str, title: str, t: Totals, url: str = "") -> None:
         t.unmatched_stats_headers += misses
         t.unmatched_stat_labels.update(labels)
 
-    # parse_sheet's empty-rows and non-song-tab early returns can leave this
-    # unset; dereferencing it unguarded was the whole of `defect_tabs_failed`.
     md = artist.parse_metadata
     if md is not None:
         t.rows += md.total_rows
@@ -212,19 +146,10 @@ def sweep_tab(html: str, title: str, t: Totals, url: str = "") -> None:
                 t.art_relative += 1
 
         era_songs = sum(len(s.songs) for s in era.sections)
-        # The sheet's own stats block is maintainer-written ground truth. It
-        # counts VERSIONS — one line per link — not songs, so this has to be
-        # compared against the version count. Comparing songs reported 15,250
-        # missing where 2,261 were actually missing: 85% of the metric was the
-        # ordinary fact that a song has more than one version.
         era_versions = sum(len(so.versions) for s in era.sections for so in s.songs)
         claimed = era.stats.total if era.stats else 0
         if not era_songs:
             t.eras_zero_song += 1
-            # An era that is empty AND claims nothing is empty in the source
-            # (placeholder/future eras are common). Only an era that claims
-            # songs and yielded none is a parser defect — measure that, or
-            # every newly-detected empty era reads as a regression.
             if claimed:
                 t.eras_starved += 1
         if claimed and era_versions < claimed:
@@ -260,15 +185,6 @@ _SHEET_ID_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]+)")
 
 
 def _sheet_id(url: str) -> str:
-    """Group key: the workbook a tab belongs to.
-
-    Google tabs share a spreadsheet id, so they group on their own. Self-hosted
-    trackers serve each tab from its own path — "/preview/sheet/937104017.html"
-    — so keying on host+path made every tab its own "workbook": 24 for
-    tylertracker.net alone. The sweep then scored 24 sub-tabs as 24 trackers,
-    counting 318 art-less sub-tab eras against a corpus-wide art ratio that only
-    a main tab can satisfy. One tracker per host is what production serves.
-    """
     m = _SHEET_ID_RE.search(url or "")
     if m:
         return m.group(1)
@@ -276,7 +192,6 @@ def _sheet_id(url: str) -> str:
 
 
 def _load(path: str) -> tuple[str, str, str]:
-    """Return (html, title, url) for a cached tab."""
     meta_path = path.replace(".html", ".meta.json")
     title, url = "?", ""
     if os.path.exists(meta_path):
@@ -291,15 +206,6 @@ def _load(path: str) -> tuple[str, str, str]:
 def collect(
     corpus: str, limit: int, min_size: int, max_size: int, *, per_sheet: bool = True
 ) -> Totals:
-    """Sweep the corpus.
-
-    ``per_sheet`` mirrors production: a workbook has many tabs, and the fetcher
-    parses exactly one of them as the song tab (scoring by era and song count).
-    Sweeping every cached tab instead counts badge sub-tabs, glossaries and
-    artwork indexes as if each were a tracker, which drags every ratio toward
-    whatever those tabs happen to contain — era cover-art coverage especially,
-    since only a main tab carries covers. Off by default only for debugging.
-    """
     t = Totals()
     files = sorted(
         h for h in glob.glob(os.path.join(corpus, "*.html"))
@@ -307,9 +213,6 @@ def collect(
     )
 
     if per_sheet:
-        # --limit must cut whole workbooks, never the flat tab list: cache
-        # filenames are URL hashes, so an alphabetical slice splits workbooks
-        # and can drop exactly the main tab a workbook is scored on.
         by_sheet: dict[str, list[str]] = {}
         for path in files:
             try:
@@ -320,7 +223,6 @@ def collect(
             by_sheet.setdefault(_sheet_id(url), []).append(path)
         keys = sorted(by_sheet)[:limit] if limit else sorted(by_sheet)
 
-        # Same score tuple the fetcher uses to pick a workbook's main tab.
         selected = []
         for key in keys:
             best: tuple[tuple[int, int, int], str, str] | None = None
@@ -331,8 +233,6 @@ def collect(
                 except Exception:
                     t.tabs_failed += 1
                     continue
-                # Must stay identical to the fetcher's score tuple, or the
-                # sweep measures a tab production would never have served.
                 score = (1 if artist.total_songs else 0, artist.total_songs, len(artist.eras))
                 if best is None or score > best[0]:
                     best = (score, html, title, _url)
@@ -357,8 +257,6 @@ def collect(
 
 
 def to_metrics(t: Totals) -> dict[str, Any]:
-    """Flatten to the comparable scalar metrics. Higher is better unless the
-    key starts with a defect prefix, which ``compare`` uses to pick direction."""
     pct = lambda n, d: round(100.0 * n / d, 2) if d else 0.0  # noqa: E731
     m: dict[str, Any] = {
         "tabs": t.tabs,
@@ -385,23 +283,12 @@ def to_metrics(t: Totals) -> dict[str, Any]:
     return m
 
 
-# Percentages where a DROP is the improvement. Everything else named pct_* is
-# coverage, where a drop is the regression.
 _LOWER_IS_BETTER = frozenset({"pct_rows_skipped"})
 
-# Corpus-shape metrics. They move whenever the parser reclassifies rows (a row
-# that was a song becoming an era header is a fix, not a loss), so they are
-# reported but never scored.
-#
-# pct_era_zero_song belongs here too: better era detection surfaces eras that
-# are genuinely empty in the source (placeholder and future eras are common),
-# which pushes the ratio up while the parser got strictly better. The scored
-# signal is defect_eras_starved — empty eras whose OWN stats claim songs.
 _INFORMATIONAL = frozenset({"tabs", "eras", "songs", "versions", "pct_era_zero_song"})
 
 
 def compare(now: dict[str, Any], base: dict[str, Any]) -> int:
-    """Print a before/after table. Returns the number of regressions."""
     regressions = 0
     print(f"{'metric':40s} {'baseline':>12s} {'now':>12s} {'delta':>12s}")
     print("-" * 80)
@@ -466,7 +353,15 @@ def report(t: Totals) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(
+        description="Aggregate parser-quality sweep over a corpus of captured tracker HTML (never committed).",
+        epilog=(
+            "  uv run python -m tests.tools.corpus_sweep --report\n"
+            "  uv run python -m tests.tools.corpus_sweep --out before.json\n"
+            "  uv run python -m tests.tools.corpus_sweep --baseline before.json"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("--corpus", default=".cache", help="directory of captured *.html")
     ap.add_argument("--limit", type=int, default=0, help="max tabs (0 = all)")
     ap.add_argument("--min-size", type=int, default=20_000)
@@ -488,7 +383,7 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    logging.disable(logging.CRITICAL)  # the parser logs unmatched rows per tab
+    logging.disable(logging.CRITICAL)
 
     if not os.path.isdir(args.corpus):
         print(f"corpus not found: {args.corpus}", file=sys.stderr)

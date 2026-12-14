@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Diff our Ye parse against yetracker.cc, an independent parse of the same sheet.
-
-yetracker.cc publishes the Ye tracker as JSON (/api/manifest, /api/tab/<name>).
-Two parsers agreeing row for row is strong evidence; where they disagree, one
-of them is wrong — check the sheet before assuming it is us (theirs files
-"(ref. X) (prod. Y)" credit lines as alt titles, for one).
-
-Opt-in and never in CI: it depends on a third-party site.
-
-Usage:
-    uv run python -m tests.tools.yetracker_diff            # parse locally, live
-    uv run python -m tests.tools.yetracker_diff --api URL  # diff a deployed API instead
-"""
 
 from __future__ import annotations
 
@@ -43,8 +30,7 @@ def norm(s: str | None) -> str:
 BRACKET = re.compile(r"\[[^\]\n]*\]")
 
 
-def title_key(title: str) -> str:
-    """Bracket tags in one order: ours reads "Song [Clean] [V5]", theirs "Song [V5] [Clean]"."""
+def tag_order_free_title_key(title: str) -> str:
     tags = sorted(norm(t) for t in BRACKET.findall(title))
     return norm(" ".join([BRACKET.sub(" ", EMOJI.sub("", title)), *tags]))
 
@@ -56,7 +42,6 @@ def ours(api: str | None) -> dict:
         return r.json()
     from leaksheet import fetcher
 
-    # Every parse writes cover pointers; keep them out of the corpus cache.
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fetcher, "CACHE_DIR", Path(tmp)):
         artist = asyncio.run(fetcher.async_fetch_and_parse(YE_URL, use_cache=False, write_cache=False))
     return json.loads(artist.model_dump_json())
@@ -85,10 +70,10 @@ def diff_main(us: dict, them: dict) -> None:
             for song in sec["songs"]:
                 for v in song["versions"]:
                     title = v["name"] + (f" [{v['version_tag']}]" if v.get("version_tag") else "")
-                    index.setdefault((title_key(title), norm(v["notes"])[:60]), []).append(v)
+                    index.setdefault((tag_order_free_title_key(title), norm(v["notes"])[:60]), []).append(v)
         section_names = {norm(s["name"]) for s in oe["sections"]}
         for t in te["tracks"]:
-            key = (title_key(t["name"]["title"]), norm(t["notes"])[:60])
+            key = (tag_order_free_title_key(t["name"]["title"]), norm(t["notes"])[:60])
             if index.get(key):
                 v = index[key].pop(0)
                 matched += 1
@@ -97,7 +82,7 @@ def diff_main(us: dict, them: dict) -> None:
                         fields[f] += 1
                         examples.setdefault(f, []).append((name, t["name"]["title"], t.get(f), v.get(f)))
             elif norm(t["name"]["title"]) in section_names and not t.get("available_length"):
-                matched += 1  # a sub-era label row: ours is a Section
+                matched += 1
             else:
                 unmatched += 1
                 examples.setdefault("unmatched", []).append((name, t["name"]["raw"][:70]))
@@ -122,7 +107,13 @@ def diff_tab(us: dict, kind: str, them: dict) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(
+        description="Diff our Ye parse against yetracker.cc, an independent parse of the same sheet.",
+        epilog=(
+            "Opt-in, never in CI: it depends on a third-party site. Where the two parsers disagree, "
+            "check the sheet before assuming it is us."
+        ),
+    )
     ap.add_argument("--api", help="diff a deployed API (e.g. https://sheets.safko.eu/api)")
     args = ap.parse_args()
     manifest = httpx.get(f"{ORACLE}/manifest", timeout=30).json()

@@ -1,29 +1,4 @@
 #!/usr/bin/env python3
-"""Tracker census — condensed, tagged content report per tracker.
-
-Parses the locked set of live trackers and/or the local fixtures and emits,
-per tracker, a markdown report + machine-readable JSON covering:
-
-  * era table (sections, song/version counts, art, description)
-  * distributions: badges, version tags, quality, availability, type,
-    link hosts (split into app-streamable vs not)
-  * metadata coverage: notes, samples, OG filenames, credits, dates
-  * parse-error signals: unmatched rows, dropped columns, fuzzy matches,
-    skipped ratio
-  * suspicion heuristics: 0-song eras, single-song eras, >=10-version songs,
-    duplicate titles across eras, placeholder (???) clusters, era-looking
-    song names, over-long names
-
-Live-tracker HTML (the winning tab actually parsed) is snapshotted gzipped
-under tests/fixtures/snapshots/ so accuracy baselines can be pinned on the
-exact bytes this census saw.
-
-Usage:
-    uv run python -m tests.tools.census --fixtures            # offline, 4 fixtures
-    uv run python -m tests.tools.census --live --fresh        # 7 locked live URLs
-    uv run python -m tests.tools.census --all
-    uv run python -m tests.tools.census --live --only yetracker
-"""
 
 from __future__ import annotations
 
@@ -51,13 +26,7 @@ from leaksheet.models import Artist
 from leaksheet.parser import _PLACEHOLDER_BASE_NAMES, parse_file
 from leaksheet.streaming import resolve_stream_url
 
-# The locked live set for the 2026-07-06 deep review (user-verified fresh).
 def _live_trackers() -> list[tuple[str, str]]:
-    """(slug, url) for the locked live set, read from tests/live_trackers.txt.
-
-    That file is the one list the `-m live` suite and CI already use. This
-    module kept its own copy, and nothing kept the two from drifting apart.
-    """
     from urllib.parse import urlparse
 
     out: list[tuple[str, str]] = []
@@ -79,18 +48,11 @@ LIVE_TRACKERS: list[tuple[str, str]] = _live_trackers()
 SNAPSHOT_DIR_DEFAULT = ROOT / "tests" / "fixtures" / "snapshots"
 OUT_DIR_DEFAULT = ROOT / "tests" / "results" / "census"
 
-# Song names that smell like mis-classified era/stat rows.
 _STATS_LIKE = re.compile(r"\b\d+\s+(?:OG\s*File|Track|Song|Snippet|Leak)", re.IGNORECASE)
 _YEAR_RANGE = re.compile(r"\(\s*(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)?\d{2})?\s*\)")
 
 
 def _slugify(text: str) -> str:
-    """Fixture-name slug — NOT ``leaksheet.models.slugify``; see make_label._slug.
-
-    ``slugify`` maps ``A$AP Rocky`` to aap-rocky where this maps it to
-    a-ap-rocky, so swapping them renames the committed ``fixture-*`` baselines
-    out from under the fresh-fixture convention.
-    """
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return slug or "unnamed"
 
@@ -101,7 +63,6 @@ def _host(url: str) -> str:
 
 
 def census_artist(artist: Artist, source: str, origin: str) -> dict:
-    """Reduce a parsed Artist to the census dict."""
     eras = []
     badge_hist: Counter[str] = Counter()
     tag_hist: Counter[str] = Counter()
@@ -112,8 +73,8 @@ def census_artist(artist: Artist, source: str, origin: str) -> dict:
 
     n_versions = 0
     n_songs = 0
-    n_streamable = 0  # links the real /stream proxy can serve (resolve_stream_url)
-    cov = Counter()  # metadata coverage counts over versions
+    n_streamable = 0
+    cov = Counter()
 
     zero_song_eras: list[dict] = []
     single_song_eras: list[str] = []
@@ -349,12 +310,7 @@ def _write_outputs(c: dict, slug: str, out_dir: Path) -> None:
 def _snapshot_live_html(
     url: str, slug: str, snapshot_dir: Path, not_before: float
 ) -> str | None:
-    """Persist the winning-tab HTML fetch_and_parse cached for this URL.
-
-    Only snapshots cache entries written after ``not_before`` (the census run
-    start) — a stale entry must never be pinned as a fresh fixture.
-    """
-    from leaksheet.fetcher import CACHE_DIR, _cache_key  # local import: private helpers
+    from leaksheet.fetcher import CACHE_DIR, _cache_key
 
     url_norm = _normalize_url(url)
     cached = _get_cached(url_norm, cache_ttl=10**9)
@@ -366,7 +322,7 @@ def _snapshot_live_html(
     except (OSError, ValueError):
         written_at = 0
     if written_at < not_before:
-        return None  # stale — refuse to snapshot
+        return None
     html, _title = cached
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     path = snapshot_dir / f"{slug}.html.gz"
@@ -375,7 +331,19 @@ def _snapshot_live_html(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Tracker census generator")
+    ap = argparse.ArgumentParser(
+        description="Tracker census: a tagged content report (markdown and JSON) per tracker.",
+        epilog=(
+            "Covers the era table, badge, quality and link-host distributions, metadata coverage, "
+            "parse-error signals and suspicion heuristics. Live HTML is snapshotted gzipped under "
+            "tests/fixtures/snapshots/.\n\n"
+            "  uv run python -m tests.tools.census --fixtures\n"
+            "  uv run python -m tests.tools.census --live --fresh\n"
+            "  uv run python -m tests.tools.census --all\n"
+            "  uv run python -m tests.tools.census --live --only yetracker"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("--live", action="store_true", help="census the locked live tracker URLs")
     ap.add_argument("--fixtures", action="store_true", help="census the local Trackers/ fixtures")
     ap.add_argument("--snapshots", action="store_true",
@@ -438,7 +406,7 @@ def main() -> int:
             print(f"[fixture] {artist_name:<30} ", end="", flush=True)
             try:
                 artist = parse_file(sheet_path, artist_name)
-            except Exception as exc:  # census must survive any single failure
+            except Exception as exc:
                 print(f"💥 {type(exc).__name__}: {exc}")
                 summary.append({"slug": slug, "status": f"ERROR: {type(exc).__name__}", "url": str(sheet_path)})
                 continue
