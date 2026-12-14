@@ -632,15 +632,15 @@ def _cache_key(url: str) -> str:
 def _get_cached(url: str, cache_ttl: float = DEFAULT_CACHE_TTL) -> tuple[str, str] | None:
     key = _cache_key(url)
     cache_file = CACHE_DIR / f"{key}.html"
-    meta_file = CACHE_DIR / f"{key}.meta.json"
-
-    if cache_file.exists() and meta_file.exists():
-        try:
-            meta = json.loads(meta_file.read_text())
-            if time.time() - meta.get("timestamp", 0) < cache_ttl:
-                return cache_file.read_text(encoding="utf-8"), meta.get("title", "")
-        except (json.JSONDecodeError, OSError) as e:
-            logger.warning("Cache read failed for %s: %s", url[:80], e)
+    if not cache_file.exists():
+        return None
+    meta = _read_meta(key)
+    if time.time() - meta.get("timestamp", 0) >= cache_ttl:
+        return None
+    try:
+        return cache_file.read_text(encoding="utf-8"), meta.get("title", "")
+    except OSError as e:
+        logger.warning("Cache read failed for %s: %s", url[:80], e)
     return None
 
 
@@ -913,10 +913,6 @@ async def _async_set_cache(url: str, html: str, title: str) -> None:
     await asyncio.to_thread(_set_cache, url, html, title)
 
 
-async def _async_get_cached_parsed(url: str, cache_ttl: float = DEFAULT_CACHE_TTL) -> "Artist | None":
-    return await asyncio.to_thread(_get_cached_parsed, url, cache_ttl)
-
-
 async def _async_set_cached_parsed(url: str, artist: "Artist", *, t: PhaseTimer) -> None:
     await asyncio.to_thread(_set_cached_parsed, url, artist, t.tab_counts()[0])
 
@@ -971,30 +967,10 @@ def _route_gid(url_norm: str, gid: str | None, *, to_tracker: bool, tabs: set[st
         _unlink_entry(_cache_key(_gid_entry_url(url_norm, gid)))
 
 
-def get_cached_etag(url: str) -> str | None:
-    key = _cache_key(_entry_url(url))
-    meta_file = CACHE_DIR / f"{key}.meta.json"
-    if meta_file.exists():
-        try:
-            meta = json.loads(meta_file.read_text())
-            return meta.get("content_hash") if _servable(meta) else None
-        except (json.JSONDecodeError, OSError):
-            pass
-    return None
-
-
-def get_cached_age(url: str) -> float | None:
-    key = _cache_key(_entry_url(url))
-    meta_file = CACHE_DIR / f"{key}.meta.json"
-    if meta_file.exists():
-        try:
-            meta = json.loads(meta_file.read_text())
-            ts = _parsed_timestamp(meta)
-            if ts > 0:
-                return time.time() - ts
-        except (json.JSONDecodeError, OSError):
-            pass
-    return None
+def cached_state(url: str) -> tuple[str | None, float | None]:
+    meta = _read_meta(_cache_key(_entry_url(url)))
+    ts = _parsed_timestamp(meta)
+    return (meta.get("content_hash") if _servable(meta) else None), (time.time() - ts if ts > 0 else None)
 
 
 def get_cached_parsed_bytes(
@@ -1002,12 +978,11 @@ def get_cached_parsed_bytes(
 ) -> tuple[bytes, str, float] | None:
     key = _cache_key(_entry_url(url))
     parsed_file = CACHE_DIR / f"{key}.parsed.json"
-    meta_file = CACHE_DIR / f"{key}.meta.json"
-    if not parsed_file.exists() or not meta_file.exists():
+    if not parsed_file.exists():
         return None
     try:
         with _entry_lock(key, shared=True):
-            meta = json.loads(meta_file.read_text())
+            meta = _read_meta(key)
             ts = _parsed_timestamp(meta)
             if ts <= 0 or not meta.get("content_hash") or not _servable(meta):
                 return None
@@ -1015,7 +990,7 @@ def get_cached_parsed_bytes(
             if age > max_age:
                 return None
             return parsed_file.read_bytes(), meta["content_hash"], age
-    except (OSError, json.JSONDecodeError):
+    except OSError:
         return None
 
 
@@ -1027,20 +1002,6 @@ def _unlink_entry(key: str) -> None:
     with _entry_lock(key):
         for suffix in (".meta.json", ".parsed.json", ".html"):
             (CACHE_DIR / f"{key}{suffix}").unlink(missing_ok=True)
-
-
-async def async_get_cached_parsed_bytes(
-    url: str, max_age: float = SERVE_STALE_TTL
-) -> tuple[bytes, str, float] | None:
-    return await asyncio.to_thread(get_cached_parsed_bytes, url, max_age)
-
-
-async def async_get_cached_etag(url: str) -> str | None:
-    return await asyncio.to_thread(get_cached_etag, url)
-
-
-async def async_get_cached_age(url: str) -> float | None:
-    return await asyncio.to_thread(get_cached_age, url)
 
 
 def _resolve_artist_name(title: str, artist_name_override: str | None) -> str:

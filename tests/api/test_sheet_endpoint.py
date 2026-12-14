@@ -41,8 +41,8 @@ def _populate_cache(url: str, artist, *, age_seconds: float = 0.0) -> str:
         meta["timestamp"] = aged
         meta["parsed_timestamp"] = aged
         meta_path.write_text(json.dumps(meta))
-    from leaksheet.fetcher import get_cached_etag
-    return get_cached_etag(url)
+    from leaksheet.fetcher import cached_state
+    return cached_state(url)[0]
 
 
 class TestCacheMiss:
@@ -192,14 +192,14 @@ class TestRevalidationDropsGoneSources:
     def test_a_gone_source_stops_being_served(
         self, api_client, artist, monkeypatch, exc, status, with_etag
     ):
-        from leaksheet.fetcher import get_cached_etag
+        from leaksheet.fetcher import cached_state
 
         self._failing_fetch(monkeypatch, exc)
         etag = _populate_cache(URL, artist, age_seconds=2 * self.DAY)
         headers = {"If-None-Match": f'"{etag}"'} if with_etag else {}
         first = api_client.post("/sheet", json={"url": URL}, headers=headers)
         assert first.status_code in (200, 304)
-        assert get_cached_etag(URL) is None
+        assert cached_state(URL)[0] is None
         assert not [p for p in api.CACHE_DIR.iterdir() if p.suffix != ".lock"]
 
         second = api_client.post("/sheet", json={"url": URL}, headers=headers)
@@ -211,7 +211,7 @@ class TestRevalidationDropsGoneSources:
         import httpx
 
         from leaksheet import fetcher
-        from leaksheet.fetcher import get_cached_etag
+        from leaksheet.fetcher import cached_state
 
         def handler(request: httpx.Request) -> httpx.Response:
             if request.url.host == "accounts.google.com":
@@ -224,16 +224,16 @@ class TestRevalidationDropsGoneSources:
 
         first = api_client.post("/sheet", json={"url": URL})
         assert first.headers["X-Cache-Status"] == "stale"
-        assert get_cached_etag(URL) is None
+        assert cached_state(URL)[0] is None
         assert api_client.post("/sheet", json={"url": URL}).status_code == 403
 
     def test_a_plain_403_keeps_the_stale_copy(self, api_client, artist, monkeypatch):
-        from leaksheet.fetcher import get_cached_etag
+        from leaksheet.fetcher import cached_state
 
         self._failing_fetch(monkeypatch, AccessDeniedError("Access denied (403)"))
         _populate_cache(URL, artist, age_seconds=2 * self.DAY)
         assert api_client.post("/sheet", json={"url": URL}).headers["X-Cache-Status"] == "stale"
-        assert get_cached_etag(URL) is not None
+        assert cached_state(URL)[0] is not None
 
     def test_a_failed_drop_does_not_escape_the_background_task(self, artist, monkeypatch):
         import asyncio
@@ -260,13 +260,13 @@ class TestRevalidationDropsGoneSources:
     def test_a_transient_failure_keeps_serving_the_stale_copy(
         self, api_client, artist, monkeypatch, exc
     ):
-        from leaksheet.fetcher import get_cached_etag
+        from leaksheet.fetcher import cached_state
 
         self._failing_fetch(monkeypatch, exc)
         etag = _populate_cache(URL, artist, age_seconds=2 * self.DAY)
         first = api_client.post("/sheet", json={"url": URL})
         assert first.headers["X-Cache-Status"] == "stale"
-        assert get_cached_etag(URL) == etag
+        assert cached_state(URL)[0] == etag
 
         second = api_client.post("/sheet", json={"url": URL})
         assert second.status_code == 200
@@ -334,7 +334,7 @@ class TestEmptyTracker:
     def test_an_empty_entry_on_disk_is_never_served(
         self, api_client, artist, monkeypatch, with_etag, age_seconds
     ):
-        from leaksheet.fetcher import get_cached_etag, serialize_artist
+        from leaksheet.fetcher import cached_state, serialize_artist
 
         _populate_cache(URL, artist, age_seconds=age_seconds)
         key = _cache_key(_normalize_url(URL))
@@ -352,7 +352,7 @@ class TestEmptyTracker:
         headers = {"If-None-Match": f'"{etag}"'} if with_etag else {}
         r = api_client.post("/sheet", json={"url": URL}, headers=headers)
         assert r.status_code == 404
-        assert get_cached_etag(URL) is None
+        assert cached_state(URL)[0] is None
 
 
 class TestForceRefresh:
@@ -447,8 +447,8 @@ class TestSerializeOnce:
 
         cached = (api.CACHE_DIR / f"{_cache_key(_normalize_url(URL))}.parsed.json").read_bytes()
         assert r.content == cached
-        from leaksheet.fetcher import get_cached_etag
-        assert r.headers["ETag"] == f'"{get_cached_etag(URL)}"'
+        from leaksheet.fetcher import cached_state
+        assert r.headers["ETag"] == f'"{cached_state(URL)[0]}"'
 
     def test_a_later_hit_carries_the_same_etag(self, api_client, artist, monkeypatch):
         monkeypatch.setattr(api, "async_fetch_and_parse", self._fake_fetch_that_caches(artist))
@@ -507,8 +507,8 @@ class TestProgressStream:
 
         cached = (api.CACHE_DIR / f"{_cache_key(_normalize_url(URL))}.parsed.json").read_bytes()
         assert payload == cached
-        from leaksheet.fetcher import get_cached_etag
-        assert header["etag"] == get_cached_etag(URL)
+        from leaksheet.fetcher import cached_state
+        assert header["etag"] == cached_state(URL)[0]
 
     def test_failure_ends_the_stream_with_the_json_status_and_message(self, api_client, monkeypatch):
         async def fake_fetch(url, **kwargs):

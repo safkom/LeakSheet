@@ -40,17 +40,17 @@ class TestFreshnessSeparation:
 
         _set_cache(URL, "<html>new</html>", "T")
 
-        assert fetcher.get_cached_age(URL) > 3600, "parse must still read as stale"
+        assert fetcher.cached_state(URL)[1] > 3600, "parse must still read as stale"
         assert fetcher._get_cached_parsed(URL, cache_ttl=3600) is None
 
     def test_html_write_preserves_the_content_hash(self):
         _set_cache(URL, "<html></html>", "T")
         _set_cached_parsed(URL, _artist())
-        etag = fetcher.get_cached_etag(URL)
+        etag = fetcher.cached_state(URL)[0]
         assert etag
 
         _set_cache(URL, "<html>refetched</html>", "T")
-        assert fetcher.get_cached_etag(URL) == etag
+        assert fetcher.cached_state(URL)[0] == etag
 
 
 class TestTempFilesAreNotCacheEntries:
@@ -230,8 +230,8 @@ class TestDropCachedEntry:
 
         assert self._files(tmp_path, URL) == []
         assert fetcher.get_cached_parsed_bytes(URL) is None
-        assert fetcher.get_cached_etag(URL) is None
-        assert fetcher.get_cached_age(URL) is None
+        assert fetcher.cached_state(URL)[0] is None
+        assert fetcher.cached_state(URL)[1] is None
 
     def test_leaves_other_trackers_and_tolerates_a_missing_entry(self, tmp_path):
         _set_cached_parsed(self.OTHER, _artist("Other"))
@@ -256,14 +256,14 @@ class TestTabOnlyTrackerIsServable:
         artist.eras = []
         artist.tabs = [TabSection(kind="misc", name="Misc", entries=[MiscEntry(name="x", source_tab="misc")])]
         _set_cached_parsed(URL, artist)
-        assert fetcher.get_cached_etag(URL) is not None
+        assert fetcher.cached_state(URL)[0] is not None
         assert fetcher.get_cached_parsed_bytes(URL) is not None
 
     def test_a_truly_empty_entry_stays_unservable(self):
         artist = _artist()
         artist.eras = []
         _set_cached_parsed(URL, artist)
-        assert fetcher.get_cached_etag(URL) is None
+        assert fetcher.cached_state(URL)[0] is None
 
 
 class TestLostContentTabsDoNotReplaceAGoodEntry:
@@ -368,7 +368,7 @@ class TestWireVersion:
         assert fetcher.get_cached_parsed_bytes(URL) is not None
         monkeypatch.setattr(fetcher, "WIRE_VERSION", fetcher.WIRE_VERSION + 1)
         assert fetcher.get_cached_parsed_bytes(URL) is None
-        assert fetcher.get_cached_etag(URL) is None
+        assert fetcher.cached_state(URL)[0] is None
         assert fetcher._get_cached_parsed(URL) is None
 
     def test_an_entry_written_before_versions_existed_counts_as_version_one(self):

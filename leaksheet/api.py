@@ -49,13 +49,12 @@ from leaksheet.fetcher import (
     _normalize_url,
     request_key,
     async_fetch_and_parse,
-    async_get_cached_age,
-    async_get_cached_etag,
-    async_get_cached_parsed_bytes,
+    cached_state,
     clear_cache,
     close_sheets_client,
     drop_cached_entry,
     fetch_artistgrid_entries,
+    get_cached_parsed_bytes,
     serialize_artist,
     content_hash,
     DEFAULT_CACHE_TTL,
@@ -498,7 +497,7 @@ async def _background_revalidate(url: str) -> None:
     key = request_key(url)
     if time.monotonic() < _revalidate_backoff.get(key, 0.0):
         return
-    age = await async_get_cached_age(url)
+    _, age = await asyncio.to_thread(cached_state, url)
     if age is not None and age < DEFAULT_CACHE_TTL:
         return
     try:
@@ -554,10 +553,11 @@ def _sheet_headers(etag: str, status: str, timer: PhaseTimer | None = None) -> d
 
 async def _validated_304(req: SheetRequest, request: Request, bg: BackgroundTasks) -> Response | None:
     if_none_match = _parse_if_none_match(request.headers.get("if-none-match", ""))
-    server_etag = await async_get_cached_etag(req.url) if if_none_match else None
+    if not if_none_match:
+        return None
+    server_etag, age = await asyncio.to_thread(cached_state, req.url)
     if not server_etag or _display_etag(server_etag, req.artist_name) != if_none_match:
         return None
-    age = await async_get_cached_age(req.url)
     if age is None or age >= SERVE_STALE_TTL:
         return None
     if age > DEFAULT_CACHE_TTL:
@@ -569,7 +569,7 @@ async def _validated_304(req: SheetRequest, request: Request, bg: BackgroundTask
 async def _cached_sheet(req: SheetRequest, bg: BackgroundTasks) -> Response | None:
     timer = PhaseTimer()
     with timer.phase("cache_read"):
-        cached = await async_get_cached_parsed_bytes(req.url, max_age=SERVE_STALE_TTL)
+        cached = await asyncio.to_thread(get_cached_parsed_bytes, req.url, SERVE_STALE_TTL)
     if cached is None:
         return None
     raw, etag, age = cached
