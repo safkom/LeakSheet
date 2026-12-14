@@ -53,7 +53,7 @@ simulator), then point Settings → Backend URL at the local server.
 ### One-liner: parse a tracker from the CLI
 
 ```bash
-uv run python -c "from leaksheet.fetcher import fetch_and_parse; a = fetch_and_parse('https://yetracker.net/'); print(f'{a.name}: {a.total_songs} songs')"
+uv run python -c "from scripts.tools.local_trackers import fetch_and_parse; a = fetch_and_parse('https://yetracker.net/'); print(f'{a.name}: {a.total_songs} songs')"
 ```
 
 ### Tests

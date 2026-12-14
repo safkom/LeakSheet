@@ -151,7 +151,7 @@ def check(now: dict, base: dict) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="Golden oracle: wire-byte hashes of the parser (pages) and of fetch_and_parse over recorded HTTP answers (replay).",
+        description="Golden oracle: wire-byte hashes of the parser (pages) and of async_fetch_and_parse over recorded HTTP answers (replay).",
         epilog=(
             "  uv run python -m tests.tools.golden pages --out pages.json [--corpus .cache]\n"
             "  uv run python -m tests.tools.golden record [--replay-dir .cache/replay]\n"

@@ -1488,8 +1488,8 @@ A fetched page holds a body of up to about 12 MB, so one semaphore in `_fetch_gi
 every fan-out site across all callers. It is per event loop: a second `asyncio.run` must not
 reuse the first's. Hub-workbook tabs are fetched and parsed, so they get a tighter bound
 around fetch plus parse; it is always acquired outside the page semaphore, so the two cannot
-deadlock. `_run_sync` closes the pooled client inside its own loop, as the client is
-loop-bound once used.
+deadlock. `scripts/tools/local_trackers.py::fetch_and_parse` closes the pooled client inside its
+own loop, as the client is loop-bound once used.
 
 ## fetcher.py::_normalize_url — one key per resource
 
@@ -2804,7 +2804,7 @@ leaves the era cell blank on an era's continuation rows, so the last seen era ca
 header row scans the first non-empty text cell instead. The first versioned key filed under a stripped
 key wins, so an era spelled without a version tag still resolves.
 
-## parser.py::parse_file — cp1252 fallback
+## scripts/tools/local_trackers.py::parse_file — cp1252 fallback
 
 Some exports arrive cp1252-encoded (smart quotes), so a UTF-8 decode failure retries as cp1252.
 

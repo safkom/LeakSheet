@@ -11,7 +11,6 @@ import unicodedata
 from functools import lru_cache, partial
 from typing import Callable, Iterable
 from html.parser import HTMLParser
-from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote_plus, urljoin, urlparse, urlsplit
 
 
@@ -3162,15 +3161,6 @@ def _era_art_candidate(era: Era, art_map: dict[str, str]) -> str | None:
             continue
         return art_map[stripped]
     return None
-
-
-def parse_file(path: Path | str, artist_name: str) -> Artist:
-    path = Path(path)
-    try:
-        html_content = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        html_content = path.read_text(encoding="cp1252", errors="replace")
-    return parse_sheet(html_content, artist_name)
 
 
 def _parse_csv_flag(value: str | None) -> bool | None:

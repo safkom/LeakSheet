@@ -1070,31 +1070,6 @@ def _prioritize_gids(
     return gids, art_gid, unreleased_gid, content_tabs, named_tabs
 
 
-def _run_sync(coro_factory):
-    async def _runner():
-        try:
-            return await coro_factory()
-        finally:
-            await close_sheets_client()
-    return asyncio.run(_runner())
-
-
-def fetch_and_parse(
-    url: str,
-    *,
-    artist_name: str | None = None,
-    gid: str | None = None,
-    timeout: float = DEFAULT_TIMEOUT,
-    cache_ttl: float = DEFAULT_CACHE_TTL,
-    use_cache: bool = True,
-    write_cache: bool | None = None,
-) -> Artist:
-    return _run_sync(lambda: async_fetch_and_parse(
-        url, artist_name=artist_name, gid=gid, timeout=timeout,
-        cache_ttl=cache_ttl, use_cache=use_cache, write_cache=write_cache,
-    ))
-
-
 class FetchError(Exception):
     pass
 
@@ -1524,11 +1499,6 @@ def _dhash(data: bytes, size: int = 16) -> int | None:
             left = pixels[row * (size + 1) + col]
             bits = (bits << 1) | (left > pixels[row * (size + 1) + col + 1])
     return bits
-
-
-def same_artwork(a: bytes, b: bytes) -> bool:
-    ha, hb = _dhash(a), _dhash(b)
-    return ha is not None and hb is not None and (ha ^ hb).bit_count() <= _SAME_ART_MAX_DISTANCE
 
 
 def _hub_workbook_candidates(

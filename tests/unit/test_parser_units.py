@@ -17,7 +17,8 @@ from leaksheet.models import (
     extract_badge,
     extract_version_tag,
 )
-from leaksheet.parser import _Cell, _era_match_key, detect_columns, extract_table, parse_file
+from leaksheet.parser import _Cell, _era_match_key, detect_columns, extract_table
+from scripts.tools.local_trackers import parse_file
 
 
 class TestExtractBadge:
@@ -2144,8 +2145,8 @@ class TestParseFileEncoding:
 
     @pytest.fixture
     def capture_html(self, monkeypatch):
-        from leaksheet import parser
-        monkeypatch.setattr(parser, "parse_sheet", lambda html, _name: html)
+        from scripts.tools import local_trackers
+        monkeypatch.setattr(local_trackers, "parse_sheet", lambda html, _name: html)
 
     @pytest.mark.parametrize("locale_encoding", ["cp1252", "ascii"])
     def test_a_utf8_file_decodes_as_utf8_whatever_the_locale(self, tmp_path, monkeypatch, capture_html, locale_encoding):

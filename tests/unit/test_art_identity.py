@@ -5,6 +5,7 @@ import io
 
 from PIL import Image, ImageDraw
 
+import leaksheet.api as api
 import leaksheet.fetcher as fetcher
 
 
@@ -20,22 +21,26 @@ def _art(seed: int, size: int, fmt: str = "PNG") -> bytes:
     return buf.getvalue()
 
 
+def _same(a: bytes, b: bytes) -> bool:
+    return api._same_fingerprint(api._fingerprint(a), api._fingerprint(b))
+
+
 def test_the_same_picture_at_another_size_and_format_matches():
-    assert fetcher.same_artwork(_art(1, 102, "JPEG"), _art(1, 340))
+    assert _same(_art(1, 102, "JPEG"), _art(1, 340))
 
 
 def test_different_pictures_do_not_match():
-    assert not fetcher.same_artwork(_art(1, 102, "JPEG"), _art(2, 340))
+    assert not _same(_art(1, 102, "JPEG"), _art(2, 340))
 
 
 def test_undecodable_bytes_never_match():
-    assert not fetcher.same_artwork(b"<html>403</html>", _art(1, 340))
+    assert not _same(b"<html>403</html>", _art(1, 340))
 
 
 def test_oversized_image_is_refused_before_decode(monkeypatch):
     monkeypatch.setattr(fetcher, "MAX_DECODE_PIXELS", 340 * 340 - 1)
     assert fetcher._dhash(_art(1, 340)) is None
-    assert not fetcher.same_artwork(_art(1, 340), _art(1, 340))
+    assert not _same(_art(1, 340), _art(1, 340))
 
 
 def _gradient_png(columns: int = 17, rows: int = 16) -> bytes:

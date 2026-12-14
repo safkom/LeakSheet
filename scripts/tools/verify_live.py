@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from leaksheet import fetcher
-from leaksheet.fetcher import fetch_and_parse
+from scripts.tools.local_trackers import fetch_and_parse
 
 
 def verify_tracker(url, name):

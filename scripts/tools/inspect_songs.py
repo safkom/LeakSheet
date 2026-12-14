@@ -6,8 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from leaksheet.config import discover_trackers, TRACKERS_DIR
-from leaksheet.parser import parse_file
+from scripts.tools.local_trackers import TRACKERS_DIR, discover_trackers, parse_file
 from leaksheet.models import Badge
 
 

@@ -15,15 +15,14 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from leaksheet.config import discover_trackers
+from scripts.tools.local_trackers import discover_trackers, fetch_and_parse, parse_file
 from leaksheet.fetcher import (
     FetchError,
     _get_cached,
     _normalize_url,
-    fetch_and_parse,
 )
 from leaksheet.models import Artist
-from leaksheet.parser import _PLACEHOLDER_BASE_NAMES, parse_file
+from leaksheet.parser import _PLACEHOLDER_BASE_NAMES
 from leaksheet.streaming import resolve_stream_url
 
 def _live_trackers() -> list[tuple[str, str]]:

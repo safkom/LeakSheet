@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from leaksheet.config import discover_trackers, TRACKERS_DIR
+from scripts.tools.local_trackers import TRACKERS_DIR, discover_trackers
 from leaksheet.parser import extract_table
 
 
