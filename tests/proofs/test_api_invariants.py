@@ -1,11 +1,3 @@
-"""Invariants of the /sheet warm paths and the wire bytes they serve.
-
-* An ETag a 200 carries always validates to a 304 for the same request (`_validated_304`, `_cached_sheet`).
-* The display-name splice equals a JSON round trip with the name set (`_with_display_name`).
-* Serialization is a fixed point: validating served bytes and serializing again gives the same bytes.
-* A request's artist_name never reaches the shared parse (`_parse_once`), whatever the name.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -48,7 +40,7 @@ def test_a_served_etag_always_validates(name):
 
 
 @given(_NAMES.filter(bool), st.text(max_size=30))
-@example("Ana Vex", "x" * 5000)  # a page name longer than the spliced head
+@example("Ana Vex", "x" * 5000)
 def test_display_name_splice_equals_a_json_round_trip(display, page_name):
     raw, etag = serialize_artist(Artist(name=page_name or "Moon Tape", slug=slugify(page_name or "Moon Tape"), eras=[]))
     spliced, tagged = api._with_display_name(raw, etag, display)
@@ -76,7 +68,7 @@ def test_a_request_name_never_reaches_the_shared_parse(monkeypatch, name):
 
     async def fetch(url, *, artist_name=None, **_kwargs):
         seen.append(artist_name)
-        return parse_sheet(read_synthetic("main_tab"), artist_name or "Moon Tape")  # the real one infers it
+        return parse_sheet(read_synthetic("main_tab"), artist_name or "Moon Tape")
 
     async def no_covers(*_args):
         return None

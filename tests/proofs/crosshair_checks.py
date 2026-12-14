@@ -1,17 +1,9 @@
-"""Assert-style contracts for CrossHair: `crosshair check --analysis_kind=asserts tests/proofs/crosshair_checks.py`.
-
-Leading asserts are preconditions; asserts after the first other statement are postconditions
-(a check made only of asserts would prove nothing). "Confirmed over all paths" proves a
-contract for every input the preconditions allow; tests/proofs/test_crosshair.py runs each once as a test.
-"""
-
 from __future__ import annotations
 
 from leaksheet.api import _parse_if_none_match, _plan_range
 from leaksheet.fetcher import CACHE_COLLAPSE_RATIO, COLLAPSE_GUARD_TTL, SERVE_STALE_TTL, _refuses_collapse
 
-_TB = 1 << 40  # keeps int-to-float products exact; no real file or tracker is this large
-# Ages are whole seconds: _refuses_collapse compares age only with two integer TTLs.
+_TB = 1 << 40
 
 
 def check_range_partial_stays_inside_the_file(first: int, last: int, total: int) -> None:

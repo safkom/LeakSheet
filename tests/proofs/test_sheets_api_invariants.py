@@ -1,5 +1,3 @@
-"""The Sheets API pause is per worker, so only the key or the quota may set it, never one document."""
-
 from __future__ import annotations
 
 import httpx
@@ -12,14 +10,12 @@ _OFFICE_FILE = {"error": {"code": 400, "status": "FAILED_PRECONDITION",
 
 
 _PARSE_RANGE = (400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "Unable to parse range: 'Main'"}})
-# (grid-data answer, title-lookup answer) for one document; none of them says anything about the key.
 _DOCUMENT_ERRORS = {
     "office file": ((400, _OFFICE_FILE), (400, _OFFICE_FILE)),
     "private workbook": ((403, {"error": {"code": 403, "status": "PERMISSION_DENIED"}}), None),
     "deleted workbook": ((404, {"error": {"code": 404, "status": "NOT_FOUND"}}), None),
     "title lookup fails": (_PARSE_RANGE, (500, {"error": {"code": 500, "status": "INTERNAL"}})),
     "title still unknown": (_PARSE_RANGE, (200, {"sheets": []})),
-    # Google echoes the range, so a tab title can spell a key error's reason.
     "title spells a key error": ((400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
                                  "message": "Unable to parse range: 'Misc API_KEY_INVALID SERVICE_DISABLED'"}}),
                                  (200, {"sheets": []})),

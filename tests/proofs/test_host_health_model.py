@@ -1,9 +1,3 @@
-"""Bounded model check of stream host health against its documented rules.
-
-Every sequence of failures, successes, admission checks and clock steps up to DEPTH
-runs against the real functions and a spec written from docs/decisions.md::host_health.py.
-"""
-
 from __future__ import annotations
 
 import os
@@ -16,7 +10,6 @@ from leaksheet import host_health
 DEPTH = int(os.environ.get("LEAKSHEET_MODEL_DEPTH") or (6 if os.environ.get("HYPOTHESIS_PROFILE") == "nightly" else 4))
 P = "pillows"
 LINKS = ("https://pillows.su/f/a", "https://pillows.su/f/b")
-# Steps straddle every threshold: the soft window, the half-open delay and the probe lease.
 WAITS = (1, host_health._PROBE_LEASE_S + 1, host_health._SOFT_WINDOW_S + 1, host_health.HALF_OPEN_AFTER_S + 1)
 EVENTS = (
     *(("soft", link) for link in LINKS),
@@ -72,7 +65,7 @@ def test_host_health_matches_its_spec_on_every_sequence(monkeypatch):
             path.unlink(missing_ok=True)
         else:
             path.write_bytes(saved)
-        host_health._cache = None  # an in-place restore can keep the inode and mtime tick
+        host_health._cache = None
 
     def apply(event: tuple, spec: Spec, trail: list) -> None:
         now = clock[0]

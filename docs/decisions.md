@@ -2324,6 +2324,24 @@ against the sheet, then drop the flag. The label filename slug is `make_label._s
 second label beside the committed one. Spot checks cover the fields a mislabelled column corrupts
 silently, drafted from the songs with the most populated fields.
 
+## tests/proofs/ — how the contracts and model checks are shaped
+
+`crosshair_checks.py` is read with `--analysis_kind=asserts`: leading asserts are preconditions,
+asserts after the first other statement are postconditions, since a check made only of asserts
+proves nothing. `_TB` (2**40) bounds integers so int-to-float products stay exact; no real file or
+tracker is that large. Ages are whole seconds because `_refuses_collapse` compares an age only with
+two integer TTLs. `test_crosshair.py` runs each contract as a Hypothesis test in the offline gate,
+discarding a draw that fails a precondition as CrossHair does, so the contracts cannot rot between
+the nightly proofs.
+
+The model checks run the real functions over every sequence of a finite event alphabet up to
+`DEPTH`. `test_host_health_model.py` picks its clock steps to straddle every threshold (the soft
+window, the half-open delay and the probe lease). The eviction test protects every other file
+name a module writes into `CACHE_DIR`. An idle lock with no entry may be evicted because
+`_entry_lock` re-checks the inode, so two holders never coexist. Readers share the entry lock:
+warm hits on a hot tracker must not queue behind each other, only a writer excludes them. The
+Sheets API pause is per worker, so only the key or the quota may set it, never one document.
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.
