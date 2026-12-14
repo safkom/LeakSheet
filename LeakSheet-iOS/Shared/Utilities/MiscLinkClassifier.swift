@@ -1,15 +1,12 @@
 import Foundation
 
-/// Content kind for one Misc/Music-Video entry link. The Link(s) column has no
-/// type field, so the URL (host, path extension) is the only signal for which
-/// affordance a row shows.
 nonisolated enum MiscLinkKind: Sendable, Equatable {
-    case stream   // playable via the existing StreamResolver hosts
-    case image    // direct image file or a known image-hosting host
-    case video    // a direct video file
-    case embed    // YouTube/Vimeo/SoundCloud — official in-app embed player
-    case archive  // zip/rar/7z or a known file-locker host
-    case link     // anything else — in-app Safari
+    case stream
+    case image
+    case video
+    case embed
+    case archive
+    case link
 
     var systemImage: String {
         switch self {
@@ -23,9 +20,6 @@ nonisolated enum MiscLinkKind: Sendable, Equatable {
     }
 }
 
-/// One classified link on a Misc entry, with a short host-derived label so
-/// multiple links on the same entry are distinguishable at a glance (e.g.
-/// "pillows.su" vs "YouTube" vs "Archive").
 nonisolated struct MiscLink: Identifiable, Sendable, Equatable {
     let url: String
     let kind: MiscLinkKind
@@ -39,25 +33,17 @@ nonisolated enum MiscLinkClassifier {
     private static let archiveExtensions: Set<String> = ["zip", "rar", "7z", "tar", "gz"]
     private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "webm", "mkv", "avi"]
 
-    /// Hosts whose content plays through their official embed widget.
     private static let embedHosts: Set<String> = [
         "youtube.com", "m.youtube.com", "youtu.be", "vimeo.com",
         "soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"
     ]
-    /// drive.google.com stays here as a fallback for folder and uc?id=
-    /// links; single-file /file/d/ links classify as .stream first via
-    /// StreamResolver.
     private static let archiveHosts: Set<String> = [
         "mega.nz", "mediafire.com", "drive.google.com"
     ]
-    /// File hosts only: ibb.co and postimg.cc pages are HTML, so they stay links.
     private static let imageHosts: Set<String> = [
         "i.imgur.com", "i.ibb.co", "i.postimg.cc"
     ]
 
-    /// Classifies a raw link URL. A video file extension wins over the streamable-host
-    /// shortcut: a .mp4 on pillows.su is a video, not an audio stream. Other links on
-    /// a streamable host play through the audio player.
     static func classify(_ urlString: String) -> MiscLinkKind {
         guard let url = URL(string: urlString), let host = normalizedHost(url) else { return .link }
         let ext = url.pathExtension.lowercased()
@@ -70,8 +56,6 @@ nonisolated enum MiscLinkClassifier {
         return .link
     }
 
-    /// Short, human-friendly label derived from the host — falls back to the
-    /// bare host for anything not specifically named.
     static func label(for urlString: String) -> String {
         guard let url = URL(string: urlString), let host = normalizedHost(url) else { return "Link" }
         return hostLabels[host] ?? host
@@ -89,10 +73,6 @@ nonisolated enum MiscLinkClassifier {
         "twitter.com": "Twitter/X", "x.com": "Twitter/X"
     ]
 
-    /// Best-effort preview image URL for a link, derivable without fetching
-    /// the linked page — a direct image file is its own thumbnail, and
-    /// YouTube's thumbnail path is predictable from the video id. Nil for
-    /// everything else (streams, archives, generic links, Vimeo).
     static func thumbnailURL(for urlString: String, kind: MiscLinkKind) -> String? {
         switch kind {
         case .image:
@@ -105,9 +85,6 @@ nonisolated enum MiscLinkClassifier {
         }
     }
 
-    /// Official embed-player URL for an embeddable link — the ToS-safe way
-    /// to play YouTube/Vimeo/SoundCloud in-app. Nil for everything else
-    /// (the caller falls back to the in-app Safari sheet).
     static func embedURL(for urlString: String) -> URL? {
         guard let url = URL(string: urlString), let host = normalizedHost(url) else { return nil }
         if let id = youTubeVideoID(from: urlString) {
@@ -130,15 +107,12 @@ nonisolated enum MiscLinkClassifier {
     }
 
     private static func normalizedHost(_ url: URL) -> String? {
-        // Non-http(s) links must fall back to .link so the web-sheet gate rejects them.
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               var host = url.host?.lowercased() else { return nil }
         if host.hasPrefix("www.") { host.removeFirst(4) }
         return host
     }
 
-    /// The id goes into the embed URL's path: anything but an id's own alphabet could
-    /// steer it to another youtube.com page ("../../redirect?q=…").
     private static func youTubeVideoID(from urlString: String) -> String? {
         guard let id = rawYouTubeVideoID(from: urlString),
               (6...20).contains(id.utf8.count),

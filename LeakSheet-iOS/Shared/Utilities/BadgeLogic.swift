@@ -1,15 +1,11 @@
 import Foundation
 
-/// SPEC §12 "Display Logic" — badge dedupe rules: one primary pill, plus an
-/// availability pill only when it adds information beyond the quality.
 nonisolated enum BadgeLogic {
     struct Pill: Equatable {
         let text: String
-        /// Style via `qualityVariant` when true, `availabilityVariant` when false.
         let isQuality: Bool
     }
 
-    /// Availability values that add information beyond a shown quality pill.
     static let informativeAvailability: Set<String> = [
         "og file", "og files", "full", "tagged", "stem", "stem bounce",
         "stem bounces", "beat only", "partial", "snippet", "confirmed",
@@ -24,9 +20,6 @@ nonisolated enum BadgeLogic {
         (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// The primary pill: quality — unless quality is empty / "Not Available" /
-    /// "N/A", in which case availability stands in (styled as availability).
-    /// Nil when neither carries information.
     static func primaryPill(quality: String?, availability: String?) -> Pill? {
         let qual = norm(quality)
         let avail = norm(availability)
@@ -37,9 +30,6 @@ nonisolated enum BadgeLogic {
         return Pill(text: trimmed(quality), isQuality: true)
     }
 
-    /// The secondary availability pill — only when a quality pill is showing,
-    /// availability differs from it, and the value is in the informative
-    /// whitelist. Nil suppresses the pill.
     static func availabilityPill(quality: String?, availability: String?) -> Pill? {
         let avail = norm(availability)
         guard !avail.isEmpty, avail != "n/a", avail != "not available" else { return nil }
@@ -52,8 +42,6 @@ nonisolated enum BadgeLogic {
 
 // MARK: - Glossary
 
-/// The vocabulary a tracker uses ("Stem Bounce", "OG File", …), shared so the
-/// iOS and tvOS legend sheets can't drift.
 extension BadgeLogic {
     struct Term: Identifiable, Sendable {
         let name: String
@@ -61,8 +49,6 @@ extension BadgeLogic {
         var id: String { name }
     }
 
-    /// Carries the `Badge` so callers render its own emoji and label rather
-    /// than retyping either.
     struct BadgeTerm: Identifiable, Sendable {
         let badge: Badge
         let detail: String

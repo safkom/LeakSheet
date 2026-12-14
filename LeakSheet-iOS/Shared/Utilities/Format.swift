@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Tiny cross-cutting formatters with one definition each.
 nonisolated enum Format {
-    /// Seconds → "m:ss" (e.g. 139.8 → "2:19").
     static func time(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
         let mins = Int(seconds) / 60
@@ -10,13 +8,11 @@ nonisolated enum Format {
         return "\(mins):\(String(format: "%02d", secs))"
     }
 
-    /// Host without a leading "www." (only leading), for compact link labels.
     static func shortHost(_ urlString: String) -> String {
         guard let url = URL(string: urlString), let host = url.host else { return urlString }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
-    /// Up to two uppercased initials from a display name.
     static func initials(_ name: String) -> String {
         name.split(separator: " ")
             .prefix(2)
@@ -26,7 +22,6 @@ nonisolated enum Format {
 }
 
 extension String {
-    /// Derive a URL-safe slug from a name (lowercase, spaces → hyphens, strip non-alphanumeric).
     var slugified: String {
         lowercased()
             .replacingOccurrences(of: " ", with: "-")
@@ -37,8 +32,6 @@ extension String {
 enum CreditType: String {
     case featuring, producers, collaboration, refs, director, engineer, creditedArtists
 
-    // `static let`, not literals in the switch: `Color.tone` builds a dynamic platform
-    // colour, and `CreditTagsView` reads `color` twice per tag per body evaluation.
     private static let featuringColor = Color.tone(
         hue: 200 / 360,
         saturation: 0.60,
@@ -78,7 +71,6 @@ enum CreditType: String {
         case .collaboration: Self.collaborationColor
         case .refs: Self.refsColor
         case .director: Self.directorColor
-        // Shares the director tone: both are technical credits with no page of their own.
         case .engineer: Self.directorColor
         case .creditedArtists: Self.creditedArtistsColor
         }
@@ -96,7 +88,6 @@ enum CreditType: String {
         }
     }
 
-    /// Spoken form for VoiceOver — the abbreviated visual label reads poorly.
     var accessibilityLabel: String {
         switch self {
         case .featuring: "Featuring"

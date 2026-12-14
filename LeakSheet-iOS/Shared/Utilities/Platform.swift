@@ -6,14 +6,8 @@ import AppKit
 import UIKit
 #endif
 
-// The whole cross-platform shim surface. Everything else in the app is either
-// already portable or forks inside a file that was platform-specific anyway.
-// See DECISIONS.md::Platform.swift::shim-surface.
-
 // MARK: - Clipboard
 
-/// Clipboard access. tvOS has no pasteboard, so it is a no-op there (and the
-/// tvOS URL screen has no Paste button).
 enum Pasteboard {
     static var string: String? {
         #if canImport(AppKit)
@@ -37,10 +31,6 @@ enum Pasteboard {
 
 // MARK: - Platform image
 
-/// Wraps a `CGImage` in the platform's image class. The app's image pipeline is
-/// `CGImage` end to end; this exists solely for `MPMediaItemArtwork`, whose
-/// request handler is `TARGET_OS_IPHONE`-forked in the MediaPlayer headers.
-/// `nonisolated` because the artwork handler runs on an arbitrary thread.
 nonisolated func platformImage(_ cgImage: CGImage) -> PlatformImage {
     #if canImport(AppKit)
     NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
@@ -58,8 +48,6 @@ typealias PlatformImage = UIImage
 // MARK: - View modifiers
 
 extension View {
-    /// URL-entry keyboard traits. macOS has no software keyboard, so these
-    /// modifiers don't exist there.
     func urlFieldTraits() -> some View {
         #if os(macOS)
         self
@@ -71,8 +59,6 @@ extension View {
         #endif
     }
 
-    /// Pointer hover highlight. Only macOS has a persistent cursor; elsewhere this is
-    /// not a modifier at all, so rows don't allocate hover state nothing reads.
     @ViewBuilder
     func rowHoverHighlight() -> some View {
         #if os(macOS)

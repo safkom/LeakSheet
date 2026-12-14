@@ -1,7 +1,5 @@
 import Foundation
 
-/// Canonicalizes tracker URLs so variants of one tracker compare equal, as the backend's
-/// `_normalize_url` does: see DECISIONS.md::TrackerURLNormalizer.swift::mirrors-backend
 nonisolated enum TrackerURLNormalizer {
     static func normalize(_ raw: String) -> String {
         var input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -11,7 +9,6 @@ nonisolated enum TrackerURLNormalizer {
         if !lower.hasPrefix("http://") && !lower.hasPrefix("https://") {
             input = "https://" + input
         }
-        // urlparse drops tab/CR/LF anywhere in the URL; a host or id broken by one still names the tracker.
         input.unicodeScalars.removeAll { $0 == "\t" || $0 == "\r" || $0 == "\n" }
 
         guard var components = URLComponents(string: input), let host = components.host?.lowercased() else {
@@ -36,7 +33,6 @@ nonisolated enum TrackerURLNormalizer {
         return components.url?.absoluteString ?? input
     }
 
-    // Mirrors backend SHEET_ID_PATTERN: see DECISIONS.md::TrackerURLNormalizer.swift::mirrors-backend
     private static func sheetPagePath(inPath path: String) -> String? {
         let pattern = /docs\.google\.com\/spreadsheets(?:\/u\/\d+)?\/d\/(e\/)?([A-Za-z0-9_-]+)/
         guard let match = ("docs.google.com" + path).firstMatch(of: pattern) else { return nil }

@@ -863,3 +863,27 @@ the content-derived shape.
 `Song.withFilteredVersions` returns a copy with the kept versions and carries the unfiltered set in
 `unfilteredVersions`, so a row can still expand to every version and the detail sheet can
 queue the whole song. `unfilteredVersions` is not in `CodingKeys`. It is `nonisolated` because the filter pipeline runs off the main actor.
+
+## DesignTokens.swift::adaptive-isolation — colours resolve off the main actor
+
+`Color.adaptive` is `nonisolated` and builds both platform colours before the dynamic
+provider, so the provider closure captures plain values. SwiftUI resolves colours off the
+main actor, where a provider inferred as MainActor-isolated would trap. The `tone`
+palette entries are text on a low-opacity wash of themselves; their dark brightness
+is too light for a white page, so the light appearance keeps the hue and lowers brightness.
+
+## Platform.swift::platform-image — nonisolated artwork bridge
+
+`platformImage(_:)` is `nonisolated` because `MPMediaItemArtwork`'s request handler runs on
+an arbitrary thread. `Pasteboard` reads nil and copies nothing on tvOS, which has no pasteboard.
+
+## Telemetry.swift::failed-request-codes — only 520 and up
+
+`failedRequestStatusCodes` starts at 520: the API's own 5xx are upstream outages it already
+logs, while Cloudflare's 52x origin errors are visible from the client alone. Debug builds do
+not start the SDK.
+
+## MiscLinkClassifier.swift::youtube-id — the id alphabet is checked
+
+A YouTube id goes into the embed URL's path, so it must be 6 to 20 ASCII letters, digits, `_`
+or `-`: anything else could steer the embed to another youtube.com page.

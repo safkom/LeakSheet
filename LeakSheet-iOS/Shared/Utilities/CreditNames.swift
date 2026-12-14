@@ -1,15 +1,11 @@
 import Foundation
 
-/// Splits a credit field ("Producers", "Featuring") into individual artist names.
 nonisolated enum CreditNames {
-    /// Removed case-insensitively from the start of each part; longer ones first.
     private static let prefixes = ["prod. by", "prod.", "feat.", "ft."]
     private static let placeholder = "???"
 
     static func split(_ raw: String?) -> [String] {
         guard let raw, !raw.isEmpty else { return [] }
-        // shortcut: a comma inside a name ("Tyler, The Creator") splits it; upgrade with a
-        // known-names list if users hit it.
         var parts = raw.split(whereSeparator: { ",&+/;".contains($0) }).map(String.init)
         parts = parts.flatMap { splitOn($0, separator: " x ") }
         return parts.compactMap { part in
@@ -18,7 +14,6 @@ nonisolated enum CreditNames {
         }
     }
 
-    /// Identity of a name for indexing: case and punctuation don't count.
     static func key(_ name: String) -> String {
         Song.nameKey(name)
     }
