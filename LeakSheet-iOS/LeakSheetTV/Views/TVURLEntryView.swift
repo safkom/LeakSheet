@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Paste-a-URL parity with the phone, via the tvOS on-screen keyboard.
-/// There is deliberately no Paste button: UIPasteboard is unavailable on tvOS,
-/// so it would be a dead control.
 struct TVURLEntryView: View {
     @Environment(RecentTrackersManager.self) private var recents
 
@@ -54,8 +51,6 @@ struct TVURLEntryView: View {
         }
     }
 
-    /// The phone shows byte counts here; ten feet away that's unreadable, so
-    /// tvOS shows the phase only.
     private var phaseLabel: String {
         switch loader.loadPhase {
         case .readingCache: "Checking local copy…"
@@ -67,7 +62,6 @@ struct TVURLEntryView: View {
     }
 
     private func open() async {
-        // Same normalisation the phone applies to a hand-entered URL.
         let normalized = TrackerURLNormalizer.normalize(loader.url)
         if let artist = await loader.load(normalized, recents: recents) {
             path.append(.artist(artist, notice: loader.staleNotice))

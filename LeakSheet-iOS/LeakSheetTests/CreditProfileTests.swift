@@ -16,8 +16,6 @@ struct CreditProfileTests {
         return v
     }
 
-    /// Synthetic tracker: "Test Artist" features on four versions, so the sheet's own
-    /// artist is recognised; "Maker" produces across two eras.
     private func artist() throws -> Artist {
         let json: [String: Any] = [
             "name": "Test Artist", "slug": "test-artist",
@@ -110,7 +108,6 @@ struct CreditProfileTests {
 
         let maker = try #require(profile("maker", .producer, a))
         #expect(maker.collaborators.first { $0.ref.key == "other" }?.sharedVersions == 1)
-        // The sheet's artist and the page's own name never appear as collaborators.
         #expect(!maker.collaborators.contains { $0.ref.key == "test artist" || $0.ref.key == "maker" })
     }
 

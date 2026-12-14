@@ -22,9 +22,6 @@ private struct Vectors: Decodable {
     }
 }
 
-/// Replays Fixtures/stream_links.json, which tests/parse/test_link_rule_contract.py builds from
-/// the backend's own resolver and normalizer: a rule the two sides read differently fails here.
-/// The known differences are pinned both ways, so closing one also fails until it is moved.
 struct LinkRuleContractTests {
     private final class BundleToken {}
 

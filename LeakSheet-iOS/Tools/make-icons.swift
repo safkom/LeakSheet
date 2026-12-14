@@ -1,17 +1,5 @@
 #!/usr/bin/env swift
 // swiftlint:disable file_length
-// A script run as `xcrun swift Tools/make-icons.swift` must be one file.
-//
-// Regenerates every app icon for iOS, macOS and tvOS from one geometric source.
-// Run from the repo's LeakSheet-iOS directory:
-//
-//     xcrun swift Tools/make-icons.swift
-//
-// Idempotent: it rewrites the PNGs and the Contents.json files every time.
-//
-// The mark is a water droplet (a "leak") with a music note: the flanks meet the round
-// body at its true tangent points, the highlight is clipped to the droplet, and the
-// note is punched out of the same path (a separate layer on tvOS, for parallax).
 
 import CoreGraphics
 import CoreText
@@ -39,7 +27,6 @@ struct RGB {
 enum Variant {
     case light, dark, tinted
 
-    /// Opaque background. App icons must never be transparent.
     var background: RGB {
         switch self {
         case .light: .hex(0xF2F7F7)
@@ -48,7 +35,6 @@ enum Variant {
         }
     }
 
-    /// Droplet body gradient, top to bottom.
     var bodyTop: RGB {
         switch self {
         case .light, .dark: .hex(0x7FE3DC)
@@ -69,19 +55,11 @@ enum Variant {
 private enum G {
     static let canvas: CGFloat = 1024
 
-    /// Circle forming the droplet's round body.
     static let center = CGPoint(x: 512, y: 404)
     static let radius: CGFloat = 300
-    /// The tip. Its distance from the centre (512) must exceed the radius.
     static let apex = CGPoint(x: 512, y: 916)
 }
 
-/// The droplet: two straight flanks running from the apex to the circle's true
-/// tangent points, then the major arc between them.
-///
-/// With `d = |apex − center|` and `γ = acos(R/d)`, the tangent points sit at
-/// `β ∓ γ` where `β` is the direction from centre to apex. Because those are the
-/// actual tangent points, each flank meets the arc with a continuous tangent.
 func dropletPath() -> CGPath {
     let c = G.center, a = G.apex, r = G.radius
     let d = hypot(a.x - c.x, a.y - c.y)
@@ -98,8 +76,6 @@ func dropletPath() -> CGPath {
     let path = CGMutablePath()
     path.move(to: a)
     path.addLine(to: tangent)
-    // Clockwise from the right tangent point sweeps the major arc, around the
-    // bottom, to the left tangent point at `beta + gamma`.
     path.addArc(
         center: c,
         radius: r,
@@ -111,15 +87,7 @@ func dropletPath() -> CGPath {
     return path
 }
 
-/// The music note as SEPARATE head, stem and flag paths.
-///
-/// They must stay separate rather than being one compound path: the flag is
-/// authored in the opposite winding direction to the CG-generated ellipse and
-/// rounded rect, so a single non-zero fill cancels where the flag crosses the
-/// stem and leaves a hairline. Filling each component on its own makes the
-/// result their union regardless of winding.
 func noteComponents() -> [CGPath] {
-    // Head — an ellipse tilted the way a notehead is engraved.
     let head = CGMutablePath()
     head.addEllipse(
         in: CGRect(x: -104, y: -76, width: 208, height: 152),
@@ -134,9 +102,6 @@ func noteComponents() -> [CGPath] {
         cornerHeight: 18
     )
 
-    // Flag — sweeps right and down off the stem's top, then returns along a
-    // shallower curve so the shape stays a solid hook rather than a sliver.
-    // Starts inside the stem so the two never share a coincident edge.
     let flag = CGMutablePath()
     flag.move(to: CGPoint(x: 518, y: 698))
     flag.addCurve(
@@ -191,8 +156,6 @@ func fillGradient(_ ctx: CGContext, in rect: CGRect, from top: RGB, to bottom: R
     )
 }
 
-/// Scales the 1024-reference geometry so it sits centred in `size`, occupying
-/// `inset` of the smaller dimension.
 func markTransform(size: CGSize, coverage: CGFloat = 1.0) -> CGAffineTransform {
     let s = min(size.width, size.height) / G.canvas * coverage
     return CGAffineTransform(translationX: (size.width - G.canvas * s) / 2,
@@ -200,9 +163,6 @@ func markTransform(size: CGSize, coverage: CGFloat = 1.0) -> CGAffineTransform {
         .scaledBy(x: s, y: s)
 }
 
-/// The droplet body, with the note punched out of it, plus the
-/// clipped highlight. `drawNoteAsHole == false` omits the note entirely (the
-/// tvOS layer stack draws it on its own layer instead).
 func drawMark(
     _ ctx: CGContext,
     size: CGSize,
@@ -212,11 +172,6 @@ func drawMark(
 ) {
     let droplet = dropletPath().copy(using: [transform])!
 
-    // Punched inside a transparency layer rather than filled even-odd against
-    // the droplet: the note's own head, stem and flag OVERLAP each other, and
-    // even-odd would fill those overlaps back in, leaving notches where the
-    // stem meets the head and the flag. destinationOut removes the note's
-    // non-zero-winding union, so the hole is exactly the note's silhouette.
     ctx.beginTransparencyLayer(auxiliaryInfo: nil)
 
     ctx.saveGState()
@@ -241,7 +196,6 @@ func drawMark(
     drawHighlight(ctx, droplet: droplet, transform: transform)
 }
 
-/// Specular highlight, clipped to the silhouette so it can never spill outside it.
 func drawHighlight(_ ctx: CGContext, droplet: CGPath, transform: CGAffineTransform) {
     ctx.saveGState()
     ctx.addPath(droplet)
@@ -261,8 +215,6 @@ func drawHighlight(_ ctx: CGContext, droplet: CGPath, transform: CGAffineTransfo
 
 // MARK: - Whole-icon renderers
 
-/// Full-bleed square icon: opaque background + mark. Used for iOS and as the
-/// source for the macOS inset art.
 func renderSquare(size: Int, variant: Variant) -> CGImage {
     let ctx = makeContext(width: size, height: size)
     let rect = CGRect(x: 0, y: 0, width: size, height: size)
@@ -274,15 +226,12 @@ func renderSquare(size: Int, variant: Variant) -> CGImage {
     return ctx.makeImage()!
 }
 
-/// macOS icons are not full-bleed: the artwork is an 824-point rounded square
-/// centred in a 1024 canvas, with the surrounding margin left for its shadow.
 func renderMac(size: Int, variant: Variant) -> CGImage {
     let ctx = makeContext(width: size, height: size)
     let scale = CGFloat(size) / 1024
     let art = CGRect(x: 100 * scale, y: 100 * scale, width: 824 * scale, height: 824 * scale)
     let radius = 185.4 * scale
 
-    // Shadow lives entirely inside the 100-point margin.
     ctx.saveGState()
     ctx.setShadow(
         offset: CGSize(width: 0, height: -10 * scale),
@@ -305,8 +254,6 @@ func renderMac(size: Int, variant: Variant) -> CGImage {
     return ctx.makeImage()!
 }
 
-/// One layer of the tvOS parallax stack. Layers must be drawn separately —
-/// slicing a flat render would not parallax.
 enum TVLayer: String, CaseIterable {
     case back = "Back", middle = "Middle", front = "Front"
 }
@@ -314,13 +261,10 @@ enum TVLayer: String, CaseIterable {
 func renderTVLayer(_ layer: TVLayer, width: Int, height: Int, variant: Variant = .dark) -> CGImage {
     let ctx = makeContext(width: width, height: height)
     let rect = CGRect(x: 0, y: 0, width: width, height: height)
-    // The mark is sized off the SHORT edge and centred, so a 400×240 icon and a
-    // 1280×768 one show the same composition.
     let transform = markTransform(size: rect.size, coverage: 0.78)
 
     switch layer {
     case .back:
-        // Opaque background layer with a soft vertical gradient.
         ctx.setFillColor(color(variant.background))
         ctx.fill(rect)
         ctx.saveGState()
@@ -342,11 +286,9 @@ func renderTVLayer(_ layer: TVLayer, width: Int, height: Int, variant: Variant =
         ctx.restoreGState()
 
     case .middle:
-        // Droplet body only — no note, so the note layer above can move over it.
         drawMark(ctx, size: rect.size, variant: variant, transform: transform, drawNoteAsHole: false)
 
     case .front:
-        // Note, in the background colour, so flat it reads as a cut-out.
         ctx.setFillColor(color(variant.background))
         for component in noteComponents() {
             ctx.addPath(component.copy(using: [transform])!)
@@ -357,8 +299,6 @@ func renderTVLayer(_ layer: TVLayer, width: Int, height: Int, variant: Variant =
     return ctx.makeImage()!
 }
 
-/// Top Shelf: a wide banner, not the square icon letterboxed. Droplet left of
-/// centre with the wordmark beside it.
 func renderTopShelf(width: Int, height: Int) -> CGImage {
     let variant = Variant.dark
     let ctx = makeContext(width: width, height: height)
@@ -395,10 +335,7 @@ func renderTopShelf(width: Int, height: Int) -> CGImage {
         .concatenating(CGAffineTransform(translationX: markRect.minX, y: markRect.minY))
     drawMark(ctx, size: markRect.size, variant: variant, transform: transform)
 
-    // Wordmark.
     let fontSize = CGFloat(height) * 0.17
-    // CoreText's own attribute keys — the `.font` / `.foregroundColor`
-    // NSAttributedString.Key constants ship with AppKit/UIKit, not Foundation.
     let font = CTFontCreateWithName("SFProDisplay-Semibold" as CFString, fontSize, nil)
     let attrs: CFDictionary = [
         kCTFontAttributeName as String: font,
@@ -455,24 +392,18 @@ let info: [String: Any] = ["author": "xcode", "version": 1]
 let appIconSet = "LeakSheet/Assets.xcassets/AppIcon.appiconset"
 print("iOS + macOS → \(appIconSet)")
 
-// Clear the old hand-drawn PNGs so a stale file can't survive a rename.
 for stale in (try? FileManager.default.contentsOfDirectory(atPath: appIconSet)) ?? [] where stale.hasSuffix(".png") {
     try? FileManager.default.removeItem(atPath: "\(appIconSet)/\(stale)")
 }
 
 var appIconImages: [[String: Any]] = []
 
-// The old catalog had this backwards: the file named "light" carried the DARK
-// background and was the default entry, and the "dark" one was white.
 for (variant, name, appearances) in [
     (Variant.light, "AppIcon-light", [] as [[String: String]]),
     (.dark, "AppIcon-dark", [["appearance": "luminosity", "value": "dark"]]),
     (.tinted, "AppIcon-tinted", [["appearance": "luminosity", "value": "tinted"]])
 ] {
     write(renderSquare(size: 1024, variant: variant), to: "\(appIconSet)/\(name).png")
-    // No "scale" key: its absence is what marks this as the modern single-size
-    // iOS app icon. With it, actool treats the entry as a legacy sized slot and
-    // warns that the 1024, 60@2x, 76@2x and 83.5@2x icons are all missing.
     var entry: [String: Any] = [
         "filename": "\(name).png",
         "idiom": "universal",
@@ -504,7 +435,6 @@ writeJSON(["images": appIconImages, "info": info], to: "\(appIconSet)/Contents.j
 let brand = "LeakSheetTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
 print("tvOS → \(brand)")
 
-/// One `.imagestack` with its three `.imagestacklayer`s.
 func writeImageStack(named name: String, at base: String, width: Int, height: Int) {
     let stack = "\(base)/\(name).imagestack"
     var layerRefs: [[String: String]] = []
@@ -526,10 +456,6 @@ func writeImageStack(named name: String, at base: String, width: Int, height: In
         layerRefs.append(["filename": "\(layer.rawValue).imagestacklayer"])
     }
 
-    // `layers` is ordered FRONT to BACK. actool requires the last entry — the
-    // backmost layer — to be a fully opaque bitmap, so this must be reversed
-    // from the natural back-to-front drawing order.
-    // Array(...) matters: JSONSerialization cannot serialize a ReversedCollection.
     writeJSON(["info": info, "layers": Array(layerRefs.reversed())], to: "\(stack)/Contents.json")
 }
 
@@ -565,7 +491,6 @@ writeJSON([
     "info": info
 ], to: "\(brand)/Contents.json")
 
-// tvOS needs its own accent colour; it does not share the iOS catalog.
 writeJSON([
     "colors": [[
         "color": [

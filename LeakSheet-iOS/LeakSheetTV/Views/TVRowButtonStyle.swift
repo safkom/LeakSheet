@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Row-shaped focus style. `.card` is right for tiles but far too heavy for a
-/// dense list row, and tvOS has no hover state to fall back on — focus is the
-/// only affordance, so it has to be unmistakable.
 struct TVRowButtonStyle: ButtonStyle {
     @Environment(\.isFocused) private var isFocused
 

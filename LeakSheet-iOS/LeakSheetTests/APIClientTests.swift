@@ -4,11 +4,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// APIClient networking tests via a URLProtocol stub — the ETag/304 flow,
-/// raw-data threading, and cold-load progress events.
-///
-/// Serialized: every test swaps the shared `StubProtocol.handler`, so
-/// parallel execution would race on it.
 @Suite(.serialized)
 struct APIClientTests {
     @Test func `custom server url needs http scheme and host`() {
@@ -19,7 +14,6 @@ struct APIClientTests {
         }
     }
 
-    /// URLProtocol stub: each test registers a handler keyed by request.
     nonisolated final class StubProtocol: URLProtocol {
         nonisolated(unsafe) static var handler: (@Sendable (URLRequest) -> (HTTPURLResponse, Data))?
 
@@ -139,8 +133,6 @@ extension APIClientTests {
 
         #expect(accept?.contains("application/x-ndjson") == true)
         #expect(result.artist.slug == "test")
-        // The payload's terminating newline is not part of the artist bytes,
-        // which are cached verbatim.
         #expect(result.rawData == Self.artistBody)
         #expect(result.etag == "8c6f587cdeec162e")
         #expect(phases.contains(.server(message: "Parsing Unreleased (11.8 MB)", done: nil, total: nil)))
@@ -191,9 +183,6 @@ extension APIClientTests {
     }
 }
 
-/// Records synchronously in the callback. The old actor recorder hopped
-/// through unstructured Tasks and a 50 ms sleep, which a loaded CI machine
-/// could outrun.
 private nonisolated final class ProgressRecorder: Sendable {
     private let storage = Mutex<[APIClient.LoadPhase]>([])
     var phases: [APIClient.LoadPhase] { storage.withLock { $0 } }

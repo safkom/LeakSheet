@@ -30,13 +30,12 @@ private nonisolated let shapeIndices = [0, 1, 2, 3, 4]
 
 @MainActor
 struct VersionOwnerTests {
-    // Each row: the fresh wire's song, with a version whose own name no longer equals it.
     private static let shapes: [(song: String, version: String)] = [
-        ("Moon Tape", ver("Nova Vale - Moon Tape", link: pillows + "a1")),  // joined prefix
-        ("Glass House", ver("???", link: pillows + "a2")),  // renamed placeholder
-        ("Neon Sign", ver("💿 Neon Sign", link: pillows + "a3")),  // symbol stripped
-        ("Dune", ver("Dune [OG]", tag: "OG", link: pillows + "a4")),  // tag moved
-        ("Dune Two", ver("Dune Two [Clean] [V2]", tag: "V2, Clean", link: pillows + "a5"))  // second tag
+        ("Moon Tape", ver("Nova Vale - Moon Tape", link: pillows + "a1")),
+        ("Glass House", ver("???", link: pillows + "a2")),
+        ("Neon Sign", ver("💿 Neon Sign", link: pillows + "a3")),
+        ("Dune", ver("Dune [OG]", tag: "OG", link: pillows + "a4")),
+        ("Dune Two", ver("Dune Two [Clean] [V2]", tag: "V2, Clean", link: pillows + "a5"))
     ]
 
     private func tracker() throws -> Artist {
@@ -51,7 +50,6 @@ struct VersionOwnerTests {
         let version = owning.versions[0]
         let owner = try #require(resolver.owners[version.ownerKey(era: "Era")])
         #expect(owner.baseName == owning.baseName)
-        // Favourite paths: the same keys the song row uses.
         let viaVersion = FavouritesManager.favouriteKeys(
             forVersion: version, siblings: owner.discriminators, baseName: owner.baseName, identity: "t", eraName: "Era"
         )
@@ -83,7 +81,6 @@ struct HistoryShapeMigrationTests {
     private let when = Date(timeIntervalSince1970: 1_000_000)
     private let wrapped = "https://www.google.com/url?q=" + pillows + "g1&sa=D"
 
-    // Fresh wire.
     private func tracker() throws -> (Artist, [String: SongVersion]) {
         let versions = [
             "og": SongVersion(name: "Moon Tape", versionTag: "OG", links: [pillows + "h1"]),
@@ -123,7 +120,6 @@ struct HistoryShapeMigrationTests {
             #expect(migrated.plays["t"]?[key(fresh)]?.count == 3, "\(label)")
             #expect(migrated.plays["t"]?[old] == nil || old == key(fresh), "\(label)")
             #expect(migrated.recent.map(\.id) == ["t::" + key(fresh)], "\(label)")
-            // Idempotent.
             let again = ListeningHistory.migrating(migrated, with: SongResolver(artist: artist), artistSlug: "t")
             #expect(again.plays == migrated.plays, "\(label)")
             #expect(again.recent.map(\.id) == migrated.recent.map(\.id), "\(label)")

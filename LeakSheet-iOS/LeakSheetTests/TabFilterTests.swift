@@ -4,9 +4,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Tab-mode routing through the filter pipeline (2026-07-17): a selected
-/// TabSection's entries flow into `miscResults` so the existing misc list
-/// UI renders every parsed tab.
 struct TabModeFilterTests {
     private func entry(_ name: String, era: String = "Era 1", tab: String, row: Int = 0) -> MiscEntry {
         MiscEntry(
@@ -59,7 +56,6 @@ struct TabModeFilterTests {
     }
 }
 
-/// Worst Of filter (2026-07-18): mirrors Best Of for the 🗑 badge.
 struct WorstOfFilterTests {
     private func artist() -> Artist {
         let good = SongVersion(
@@ -121,8 +117,6 @@ struct WorstOfFilterTests {
     }
 }
 
-/// Best Of, Worst Of and Grails on a tab: a filter with no matching entry shows an
-/// empty tab, never the unfiltered list.
 struct TabBadgeFilterTests {
     private func names(_ entries: [String], _ configure: (inout FilterState) -> Void) -> [String] {
         let tab = TabSection(

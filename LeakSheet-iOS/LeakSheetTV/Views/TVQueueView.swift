@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The queue. Rows can't be swiped or long-pressed on tvOS, so each carries an
-/// explicit Remove button beside the play action.
 struct TVQueueView: View {
     @Environment(PlayerViewModel.self) private var player
     @Environment(\.dismiss) private var dismiss

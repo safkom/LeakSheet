@@ -3,7 +3,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// The library read is the expensive part of Explore: one read per process, shared by callers.
 @MainActor
 @Suite(.serialized)
 struct MusicLibraryServiceTests {

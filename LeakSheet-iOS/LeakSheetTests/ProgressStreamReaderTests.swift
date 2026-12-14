@@ -3,8 +3,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// The streamed cold parse from POST /sheet: progress lines, an artist
-/// header, then the artist JSON. Network chunks split it anywhere.
 struct ProgressStreamReaderTests {
     private static let payload = Data(#"{"name":"Test","slug":"test","eras":[]}"#.utf8)
 
@@ -47,8 +45,6 @@ struct ProgressStreamReaderTests {
         #expect(payload == Self.payload + Data([0x0A]))
     }
 
-    /// Every split point, including inside the multi-byte "—" and exactly on a
-    /// newline, must decode to the same events and bytes.
     @Test func `any split into two chunks gives the same result`() {
         for cut in 1..<Self.stream.count {
             let (events, payload) = Self.read([
@@ -74,9 +70,6 @@ struct ProgressStreamReaderTests {
         #expect(payload.isEmpty)
     }
 
-    /// A header this client can't decode is skipped like any unknown line, so
-    /// the payload behind it has no newline for megabytes. That must end as a
-    /// failure, not an ever-growing buffer rescanned on every chunk.
     @Test func `a payload behind an unreadable header fails instead of buffering`() {
         let header = Data(#"{"type":"artist","bytes":200000}"#.utf8) + Data([0x0A])
         let body = Data(repeating: UInt8(ascii: "a"), count: ProgressStreamReader.maxLineBytes + 1)

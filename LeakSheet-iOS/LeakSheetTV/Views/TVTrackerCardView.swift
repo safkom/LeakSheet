@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// A focusable tracker tile, used by both Browse and Recents.
-/// `.buttonStyle(.card)` gives the standard tvOS focus lift and parallax for
-/// free — there is no hover or pointer here, focus IS the selection model.
 struct TVTrackerCardView: View {
     let title: String
     var subtitle: String?

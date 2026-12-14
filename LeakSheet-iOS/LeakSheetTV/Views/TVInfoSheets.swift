@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Full tracker stats breakdown — the tvOS counterpart of TrackerStatsSheet.
 struct TVStatsView: View {
     let artist: Artist
     let stats: ArtistViewModel.Stats
@@ -16,8 +15,6 @@ struct TVStatsView: View {
             ("Full HQ", stats.fullHQ)
         ]
         if let stats = artist.trackerStats {
-            // Every TrackerStats field is optional — a tracker that doesn't
-            // publish a given count should show no row rather than a zero.
             let optional: [(String, Int?)] = [
                 ("OG files", stats.ogFiles),
                 ("Stem bounces", stats.stemBounces),
@@ -68,7 +65,6 @@ struct TVStatsView: View {
     }
 }
 
-/// Badge glossary — the tvOS counterpart of BadgeLegendSheet.
 struct TVBadgeLegendView: View {
     @Environment(\.dismiss) private var dismiss
 

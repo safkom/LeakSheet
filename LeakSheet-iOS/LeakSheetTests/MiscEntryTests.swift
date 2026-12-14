@@ -4,12 +4,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Content-tab groups must read in the artist's own era order.
-///
-/// Grouping alone emitted groups in sheet-row order, which put whatever the
-/// tab listed first at the top: on the Ye Misc tab that was "Opt Archive",
-/// "Twitter" and "Pierre-Louis Auvray" — 4 entries of 747, each a source name
-/// the sheet happened to put in its Era column — above every real era.
 @Suite("Tab entry identity")
 struct MiscEntryIdentityTests {
     private func beat(_ row: Int?) -> MiscEntry {
@@ -22,9 +16,6 @@ struct MiscEntryIdentityTests {
 
     @Test("identical rows keep distinct ids")
     func identicalRowsAreDistinct() {
-        // The Ye Stems tab lists ten entries called "Beat 1" in one era with
-        // no date. ForEach keeps only the first row per duplicate id, so 458
-        // of its 1,721 rows never rendered while the stats bar counted them.
         let rows = (0..<10).map { beat($0) }
         #expect(Set(rows.map(\.id)).count == 10)
     }
@@ -77,7 +68,6 @@ struct MiscEraGroupingTests {
             entries, eraOrder: ["Graduation"]
         )
         #expect(groups.map(\.eraName) == ["Graduation", "Twitter", "Opt Archive"])
-        // Nothing may be dropped — these are real entries, just not eras.
         #expect(groups.flatMap(\.entries).count == 3)
     }
 

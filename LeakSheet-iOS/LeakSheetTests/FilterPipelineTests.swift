@@ -4,8 +4,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Tests for ArtistViewModel.computeContent — the pure, off-main filter
-/// pipeline behind the Best Of / Recent / No Snippets / Misc chips and search.
 struct FilterPipelineTests: FilterPipelineFixture {
     // MARK: - Eras branch
 
@@ -23,17 +21,16 @@ struct FilterPipelineTests: FilterPipelineFixture {
         #expect(eraA.era.name == "Era A")
         #expect(eraA.songs.count == 1)
         #expect(eraA.songs[0].baseName == "Starred Song")
-        // Only the starred version survives inside the song
         #expect(eraA.songs[0].versions.count == 1)
         #expect(eraA.songs[0].versions[0].badge == "best")
     }
 
     @Test func `noSnippets drops snippet versions and empty songs`() {
         let content = compute(FilterState(noSnippets: true))
-        #expect(content.eras.count == 1)  // Era B had only a snippet
+        #expect(content.eras.count == 1)
         let eraA = content.eras[0]
         #expect(eraA.songs.count == 2)
-        #expect(eraA.songs[0].versions.count == 1)  // V2 snippet dropped
+        #expect(eraA.songs[0].versions.count == 1)
     }
 
     @Test func `era stats stay unfiltered under filters`() {
@@ -54,7 +51,7 @@ struct FilterPipelineTests: FilterPipelineFixture {
         let byName = compute(FilterState(query: "plain"))
         #expect(byName.searchResults.count == 1)
         #expect(byName.searchResults[0].song.baseName == "Plain Song")
-        #expect(byName.eras.isEmpty)  // search branch doesn't compute eras
+        #expect(byName.eras.isEmpty)
 
         let byAlt = compute(FilterState(query: "alias one"))
         #expect(byAlt.searchResults.count == 1)
@@ -73,8 +70,6 @@ struct FilterPipelineTests: FilterPipelineFixture {
     }
 
     @Test func `prebuilt search index ranks identically to inline scoring`() {
-        // The precomputed haystack must produce byte-identical results to the
-        // inline scorer (`compute` uses no index) for every query.
         let idx = ArtistViewModel.Precomputed(artist: artist).searchIndex
         for query in ["song", "plain", "starred song", "alias one", "guest"] {
             let state = FilterState(query: query)
@@ -91,11 +86,9 @@ struct FilterPipelineTests: FilterPipelineFixture {
     @Test func `recents sort newest first and index streamable playback`() {
         let content = compute(FilterState(recents: true))
         #expect(content.recentResults.count == 4)
-        // 04/01 > 03/20 > 02/10 > 01/15
         #expect(content.recentResults[0].version.name == "Snippet Only")
         #expect(content.recentResults[3].version.name == "Starred Song")
 
-        // All fixture versions are streamable → indices align 1:1
         #expect(content.recentPlaybackItems.count == 4)
         for (idx, result) in content.recentResults.enumerated() {
             #expect(content.recentStreamIndex[result.id] == idx)
@@ -103,8 +96,6 @@ struct FilterPipelineTests: FilterPipelineFixture {
     }
 
     @Test func `a preview-only version still reaches recents`() {
-        // leak/file date wins when present; a preview-only version has neither
-        // and used to be skipped outright, so snippets never showed in Recents.
         let previewOnly = song("Preview Only", versions: [
             version("Preview Only", leakDate: nil, previewDate: "05/01/2024")
         ])
@@ -136,7 +127,6 @@ struct FilterPipelineTests: FilterPipelineFixture {
         }
         #expect(total == 4)
     }
-
 }
 
 // MARK: - Leak-date parsing (2026-07-20 review)

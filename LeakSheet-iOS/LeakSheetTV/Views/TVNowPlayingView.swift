@@ -1,9 +1,6 @@
 import AVKit
 import SwiftUI
 
-/// Full-screen player. Video uses AVKit's SwiftUI `VideoPlayer` against the
-/// same shared AVPlayer the audio path drives, so there is no second player to
-/// keep in sync and no UIKit bridge to maintain.
 struct TVNowPlayingView: View {
     @Environment(PlayerViewModel.self) private var player
     @Environment(\.dismiss) private var dismiss
@@ -60,8 +57,6 @@ struct TVNowPlayingView: View {
         .padding(60)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.lsBackground)
-        // The remote's dedicated play/pause button already reaches
-        // MPRemoteCommandCenter; this covers the in-app case while focused.
         .onPlayPauseCommand { player.togglePlay() }
         .onExitCommand { dismiss() }
         .sheet(isPresented: $showQueue) { TVQueueView() }

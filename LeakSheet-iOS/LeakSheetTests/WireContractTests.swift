@@ -3,8 +3,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Decodes Fixtures/contract.json, which tests/parse/test_wire_contract.py builds from the
-/// API's real serializer: a field the backend renames or drops fails here and there.
 struct WireContractTests {
     private final class BundleToken {}
 

@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// The song detail screen. On iOS this information is split between a
-/// description sheet, a swipe action set and a context menu; tvOS has none of
-/// those affordances, so it all lands here as explicit focusable buttons.
 struct TVSongDetailView: View {
     let payload: SongDetailPayload
 
@@ -17,13 +14,10 @@ struct TVSongDetailView: View {
         _selected = State(initialValue: payload.version)
     }
 
-    /// Every version, not just those the artist screen's filter kept (as on iOS).
     private var versions: [SongVersion] {
         payload.song?.allVersions ?? [payload.version]
     }
 
-    /// Same fallback the iOS detail sheet uses: a payload built from a saved
-    /// favourite may have no slug, so derive one from the artist name.
     private var slug: String {
         payload.artistSlug ?? payload.artistName.slugified
     }
@@ -86,8 +80,6 @@ struct TVSongDetailView: View {
     private var actions: some View {
         HStack(spacing: 16) {
             Button {
-                // The song's versions as a list, as the iOS sheet plays them: an era context
-                // of one song would roll straight into the next era.
                 let streamable = versions.filter(\.isStreamable)
                 let items = streamable.map {
                     PlaybackListItem(
@@ -130,8 +122,6 @@ struct TVSongDetailView: View {
                 )
             }
 
-            // No browser and no WebKit on tvOS — links hand off by QR instead
-            // of being dead controls.
             if let link = selected.links?.first, let url = URL(string: link) {
                 Button {
                     qrItem = QRItem(url: url, title: selected.name)

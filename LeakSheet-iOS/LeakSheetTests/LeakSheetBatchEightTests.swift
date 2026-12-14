@@ -12,14 +12,12 @@ private func make(
 // MARK: - Placeholder mirror
 
 struct PlaceholderMirrorTests {
-    /// Copy of the backend's `_PLACEHOLDER_BASE_NAMES` (leaksheet/parser.py): the sets must stay equal.
     @Test func `the placeholder set equals the backend's`() {
         #expect(Song.placeholderBaseNames == [
             "???", "??", "?", "unknown", "untitled", "tba", "n/a", "multiple unknown"
         ])
     }
 
-    /// Every spelling `_is_placeholder_name` accepts or refuses (tests/unit/test_song_identity.py).
     @Test(arguments: [
         ("???", true), ("??", true), ("?", true), ("????", true), ("Unknown", true), ("UNTITLED", true),
         ("TBA", true), ("N/A", true), ("Multiple Unknown", true),
@@ -166,7 +164,6 @@ struct VocabularyCorpusTests {
         ("Confirmed", .confirmed), ("Self-Bounce", .stem), ("Instrumental", .beatonly),
         ("Questionable", .rumored), ("Incomplete", .partial), ("Incomplete (Unofficial)", .partial),
         ("Master File", .ogfile), ("Multiple", .conflicting), ("Vocals Only", .stem),
-        // Unchanged neighbours.
         ("OG File", .ogfile), ("Full", .full), ("Tagged", .tagged), ("Snippet", .snippet), ("Cut", .partial),
         ("Lost", .unavailable), ("Conflicting Sources", .conflicting), ("N/A", .notAvailable),
         ("Rumored", .rumored), ("Rumoured", .rumored)
@@ -238,8 +235,6 @@ private struct BaseNameVectors: Decodable {
     enum CodingKeys: String, CodingKey { case descriptiveTags = "descriptive_tags", vectors }
 }
 
-/// Replays Fixtures/base_names.json, which tests/parse/test_base_name_contract.py builds from the
-/// backend's grouping code: a name the two sides derive differently fails here.
 struct DerivedBaseNameContractTests {
     private final class BundleToken {}
 

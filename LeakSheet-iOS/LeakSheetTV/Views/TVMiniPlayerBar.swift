@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Bottom now-playing strip, hosted by the shell's `safeAreaBar` exactly as on
-/// iOS. Selecting it opens the full player.
 struct TVMiniPlayerBar: View {
     @Environment(PlayerViewModel.self) private var player
 
@@ -61,7 +59,6 @@ struct TVMiniPlayerBar: View {
     }
 }
 
-/// Own view so the ~10 Hz time updates re-render only this label, not the whole bar.
 private struct TVElapsedText: View {
     @Environment(PlayerViewModel.self) private var player
 

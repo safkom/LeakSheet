@@ -32,9 +32,9 @@ struct DerivedBaseNameTests {
         ("Hurricane", nil, "Hurricane"),
         ("New Body [Alt.]", "Alt.", "New Body"),
         ("Time Moves Slow [V1-V3]", "V1-V3", "Time Moves Slow"),
-        ("Runaway [v2]", "V2", "Runaway"),          // tag case difference
-        ("Flashing Lights [V2] ", "V2", "Flashing Lights"),  // trailing space
-        ("No Tag Here", "V9", "No Tag Here")        // tag not in the name
+        ("Runaway [v2]", "V2", "Runaway"),
+        ("Flashing Lights [V2] ", "V2", "Flashing Lights"),
+        ("No Tag Here", "V9", "No Tag Here")
     ] as [(String, String?, String)])
     func `strips the version tag like the parser's base_name`(
         name: String, tag: String?, expected: String
@@ -54,13 +54,9 @@ struct FavouritesGroupingTests {
         ]
         let grouped = FavouritesManager.grouped(from: entries)
 
-        // Artists newest-first: ye (t0+30) before carti (t0+20).
         #expect(grouped.map(\.artistSlug) == ["ye", "carti"])
-        // Eras within ye newest-first: Donda before Yeezus.
         #expect(grouped[0].eras.map(\.eraName) == ["Donda", "Yeezus"])
 
-        // Recomputing over the same input must give the identical order —
-        // the old dictionary-based grouping shuffled between calls.
         for _ in 0..<10 {
             let again = FavouritesManager.grouped(from: entries)
             #expect(again.map(\.artistSlug) == grouped.map(\.artistSlug))
@@ -78,10 +74,6 @@ struct FavouritesGroupingTests {
     }
 }
 
-/// The 2026-08 version-tag widening changed `Song.baseName` for rows whose
-/// title carried a Demo / OG File / Instrumental / … tag. Favourites are keyed
-/// on that name, so entries saved before the change stopped matching their row
-/// and the heart silently went cold.
 @Suite("Favourite version-tag migration")
 struct FavouriteTagMigrationTests {
     private func stored(
@@ -114,8 +106,6 @@ struct FavouriteTagMigrationTests {
         #expect(migrated[0].key == stored(name).key)
     }
 
-    /// Two versions of one song favourited separately would collapse onto the
-    /// same key; keep the second as-is rather than create a duplicate.
     @Test func `a collision leaves the later entry untouched`() {
         let migrated = FavouritesManager.migratingVersionTags([
             stored("90210 [Demo 8]"),
@@ -141,12 +131,8 @@ struct FavouriteTagMigrationTests {
     }
 }
 
-/// The badge row on a favourites entry.
 @Suite("Favourite badge source")
 struct FavouriteBadgeSourceTests {
-    /// New writes leave the flat quality/availableLength fields nil — they are
-    /// the pre-snapshot legacy path — so reading them alone rendered a blank
-    /// badge row for every favourite added since the primaryVersion migration.
     @Test func `pills come from the version snapshot when the flat fields are nil`() {
         let v = SongVersion(
             name: "Track", versionTag: nil, badge: nil, featuring: nil, producers: nil,
@@ -163,10 +149,8 @@ struct FavouriteBadgeSourceTests {
             primaryVersionName: nil, primaryVersionTag: nil, links: nil,
             quality: nil, availableLength: nil, notes: nil, trackLength: nil, leakDate: nil
         )
-        // What FavouritesView renders from.
         #expect((entry.primaryVersion?.quality ?? entry.quality) == "Lossless")
         #expect((entry.primaryVersion?.availableLength ?? entry.availableLength) == "Full")
-        // And the pill logic actually produces something for those values.
         #expect(BadgeLogic.primaryPill(quality: "Lossless", availability: "Full") != nil)
     }
 
@@ -183,12 +167,6 @@ struct FavouriteBadgeSourceTests {
     }
 }
 
-/// Placeholder favourites (2026-08-26).
-///
-/// "???" is how these trackers write "nobody knows what this is", and one era
-/// carries dozens. Keying on artist + era + name gave all of them the same
-/// key: 282 Ye songs collided, so favouriting one filled the heart on every
-/// other unidentified track in that era.
 @Suite("Placeholder favourite identity")
 struct PlaceholderFavouriteKeyTests {
     @Test("two unidentified tracks in one era get different keys")
@@ -251,13 +229,11 @@ struct PlaceholderFavouriteKeyTests {
         )
         #expect(migrated[0].key == "ye::god's country::???::https://pillows.su/f/a")
         #expect(migrated[1].key == "ye::god's country::???::https://pillows.su/f/b")
-        // Nothing to tell it apart by — left alone rather than guessed at.
         #expect(migrated[2].key == "ye::God's Country::???")
         #expect(Set(migrated.map(\.key)).count == 3)
     }
 }
 
-/// Now-playing row identity (2026-08-26).
 @MainActor
 @Suite("Now playing row identity")
 struct NowPlayingIdentityTests {
@@ -265,8 +241,6 @@ struct NowPlayingIdentityTests {
         version(name, tag: tag, link: link)
     }
 
-    /// Drives the shared engine directly: PlayerViewModel is a facade over it,
-    /// and the predicate under test reads only currentTrack and eraName.
     private func withPlaying(
         _ track: SongVersion, era: String, _ body: (PlayerViewModel) -> Void
     ) {
@@ -433,7 +407,6 @@ struct FavouriteTrackerKeyTests {
             Manager.key(artistSlug: identity, eraName: "Era", baseName: "Song"),
             Manager.key(artistSlug: identity, eraName: "Era", baseName: "???", discriminator: "https://pillows.su/f/Abc"),
         ])
-        // A second pass changes nothing, and neither do the older migrations.
         #expect(Manager.migratingTrackerKeys(migrated, recents: []).map(\.key) == migrated.map(\.key))
         let rerun = Manager.migratingKeyCase(Manager.migratingPlaceholderKeys(Manager.migratingVersionTags(migrated)))
         #expect(rerun.map(\.key) == migrated.map(\.key))

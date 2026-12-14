@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The artist screen, on the phone's `ArtistViewModel`: eras are expandable sections
-/// in one column, because the focus engine walks rows rather than tapping headers.
 struct TVArtistView: View {
     let artist: Artist
     var notice: String?
@@ -27,14 +25,10 @@ struct TVArtistView: View {
         .onChange(of: viewModel?.eraPlaybackRevision) {
             if let viewModel { PlayerViewModel.shared.setArtistEras(viewModel.eraPlaybackContexts) }
         }
-        // Keyed on the view model, as on iOS: a refresh swaps in a new one, which must
-        // re-register its eras instead of leaving the old song lists.
         .task(id: viewModel.map { ObjectIdentifier($0) }) {
             if let viewModel {
-                // Era rollover needs the artist's era list, as on iOS and macOS.
                 PlayerViewModel.shared.setArtistEras(viewModel.eraPlaybackContexts)
             } else {
-                // Setting viewModel changes the id, so this task runs again to register it.
                 let made = await ArtistViewModel.make(artist: artist)
                 made.loadNotice = notice
                 viewModel = made
@@ -75,7 +69,6 @@ struct TVArtistView: View {
                 Button("Badges") { showLegend = true }
             }
             ToolbarItem(placement: .primaryAction) {
-                // tvOS has no pull-to-refresh gesture, so refresh is explicit.
                 Button {
                     Task { await refresh() }
                 } label: {
@@ -92,8 +85,6 @@ struct TVArtistView: View {
 
     private func statsBar(_ viewModel: ArtistViewModel) -> some View {
         HStack(spacing: 56) {
-            // .formatted(): `stat` takes a String, which skips the locale
-            // grouping Text applies to a bare Int.
             stat(viewModel.artistStats.total.formatted(), "Total", .primary)
             stat(viewModel.artistStats.available.formatted(), "Available", .green)
             stat(viewModel.artistStats.snippets.formatted(), "Snippets", .orange)
@@ -117,8 +108,6 @@ struct TVArtistView: View {
     private func filterChips(_ viewModel: ArtistViewModel) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 16) {
-                // Through the toggle methods, which re-run the filter and keep the badge filters
-                // exclusive. No "Recent" chip: this screen has no recents list.
                 chip("Best Of", "star", isOn: viewModel.bestOf, action: viewModel.toggleBestOf)
                 chip("Worst Of", "hand.thumbsdown", isOn: viewModel.worstOf, action: viewModel.toggleWorstOf)
                 chip("Grails", "trophy", isOn: viewModel.grails, action: viewModel.toggleGrails)
@@ -128,7 +117,6 @@ struct TVArtistView: View {
             .padding(.vertical, 8)
         }
         .scrollClipDisabled()
-        // Keeps left/right on the chip row from escaping into the song list.
         .focusSection()
     }
 
@@ -183,8 +171,6 @@ struct TVArtistView: View {
             .padding(.horizontal, 36)
 
             if isExpanded {
-                // `offset` in the id, not baseName: several distinct "???" songs per era would
-                // collide in ForEach (the same reason EraRow.id carries an ordinal).
                 LazyVStack(spacing: 10) {
                     ForEach(Array(songs.enumerated()), id: \.offset) { _, song in
                         TVSongRowView(
@@ -198,8 +184,6 @@ struct TVArtistView: View {
                 }
             }
         }
-        // One focus group per era, so up/down walks this era's songs before
-        // stepping out to the neighbouring era headers.
         .focusSection()
     }
 
@@ -240,7 +224,6 @@ struct TVArtistView: View {
 
     // MARK: - Refresh
 
-    /// As on iOS: a failed or cache-served refresh keeps the current data and says why.
     private func refresh() async {
         guard let url = artist.sourceUrl else { return }
         let fresh = await refresher.load(url, artistName: artist.name, forceRefresh: true, recents: recents)

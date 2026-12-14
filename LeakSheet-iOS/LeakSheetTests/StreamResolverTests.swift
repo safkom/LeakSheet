@@ -14,15 +14,11 @@ struct StreamResolverTests {
         "https://temp.imgur.gg/f/wGLEqSB",
         "https://music.froste.lol/song/0a1b2c3d",
         "https://krakenfiles.com/view/FJmpAhYHMp/file.html",
-        "HTTPS://PILLOWS.SU/F/ABC123",  // case-insensitive
-        // 2026-07-17: pixeldrain files + Google Drive single files stream
-        // through the backend proxy.
+        "HTTPS://PILLOWS.SU/F/ABC123",
         "https://pixeldrain.com/u/aBc123",
         "https://www.pixeldrain.com/u/xY9z",
         "https://drive.google.com/file/d/1AbC-x_9/view?usp=sharing",
         "https://drive.google.com/file/d/1AbC-x_9",
-        // 2026-07-21: open?id= / uc?id= now stream too (backend parity —
-        // streaming._extract_gdrive_id resolves all three forms).
         "https://drive.google.com/open?id=1AbC-x_9",
         "https://drive.google.com/uc?id=1AbC-x_9&export=download",
         "https://drive.google.com/uc?export=download&id=1AbC-x_9"
@@ -34,14 +30,14 @@ struct StreamResolverTests {
     @Test(arguments: [
         "https://youtube.com/watch?v=abc",
         "https://mega.nz/file/abc",
-        "https://pillows.su/about",              // wrong path shape
-        "https://notpillows.su/f/abc123",        // wrong host
-        "https://plwcse.top/about",              // alias, wrong path shape
-        "https://notplwcse.top/f/abc123",        // alias lookalike
-        "https://krakenfiles.com/view/X/other",  // missing file.html
-        "https://music.froste.lol/song/XYZ",     // non-hex hash
-        "https://pixeldrain.com/l/abc123",       // pixeldrain LIST, not a file
-        "https://drive.google.com/drive/folders/1AbCdEf",  // gdrive folder (no file id)
+        "https://pillows.su/about",
+        "https://notpillows.su/f/abc123",
+        "https://plwcse.top/about",
+        "https://notplwcse.top/f/abc123",
+        "https://krakenfiles.com/view/X/other",
+        "https://music.froste.lol/song/XYZ",
+        "https://pixeldrain.com/l/abc123",
+        "https://drive.google.com/drive/folders/1AbCdEf",
         ""
     ])
     func `unknown hosts and malformed links are not streamable`(url: String) {
@@ -78,7 +74,6 @@ struct StreamResolverTests {
     }
 
     @Test func `original quality for froste routes through the stream proxy`() {
-        // froste needs a Referer that AVPlayer does not send; only the backend adds it.
         let url = StreamResolver.originalQualityURL(for: "https://music.froste.lol/song/0a1b2c")
         #expect(url?.absoluteString.contains("/stream?url=") == true)
         #expect(url?.host != "music.froste.lol")
@@ -90,9 +85,6 @@ struct StreamResolverTests {
     }
 
     @Test func `original quality for imgur routes through the stream proxy`() {
-        // The /f/{id} link serves text/html, and the CDN URL is only
-        // discoverable via imgur's API — which only the backend calls. Handing
-        // AVPlayer the page URL failed with "Operation Stopped".
         for link in ["https://imgur.gg/f/002XdG5", "https://temp.imgur.gg/f/002XdG5"] {
             let url = StreamResolver.originalQualityURL(for: link)
             #expect(url?.absoluteString.contains("/stream?url=") == true, "\(link)")
@@ -100,8 +92,6 @@ struct StreamResolverTests {
     }
 
     @Test func `no original quality URL points at a viewer page`() {
-        // Blanket guard: every supported host's "original" must be a file
-        // endpoint or the proxy, never a human-facing page.
         let links = [
             "https://pillows.su/f/abc123",
             "https://plwcse.top/f/abc123",
@@ -128,9 +118,6 @@ struct StreamResolverTests {
 
     // MARK: - Google redirect wrapper + nested-URL encoding
 
-    /// Google Docs glues its redirect params straight onto the path on these —
-    /// no `?` — so the id failed isID and 25 links in the live corpus showed no
-    /// play affordance at all.
     @Test func `a pillows link with glued google tracking is still streamable`() {
         let link = "https://pillows.su/f/fedcba9876543210fedcba9876543210"
             + "&sa=D&source=editors&ust=1700000000000000&usg=AOvVaw0000000000000000000000"
@@ -147,16 +134,11 @@ struct StreamResolverTests {
         #expect(proxied.contains("pillows.su%2Ff%2Fabc123"))
     }
 
-    /// Only a tail that is ENTIRELY wrapper params may be dropped — a real
-    /// parameter that happens to sit beside them must survive.
     @Test func `a genuine parameter is not mistaken for tracking`() {
         let link = "https://drive.google.com/open?id=1ABCdef&sa=D&keep=me"
         #expect(StreamResolver.canonical(link) == link)
     }
 
-    /// The link is nested as the value of the backend's own `url=` param, so
-    /// every reserved character has to be escaped or the value is truncated at
-    /// the first `&` — which dropped the file id on `uc?export=download&id=…`.
     @Test func `nested url escapes the separators that would split it`() {
         let link = "https://drive.google.com/uc?export=download&id=1ABCdefGHIjkl"
         let proxied = try! #require(StreamResolver.streamURL(for: link)).absoluteString
@@ -174,7 +156,6 @@ struct StreamResolverTests {
     }
 }
 
-/// Which of a row's several links plays.
 struct VersionSourceTests {
     private static let snippets = [
         "https://pillows.su/f/old-lq",
@@ -208,8 +189,6 @@ struct VersionSourceTests {
         #expect(chosen.playing(nil) == v)
     }
 
-    /// The provider key must match the backend's `GET /hosts` names, or a down host
-    /// never dims its rows.
     @Test(arguments: [
         ("https://pillows.su/f/abc123", "pillows"),
         ("https://plwcse.top/f/abc123", "pillows"),

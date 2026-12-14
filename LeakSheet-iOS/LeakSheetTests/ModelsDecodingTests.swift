@@ -3,9 +3,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Decoding tests for the 2026-07 API additions: `Song.song_key`,
-/// `Artist.tabs`, and `FileMetadata.media_kind`. All are optional so older
-/// cached payloads and older backends keep decoding.
 struct ModelsDecodingTests {
     private func decodeArtist(_ json: String) throws -> Artist {
         try JSONDecoder().decode(Artist.self, from: Data(json.utf8))
@@ -26,8 +23,6 @@ struct ModelsDecodingTests {
     }
 
     @Test func `song version decodes credited_artists`() throws {
-        // The backend routes a dedicated Artist column into credited_artists
-        // (distinct from featuring); verify the CodingKey maps end-to-end.
         let song = try decodeSong(#"""
         {"base_name": "Collab Track", "versions": [
             {"name": "Collab Track", "credited_artists": "Some Performer", "featuring": "A Guest"}
@@ -97,8 +92,6 @@ struct ModelsDecodingTests {
         #expect(artist.trackerStats?.notAvailableLinks == 7)
     }
 
-    /// ArtistGrid encodes "partially working" as neither true nor false, so
-    /// only a definite false may warn in Explore.
     @Test func `discovery artist decodes working_links as a tri-state`() throws {
         func decode(_ json: String) throws -> DiscoveryArtist {
             try JSONDecoder().decode(DiscoveryArtist.self, from: Data(json.utf8))

@@ -4,7 +4,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Cross-era song linkage (2026-07-18): Precomputed indexes songKey → eras.
 struct CrossEraIndexTests {
     private func song(_ name: String, key: String?, versions: Int = 1) -> Song {
         let v = SongVersion(
@@ -52,14 +51,11 @@ struct CrossEraIndexTests {
                 eraName: era, eraArt: nil
             )
         }
-        // A song in two eras resolves to both, current era first.
         let shared = await MainActor.run {
             vm.crossEraRefs(for: payload("This One Here", "this one here", era: "War"))
         }
         #expect(shared.map(\.eraName) == ["War", "Donda 2"])
         #expect(shared.last?.song.versions.count == 3)
-        // An era-unique song resolves to exactly its own era — songKeyEras
-        // drops single-era keys, so this exercises the base-name index.
         let unique = await MainActor.run {
             vm.crossEraRefs(for: payload("Unique", "unique", era: "Donda 2"))
         }
@@ -67,9 +63,6 @@ struct CrossEraIndexTests {
     }
 
     @Test func `unidentified tracks are not linked to each other`() async {
-        // "???" means "nobody knows what this is": each such row is its own track,
-        // so the backend sends an empty songKey and the base-name fallback must not
-        // group them (one key would list every unidentified track in one picker).
         let artist = Artist(
             name: "T", slug: "t", sourceUrl: nil,
             eras: [
@@ -88,16 +81,12 @@ struct CrossEraIndexTests {
         )
         let refs = await MainActor.run { vm.crossEraRefs(for: payload) }
         #expect(refs.isEmpty)
-        // The sheet still resolves to the song it was opened with.
         let resolved = await MainActor.run { vm.resolvedSong(for: payload) }
         #expect(resolved?.baseName == "???")
         #expect(resolved?.versions.count == 1)
     }
 
     @Test func `a payload with no song still refuses a placeholder name`() async {
-        // Now Playing and Favourites carry a bare SongVersion, so the lookup
-        // falls back to the version's derived base name — the same rule has to
-        // hold there.
         let artist = Artist(
             name: "T", slug: "t", sourceUrl: nil,
             eras: [era("War", songs: [song("???", key: ""), song("Real Song", key: "real song")])],
@@ -113,7 +102,6 @@ struct CrossEraIndexTests {
         )
         #expect(await MainActor.run { vm.crossEraRefs(for: payload) }.isEmpty)
 
-        // A real title still resolves through the base-name index.
         let real = song("Real Song", key: "real song").versions[0]
         let realPayload = DescriptionSheet.Payload(
             song: nil, version: real,
@@ -151,11 +139,6 @@ struct CrossEraIndexTests {
         #expect(resolved?.versions.contains(where: { $0.id == filteredSong.versions[0].id }) == true)
     }
 
-    /// Now Playing and Favourites only hold a bare `SongVersion`, so their
-    /// payloads carry `song: nil`. Both lookups used to bail on that, which is
-    /// why the description sheet raised from the player's Info button showed no
-    /// Versions picker, no alt title and only the playing version's credits.
-    /// The version's own tag-stripped name is the base-name index's key.
     @Test func `a payload without a song resolves through the version's base name`() async {
         let fullSong = song("This One Here", key: "this one here", versions: 3)
         let artist = Artist(
@@ -166,8 +149,6 @@ struct CrossEraIndexTests {
         )
         let vm = await MainActor.run { ArtistViewModel(artist: artist) }
 
-        // Exactly the shape NowPlayingView builds: no song, one version, and
-        // a name carrying the version tag the player displays.
         let bare = SongVersion(
             name: "This One Here [V2]", versionTag: "V2", badge: nil, featuring: nil,
             producers: nil, collaboration: nil, refs: nil, director: nil,
@@ -186,16 +167,10 @@ struct CrossEraIndexTests {
         #expect(refs.map(\.eraName) == ["War"])
 
         let resolved = await MainActor.run { vm.resolvedSong(for: payload) }
-        // 3, not 1: the Versions section renders only when count > 1.
         #expect(resolved?.allVersions.count == 3)
         #expect(resolved?.baseName == "This One Here")
     }
 
-    /// A badge filter must narrow what a row *shows* consistently: the count,
-    /// the chevron and the expanded rows all read the same array. They used to
-    /// disagree — the count came from `versions` (filtered) while expansion
-    /// used `allVersions`, so a Best Of row read "1 versions" and then
-    /// expanded to show a Rumored take the filter had excluded.
     @Test func `a badge filter narrows the row count and its expanded versions together`() async {
         func take(tag: String, badge: String?, available: String) -> SongVersion {
             SongVersion(
@@ -224,11 +199,9 @@ struct CrossEraIndexTests {
         )
         let song = try! #require(filtered.eras.first?.songs.first)
 
-        // One version matched, so the row is a single-version row…
         #expect(song.versions.count == 1)
         #expect(song.versions.first?.versionTag == "V2")
         #expect(song.hasMultipleVersions == false)
-        // …while the unfiltered set is still intact for playback and Details.
         #expect(song.allVersions.count == 2)
     }
 

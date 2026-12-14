@@ -94,7 +94,7 @@ struct FavouriteKeyVersionTests {
             artistSlug: "t", eraName: "Era", baseName: "???",
             discriminator: FavouritesManager.discriminator(for: song)
         )
-        let stored = entry(for: song, key: "t::era::???")  // saved before the discriminator existed
+        let stored = entry(for: song, key: "t::era::???")
         let migrated = FavouritesManager.migratingPlaceholderKeys([stored])
         #expect(migrated[0].key == lookup)
     }
@@ -151,7 +151,7 @@ struct PlaceholderFavouriteStabilityTests {
     private let b = SongVersion(name: "???", quality: "Lossless", links: ["https://pillows.su/f/abc123"])
 
     @Test func `saved under a filter with another version stored, the heart stays`() {
-        let stored = storedKey(a)  // keyVersion would pick b
+        let stored = storedKey(a)
         let song = Song(baseName: "???", songKey: nil, versions: [a, b], badge: nil)
         #expect(isFavourited(song, stored: stored))
         let filtered = Song(baseName: "???", songKey: nil, versions: [b], badge: nil, unfilteredVersions: [a, b])
@@ -274,7 +274,7 @@ struct VersionLevelFavouriteTests {
 
     @Test func `an unfavourited tap adds under the song's key version, once`() {
         let keys = FavouritesManager.favouriteKeys(forVersion: a, siblings: group, identity: "t", eraName: "Era")
-        #expect(keys.first == storedKey(b))  // b is the key version: lossless and playable
+        #expect(keys.first == storedKey(b))
         #expect(FavouritesManager.removingMatches([], keys: keys) == nil)
     }
 
