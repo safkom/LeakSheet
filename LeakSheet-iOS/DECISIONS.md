@@ -400,6 +400,11 @@ the flag crosses the stem, because the flag is authored in the opposite winding
 direction to the CG-generated ellipse and rounded rect. Punching each component
 separately makes the hole their union regardless of winding.
 
+## make-icons.swift::single-file — one file, no imports of siblings
+
+`xcrun swift Tools/make-icons.swift` runs the script as a single compilation unit, so
+everything it needs, including the geometry and the catalog writers, lives in that file.
+
 ## make-icons.swift::ios-entries-have-no-scale
 
 The iOS app-icon entries deliberately omit the `scale` key. Its absence is what
@@ -906,3 +911,19 @@ placeholder on a warm-disk hit; wrong art is worse than none.
 A row wraps only when the next item overflows `maxWidth` by more than 1pt: the reported
 width is the row's own width, and placement can hand back a hair less after pixel rounding,
 which must not push the last item onto a row that was never measured.
+
+## TVArtistView.swift::focus-sections — up/down stays inside a group
+
+Each era's songs, the filter chip row, and each favourites artist group carry
+`.focusSection()`, so up/down walks the rows of one group before leaving it and
+left/right on the chip row cannot escape into the song list.
+
+## TVArtistView.swift::song-row-id — offset, not baseName
+
+The era's song `ForEach` keys rows by `offset`: several distinct "???" songs in one
+era share a `baseName` and would collide, the same reason `EraRow.id` carries an ordinal.
+
+## TVRootView.swift::swiftui-tab — qualified `SwiftUI.Tab`
+
+The nested `TVRootView.Tab` enum shadows `SwiftUI.Tab`, so the tab declarations
+spell it `SwiftUI.Tab`.

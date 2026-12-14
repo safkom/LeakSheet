@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Recently opened trackers, as a focusable shelf. Reads the same
-/// RecentTrackersManager store the phone writes.
 struct TVRecentsView: View {
     @Environment(RecentTrackersManager.self) private var recents
 
@@ -59,8 +57,6 @@ struct TVRecentsView: View {
         }
     }
 
-    /// Extracted from the grid body: inlining the art-URL chain pushed the
-    /// expression past the type-checker's budget.
     private func card(for entry: RecentTrackersManager.RecentTracker) -> some View {
         let art: URL? = entry.artUrl.flatMap {
             APIClient.shared.imageProxyURL(for: $0, width: 640)

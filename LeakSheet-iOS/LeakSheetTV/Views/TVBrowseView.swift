@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Tracker discovery — the same GET /trackers list the phone shows, as a
-/// focusable grid. `.searchable` is kept: tvOS renders it as its own full
-/// search screen with the on-screen keyboard, so no placement hint applies.
 struct TVBrowseView: View {
     @Environment(RecentTrackersManager.self) private var recents
 

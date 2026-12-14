@@ -1,16 +1,10 @@
 import SwiftUI
 
-/// A song row. Select plays the first streamable version outright — the common
-/// case on a couch. Everything else (other versions, queue, favourite, links,
-/// full metadata) lives on the detail screen reached from the row's second
-/// button, because tvOS has neither swipe actions nor context menus.
 struct TVSongRowView: View {
     let song: Song
     let eraName: String
     let eraArt: String?
     let artist: Artist
-    /// The era's songs: their streamable versions are gathered on select, not per render,
-    /// so playback continues into the next song.
     let eraSongs: [Song]
 
     @Environment(PlayerViewModel.self) private var player
@@ -101,8 +95,6 @@ struct TVSongRowView: View {
     }
 }
 
-/// A single version row — used by search results, where the match is a specific
-/// version rather than a whole song.
 struct TVVersionRowView: View {
     let version: SongVersion
     let song: Song
@@ -115,7 +107,6 @@ struct TVVersionRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             Button {
-                // One track: an era context of one version would roll into the next era.
                 player.playTrack(
                     version, artistName: artist.name, eraName: eraName,
                     artUrl: eraArt ?? "", artistSlug: artist.slug

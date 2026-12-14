@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Favourites, grouped by artist and era. tvOS has neither swipe actions nor
-/// context menus, so selecting a row pushes the detail screen and Remove lives
-/// there — the same reason the song list has no inline actions.
 struct TVFavouritesView: View {
     @Environment(FavouritesManager.self) private var favourites
 
@@ -33,8 +30,6 @@ struct TVFavouritesView: View {
                                         }
                                     }
                                 }
-                                // Keeps up/down movement inside one artist
-                                // before jumping to the next group.
                                 .focusSection()
                             }
                         }
@@ -47,8 +42,6 @@ struct TVFavouritesView: View {
             .toolbar {
                 if !favourites.entries.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        // Confirmed, as on iOS: favourites are the only
-                        // user-authored data the app holds.
                         Button("Clear All", role: .destructive) { showClearConfirm = true }
                     }
                 }
@@ -101,7 +94,6 @@ struct TVFavouritesView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    // New entries keep these in primaryVersion; the flat fields are legacy-only.
                     DedupedBadgePills(
                         quality: entry.primaryVersion?.quality ?? entry.quality,
                         availability: entry.primaryVersion?.availableLength ?? entry.availableLength

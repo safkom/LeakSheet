@@ -10,8 +10,6 @@ struct LeakSheetTVApp: App {
 
     init() {
         Telemetry.start()
-        // Category only, as on iOS: AudioEngine activates the session right before
-        // playback so launch never interrupts another app's audio.
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
         } catch {
@@ -26,7 +24,6 @@ struct LeakSheetTVApp: App {
                 .environment(FavouritesManager.shared)
                 .environment(RecentTrackersManager.shared)
         }
-        // Flush debounced writes (favourites, era colours) on backgrounding, as on iOS.
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
                 AudioEngine.shared.handleBackgrounding()

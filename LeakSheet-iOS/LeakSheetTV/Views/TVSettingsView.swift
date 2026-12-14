@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Settings. Same `@AppStorage` keys the phone writes, so a device sharing an
-/// iCloud-synced defaults store sees consistent behaviour.
 struct TVSettingsView: View {
     @AppStorage(AudioEngine.originalQualityKey) private var useOriginalQuality = true
     @AppStorage(AudioEngine.autoplayNextKey) private var autoplayNext = true
@@ -9,7 +7,6 @@ struct TVSettingsView: View {
 
     @State private var cacheSizeBytes: Int64 = 0
     @State private var clearingCache = false
-    /// The server this screen opened with; compared on disappear, not per keystroke.
     @State private var openedBaseURL = ""
 
     var body: some View {
@@ -72,7 +69,6 @@ struct TVSettingsView: View {
             .onAppear { openedBaseURL = APIClient.baseURL }
             .onDisappear {
                 guard APIClient.baseURL != openedBaseURL else { return }
-                // Cached trackers and host health belong to the server they came from.
                 Task {
                     await CacheService.shared.clearCache()
                     HostHealthStore.shared.reset()
