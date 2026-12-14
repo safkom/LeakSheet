@@ -1,7 +1,5 @@
 import Foundation
 
-/// A labeled evidence link from a tracker's Sources column — provenance for
-/// how a leak is known ("First Mention (Screenshot)"), distinct from listen links.
 nonisolated struct SourceRef: Codable, Hashable, Sendable {
     let label: String
     let url: String
@@ -15,11 +13,8 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
     let producers: String?
     let collaboration: String?
     let refs: String?
-    /// Director credit, from "[dir. Name]" on music-video and visual rows.
     let director: String?
     let engineer: String?
-    /// Performer from a dedicated Artist / Credited Artist column (collab-style
-    /// trackers), distinct from `featuring`.
     let creditedArtists: String?
     let altTitles: [String]?
     let notes: String?
@@ -29,27 +24,18 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
     let trackLength: String?
     let fileDate: String?
     let leakDate: String?
-    /// When a snippet/preview first surfaced; the only date a preview-only version has.
     let previewDate: String?
     let availableLength: String?
     let quality: String?
-    /// Streaming Yes/No from a main-tab Streaming column.
     let streaming: Bool?
     let links: [String]?
     let dateOfRecording: String?
     let recordingLocation: String?
     let type: String?
-    /// Labeled evidence links (Sources column, Travis-style trackers).
-    /// Optional so payloads persisted before the field existed still decode.
     let sources: [SourceRef]?
-    /// Fan star rating 1-5 extracted from the availability cell.
     let rating: Int?
-    /// The source the user (or the recents list) picked to play; nil plays the
-    /// first playable link. Local only: not in CodingKeys.
     private(set) var chosenLink: String? = nil
 
-    /// Memberwise init with every field but `name` defaulted to nil — most
-    /// callers (favourites, misc entries) only ever populate a handful.
     init(
         name: String,
         versionTag: String? = nil,
@@ -110,18 +96,14 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         self.rating = rating
     }
 
-    /// Name + tag alone is not unique (untagged same-name versions are common);
-    /// the file link tells them apart. A chosen source is a different track to the player.
     var id: String { "\(name)::\(versionTag ?? "")::\(chosenLink ?? links?.first ?? "")" }
 
-    /// This version set to play `link` (nil: its first playable link).
     func playing(_ link: String?) -> SongVersion {
         var copy = self
         copy.chosenLink = link
         return copy
     }
 
-    /// Every playable link, in sheet order.
     var streamableLinks: [String] {
         var seen = Set<String>()
         return (links ?? []).filter { link in
@@ -131,9 +113,6 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// The link a recent leak most likely refers to. Snippet-type rows append each new
-    /// leak after the older ones; a full file's row leads with the file itself
-    /// (DECISIONS.md::Models.swift::recent-leak-link).
     var recentLeakLink: String? {
         guard (links?.count ?? 0) > 1 else { return nil }
         let links = streamableLinks
@@ -143,8 +122,6 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return appendsLeaks ? links.last : nil
     }
 
-    /// File extensions that identify the linked file as NOT playable audio: such a
-    /// version hides Play actions and opens the description sheet instead.
     static let nonAudioExtensions: [String] = [
         ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz",
         ".pdf", ".txt", ".doc", ".docx", ".rtf",
@@ -158,7 +135,6 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return SongVersion.nonAudioExtensions.contains(where: lower.hasSuffix)
     }
 
-    /// Links exist but none is on a host the app plays: the row says so instead of showing nothing.
     var hasOnlyUnplayableLinks: Bool {
         !(links ?? []).isEmpty && !isStreamable
     }
@@ -178,15 +154,11 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return links.first { StreamResolver.isStreamableURL($0) }
     }
 
-    /// Tags that name a different cut and so stay in the song's name. Mirrors the backend's
-    /// `DESCRIPTIVE_TAGS`; Fixtures/base_names.json pins the list.
     nonisolated static let descriptiveTags = [
         "Music Video", "Tour Version", "Tour Mix", "Rehearsal", "Promotional Demo", "Sample Clearance Version",
         "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice", "Freestyle"
     ]
 
-    /// The backend's `VERSION_TAG_PATTERN` (leaksheet/models.py), case-insensitive; the vectors in
-    /// Fixtures/base_names.json pin the families.
     private nonisolated static let tagRegex: NSRegularExpression? = {
         let descriptive = descriptiveTags.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
         let pattern = #"\[([Vv]\d+\?*(?:-[Vv]?(?:\d+\?*|\?+))?|[Vv]\?+(?:-[Vv]?\d+)?|OG|File \d+|Tagged|Pre-Master"#
@@ -197,7 +169,6 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
     }()
 
-    /// *text* without its version tags, and the tags as written.
     nonisolated static func splitTags(_ text: String) -> (base: String, tags: [String]) {
         let matches = tagRegex?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? []
         var pieces: [String] = []
@@ -215,8 +186,6 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return (base, tags)
     }
 
-    /// What tells two rows with the same placeholder name apart: the file link, else (for a
-    /// link-less row) its OG filename or notes: DECISIONS.md::FavouritesManager.swift::linkless-discriminator.
     var discriminator: String? {
         if let link = links?.first, !link.isEmpty { return link }
         if let og = allOgFilenames.first { return "og:" + og }
@@ -226,20 +195,14 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return nil
     }
 
-    /// Era + name + tag + discriminator: the key of the version-to-song index
-    /// (DECISIONS.md::SongResolver.swift::owner-index).
     func ownerKey(era: String) -> String {
         "\(era)::\(name)::\(versionTag ?? "")::\(discriminator ?? "")".lowercased()
     }
 
-    /// The parser's `Song.base_name` for this version, so favourites keyed from a bare version
-    /// (player, description sheet) agree with song rows: the name without its version tags, plus
-    /// the descriptive ones from `versionTag` or the name: DECISIONS.md::SongVersion.swift::derivedBaseName.
     var derivedBaseName: String {
         let (base, nameTags) = Self.splitTags(name)
         if Song.isPlaceholderName(base) { return base }
-        // The row's tags first, the name's after: a repeated tag keeps the later spelling.
-        var found: [String: String] = [:]  // lower-case key → tag as written
+        var found: [String: String] = [:]
         let tags = (versionTag ?? "").components(separatedBy: ", ") + nameTags
         for tag in tags where Self.descriptiveTags.contains(where: { $0.lowercased() == tag.lowercased() }) {
             found[tag.lowercased()] = tag
@@ -247,8 +210,6 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return ([base] + found.keys.sorted().map { "[\(found[$0] ?? $0)]" }).joined(separator: " ")
     }
 
-    /// All OG filenames — prefers the plural field, falls back to the legacy
-    /// singular one for responses from older backends.
     var allOgFilenames: [String] {
         if let list = ogFilenames, !list.isEmpty { return list }
         if let single = ogFilename, !single.isEmpty { return [single] }

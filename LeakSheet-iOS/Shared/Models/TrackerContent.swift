@@ -1,11 +1,7 @@
 import Foundation
 
-/// One entry from a secondary tracker tab (Misc / Music Videos) — kept fully
-/// separate from the era/song tree.
 nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
     let eraName: String
-    /// Position within its tab, from the backend. Optional so payloads cached
-    /// before the field existed still decode — see `id`.
     let rowIndex: Int?
     let name: String
     let notes: String?
@@ -17,12 +13,8 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
     let streaming: Bool?
     let links: [String]
     let sourceTab: String
-    /// The tab's sub-section ("Instrumentals", "Music Videos"), if any.
     var section: String? = nil
 
-    /// Row identity. `rowIndex` makes it unique: these tabs repeat content constantly,
-    /// and ForEach keeps only the first row per duplicate id. Payloads cached before
-    /// the backend sent an index fall back to the content-derived shape.
     var id: String {
         guard let rowIndex else {
             return "\(sourceTab)::\(eraName)::\(name)::\(date ?? "")"
@@ -36,9 +28,6 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
 
     var isStreamable: Bool { streamableLink != nil }
 
-    /// Every link, classified by content kind — lets a row show the right
-    /// affordance per link and, when there's more than one, let the user
-    /// choose explicitly instead of guessing which one to open.
     var mediaLinks: [MiscLink] {
         links.map { url in
             let kind = MiscLinkClassifier.classify(url)
@@ -46,15 +35,10 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Best available preview image across this entry's links — a direct
-    /// image file, or a derivable video thumbnail (YouTube). Nil when
-    /// nothing can be previewed without fetching the linked page.
     var previewImageURL: String? {
         mediaLinks.lazy.compactMap { MiscLinkClassifier.thumbnailURL(for: $0.url, kind: $0.kind) }.first
     }
 
-    /// Minimal SongVersion so misc entries flow through the existing playback
-    /// and description-sheet machinery unchanged.
     var asSongVersion: SongVersion {
         SongVersion(
             name: name,
@@ -78,11 +62,8 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// One parsed secondary tab (Released / Best Of / Worst Of / Stems / Misc /
-/// Music Videos / other) — the uniform switchable-mode surface.
 nonisolated struct TabSection: Codable, Identifiable, Hashable, Sendable {
     let kind: String
-    /// Original tab display name from the spreadsheet (may include emoji).
     let name: String
     let entries: [MiscEntry]
 
@@ -112,8 +93,6 @@ nonisolated enum Badge: String, Codable, CaseIterable, Sendable {
         self == .best || self == .special
     }
 
-    /// Display precedence when one song carries several differently-badged versions:
-    /// positive badges outrank negative ones. Mirrors the backend's `Song.badge` ordering.
     var displayPriority: Int {
         switch self {
         case .grail: 0
@@ -125,15 +104,12 @@ nonisolated enum Badge: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Highest-precedence badge across *versions*, or nil when none carry one.
     static func mostSignificant(in versions: [SongVersion]) -> Badge? {
         versions
             .compactMap { $0.badge.flatMap(Badge.init(rawValue:)) }
             .min { $0.displayPriority < $1.displayPriority }
     }
 
-    /// Canonical display label — the single source for every sheet that
-    /// lists badges (description, legend, tracker stats).
     var label: String {
         switch self {
         case .best: "Best Of"
@@ -147,32 +123,24 @@ nonisolated enum Badge: String, Codable, CaseIterable, Sendable {
 }
 
 nonisolated struct TrackerStats: Codable, Hashable, Sendable {
-    // Links
-    /// Every link the tracker counted, working or not — the denominator that
-    /// turns "42 missing" into "42 of 1,203 missing".
     let totalLinks: Int?
     let missingLinks: Int?
     let sourcesNeeded: Int?
     let notAvailableLinks: Int?
-    // Quality
     let lossless: Int?
     let cdQuality: Int?
     let highQuality: Int?
     let lowQuality: Int?
     let recordings: Int?
     let notAvailableQuality: Int?
-    // Availability
     let ogFiles: Int?
     let stemBounces: Int?
     let full: Int?
-    /// The "Total Full" wording, which already counts the OG files. Trackers use this
-    /// or `full`, so a Carti-style sheet reports `full: 0` with everything in here.
     let totalFull: Int?
     let tagged: Int?
     let partial: Int?
     let snippets: Int?
     let unavailable: Int?
-    // Badges
     let bestOf: Int?
     let special: Int?
     let grails: Int?
@@ -202,9 +170,6 @@ nonisolated struct Notice: Codable, Identifiable, Hashable, Sendable {
     let link: String?
     let kind: String?
 
-    /// Composite identity: two notices with the same text but different kind
-    /// or link must not collide in a ForEach (SwiftUI silently drops
-    /// duplicate IDs, losing the second banner).
     var id: String { "\(kind ?? "info")::\(text)::\(link ?? "")" }
 
     var isAlert: Bool { kind == "alert" }
@@ -217,15 +182,12 @@ nonisolated struct TimelineEvent: Codable, Identifiable, Hashable, Sendable {
     var id: String { "\(date):\(event)" }
 }
 
-/// One entry of the backend /trackers discovery feed (ArtistGrid registry).
 nonisolated struct DiscoveryArtist: Codable, Identifiable, Sendable {
     let name: String
     let url: String
     let credit: String?
     let best: Bool?
     let upToDate: Bool?
-    /// The registry's link-health flag. Tri-state: "partially working" is neither true
-    /// nor false, and known-dead links are worth flagging before the user opens it.
     let workingLinks: Bool?
 
     var id: String { url }

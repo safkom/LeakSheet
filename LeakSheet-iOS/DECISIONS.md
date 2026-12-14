@@ -834,3 +834,32 @@ cursors only for that artist, since positions into the old array are meaningless
 The library is read once and shared: overlapping opens each held a full copy of tens of
 thousands of songs. An empty result is not cached, since it can mean "no access yet", and
 the next call must ask again. The walk runs off the main actor.
+
+## StreamResolver.swift::link-parsing — literal reading, as the backend's patterns do
+
+`StreamResolver` is one `URLComponents` parse plus host and path checks, not regex: `Regex`
+is not `Sendable`, so it cannot be a static, and `isStreamable` is a hot path. The backend's
+patterns read links literally, so the Swift side matches them. The authority must be plain
+host characters (no userinfo or port; Foundation's folding of look-alikes onto ASCII does not
+count), path segments stay percent-encoded and empty segments stay, an id is the run of id
+characters a segment starts with, and froste has no `www.` form. Google Docs' redirect
+parameters (`sa`, `source`, `ust`, `usg`, `ved`) are stripped only when every trailing
+`&key=value` pair is one of them. A link nests into `/stream?url=` as a percent-encoded value
+(unreserved characters only, since `.urlQueryAllowed` would let `&` and `=` split it).
+`originalQualityURL` is the proxied stream for froste, imgur, kraken and gdrive: only the
+backend knows their CDN URL or sends the Referer they need.
+
+## SongVersion.swift::local-state — what the wire never carries
+
+`chosenLink` is not in `CodingKeys`: it is the source picked to play, local only, and nil
+plays the first playable link. The fields added after the first release (`sources`, the
+`MiscEntry.rowIndex`) are optional so payloads cached before them still decode.
+`MiscEntry.id` includes `rowIndex` when present because those tabs repeat content and
+`ForEach` keeps only the first row of a duplicate id; without an index it falls back to
+the content-derived shape.
+
+## Models.swift::filtered-song — a filtered copy keeps the full version set
+
+`Song.withFilteredVersions` returns a copy with the kept versions and carries the unfiltered set in
+`unfilteredVersions`, so a row can still expand to every version and the detail sheet can
+queue the whole song. `unfilteredVersions` is not in `CodingKeys`. It is `nonisolated` because the filter pipeline runs off the main actor.
