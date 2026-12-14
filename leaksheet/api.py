@@ -18,7 +18,6 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.datastructures import Headers
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import Response, StreamingResponse
@@ -222,16 +221,6 @@ _EXT_TO_MIME: dict[str, str] = {
     ".wav": _MIME_WAV,
 }
 
-_MIME_TO_EXT: dict[str, str] = {
-    _MIME_MP4: ".m4a",
-    _MIME_MPEG: ".mp3",
-    _MIME_OGG: ".ogg",
-    _MIME_WAV: ".wav",
-    _MIME_FLAC: ".flac",
-    "audio/aac": ".aac",
-}
-
-
 _CD_FILENAME_RE = re.compile(
     r'filename\*?=(?:UTF-8\'\')?["\']?([^;\n"\']+)', re.IGNORECASE
 )
@@ -427,16 +416,6 @@ class _RateLimitMiddleware:
 
 
 app.add_middleware(_RateLimitMiddleware)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["https://sheets.safko.eu"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "Content-Disposition", "ETag", "X-Cache-Status"],
-)
-
 
 _PARSE_DEADLINE_S = 110.0
 
@@ -1902,10 +1881,8 @@ class _UpstreamBody:
         return self._closing(_slice_byte_stream(self._chunks(), start, end))
 
 
-def _passthrough_206_headers(resp: httpx.Response, ct: str | None, disposition: str | None) -> dict[str, str]:
+def _passthrough_206_headers(resp: httpx.Response, ct: str | None) -> dict[str, str]:
     headers: dict[str, str] = {"Accept-Ranges": "bytes"}
-    if disposition:
-        headers["Content-Disposition"] = disposition
     if ct:
         headers["Content-Type"] = ct
     cr = resp.headers.get("content-range")
@@ -1921,10 +1898,8 @@ def _passthrough_206_headers(resp: httpx.Response, ct: str | None, disposition: 
     return headers
 
 
-def _full_body_headers(ct: str | None, disposition: str | None, total_size: int | None) -> dict[str, str]:
+def _full_body_headers(ct: str | None, total_size: int | None) -> dict[str, str]:
     headers = {"Accept-Ranges": "bytes"}
-    if disposition:
-        headers["Content-Disposition"] = disposition
     if ct:
         headers["Content-Type"] = ct
     if total_size is not None:
@@ -1933,7 +1908,7 @@ def _full_body_headers(ct: str | None, disposition: str | None, total_size: int 
 
 
 async def _synthesized_range_response(
-    body: _UpstreamBody, range_header: str, total_size: int | None, ct: str | None, disposition: str | None,
+    body: _UpstreamBody, range_header: str, total_size: int | None, ct: str | None,
 ) -> Response:
     plan = _plan_synthesized_range(range_header, total_size)
     if plan.kind == "unsatisfiable":
@@ -1942,13 +1917,9 @@ async def _synthesized_range_response(
         return Response(status_code=416, headers={"Content-Range": f"bytes */{cr_total}"})
     headers = {"Accept-Ranges": "bytes", "Content-Type": ct or _MIME_OCTET}
     if plan.kind == "full":
-        if disposition:
-            headers["Content-Disposition"] = disposition
         return StreamingResponse(body.stream(), status_code=200, headers=headers, media_type=ct or _MIME_OCTET)
     headers["Content-Length"] = str(plan.end - plan.start + 1)
     headers["Content-Range"] = f"bytes {plan.start}-{plan.end}/{total_size}"
-    if disposition:
-        headers["Content-Disposition"] = disposition
     return StreamingResponse(
         body.slice(plan.start, plan.end), status_code=206, headers=headers, media_type=ct or _MIME_OCTET,
     )
@@ -1967,7 +1938,6 @@ async def _synthesized_range_response(
 async def proxy_stream(
     request: Request,
     url: str = Query(..., description="Original file-sharing link"),
-    download: bool = Query(False, description="Set Content-Disposition for download"),
 ):
     """Proxy an audio stream from a supported file-sharing host."""
     stream_url, provider = await _stream_target(url)
@@ -1995,11 +1965,10 @@ async def proxy_stream(
             await resp.aclose()
             raise HTTPException(status_code=415, detail="Not an audio or video file")
 
-    disposition = f'attachment; filename="track{_MIME_TO_EXT.get(ct, ".mp3")}"' if download else None
     if resp.status_code == 206:
-        headers = _passthrough_206_headers(resp, ct, disposition)
+        headers = _passthrough_206_headers(resp, ct)
         return StreamingResponse(body.stream(), status_code=206, headers=headers, media_type=ct or _MIME_OCTET)
     if not range_header:
-        headers = _full_body_headers(ct, disposition, total_size)
+        headers = _full_body_headers(ct, total_size)
         return StreamingResponse(body.stream(), status_code=200, headers=headers, media_type=ct or _MIME_OCTET)
-    return await _synthesized_range_response(body, range_header, total_size, ct, disposition)
+    return await _synthesized_range_response(body, range_header, total_size, ct)

@@ -227,11 +227,11 @@ def _ascii_digits(text: str) -> bool:
 
 @given(
     st.integers(0, 10**12), st.integers(-3, 10**6), st.integers(1, 10**12), st.booleans(),
-    st.sampled_from([None, "audio/mpeg"]), st.sampled_from([None, 'attachment; filename="a.mp3"']),
+    st.sampled_from([None, "audio/mpeg"]),
 )
-@example(7, 0, 100, True, None, None)
-@example(10, 9, 100, True, "audio/mpeg", None)
-def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, span, total, ranged, ct, disposition):
+@example(7, 0, 100, True, None)
+@example(10, 9, 100, True, "audio/mpeg")
+def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, span, total, ranged, ct):
     upstream = {"content-length": str(total)}
     expected = {"Accept-Ranges": "bytes", "Content-Length": str(total)}
     if ranged:
@@ -240,9 +240,7 @@ def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, spa
             expected["Content-Length"] = str(span + 1)
     if ct:
         expected["Content-Type"] = ct
-    if disposition:
-        expected["Content-Disposition"] = disposition
-    assert api._passthrough_206_headers(httpx.Response(206, headers=upstream), ct, disposition) == expected
+    assert api._passthrough_206_headers(httpx.Response(206, headers=upstream), ct) == expected
 
 
 @given(_NUMERIC, _NUMERIC)
@@ -260,7 +258,7 @@ def test_every_numeric_header_reads_ascii_digits_only(a, b):
         forwarded, start, _suffix = api._client_range(header)
         assert forwarded is None or (_ascii_digits(a.strip()) and start == (int(a) if "=-" not in header else 0))
     resp = httpx.Response(206, headers=[(b"content-range", f"bytes {a}-{b}/99".encode())])
-    length = api._passthrough_206_headers(resp, None, None).get("Content-Length")
+    length = api._passthrough_206_headers(resp, None).get("Content-Length")
     assert length is None or (_ascii_digits(a) and _ascii_digits(b))
 
 

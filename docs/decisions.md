@@ -450,12 +450,6 @@ A link to YouTube, Instagram or imgbb is normal tracker content, not a failure.
 `resolve_stream_url` returning `None` means "not playable here", and callers must
 treat it as such rather than surfacing an error.
 
-## api.py::middleware-order — CORS is added last
-
-`add_middleware` makes the most-recently-added middleware outermost. CORS must wrap
-the rate limiter so a 429 still carries `Access-Control-Allow-Origin` — otherwise a
-browser sees an opaque network error instead of a clean 429 response.
-
 ## fetcher.py::WIRE_VERSION — retiring every stored parse
 
 The fast path serves stored bytes unvalidated for up to 7 days (`api.py::swr-fast-path`,

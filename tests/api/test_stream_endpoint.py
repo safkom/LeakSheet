@@ -147,7 +147,7 @@ class TestSynthesizedRange:
         assert r.headers["content-range"] == "bytes */10"
 
 
-class TestMimeAndDisposition:
+class TestMime:
     def test_ogg_magic_bytes_override_wrong_content_type(self, api_client, monkeypatch):
         _patch_stream(monkeypatch, FakeStreamResponse(
             200, {"content-type": "audio/mp4", "content-length": "16"},
@@ -156,14 +156,6 @@ class TestMimeAndDisposition:
         r = api_client.get("/stream", params={"url": PILLOWS})
         assert r.status_code == 200
         assert r.headers["content-type"].startswith("audio/ogg")
-
-    def test_download_sets_content_disposition(self, api_client, monkeypatch):
-        _patch_stream(monkeypatch, FakeStreamResponse(
-            200, {"content-type": "audio/mpeg", "content-length": "5"}, [b"hello"],
-        ))
-        r = api_client.get("/stream", params={"url": PILLOWS, "download": "true"})
-        assert r.status_code == 200
-        assert r.headers["content-disposition"] == 'attachment; filename="track.mp3"'
 
 
 GDRIVE_SHARE_URL = "https://drive.google.com/file/d/abc123XYZ/view?usp=sharing"
@@ -412,7 +404,7 @@ class TestFirstByteDoesNotWaitForABuffer:
 
         async def run():
             request = api.Request({"type": "http", "method": "GET", "headers": [], "query_string": b""})
-            resp = await api.proxy_stream(request, url=PILLOWS, download=False)
+            resp = await api.proxy_stream(request, url=PILLOWS)
             got = [await anext(resp.body_iterator), await anext(resp.body_iterator)]
             await resp.body_iterator.aclose()
             return got

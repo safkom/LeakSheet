@@ -16,17 +16,13 @@ class TestRateLimit:
         assert r.status_code == 400
         api._rate_hits.clear()
 
-    def test_throttled_429_carries_cors_header(self, api_client, monkeypatch):
+    def test_a_throttled_request_says_when_to_retry(self, api_client, monkeypatch):
         monkeypatch.setenv("LEAKSHEET_RATE_LIMIT_PER_MIN", "1")
         api._rate_hits.clear()
         api._rate_hits["testclient"] = [time.monotonic()]
         try:
-            r = api_client.get(
-                "/metadata?url=https://pillows.su/f/x",
-                headers={"Origin": "https://sheets.safko.eu"},
-            )
+            r = api_client.get("/metadata?url=https://pillows.su/f/x")
             assert r.status_code == 429
-            assert r.headers.get("access-control-allow-origin") == "https://sheets.safko.eu"
             assert r.headers.get("retry-after") == "60"
         finally:
             api._rate_hits.clear()
