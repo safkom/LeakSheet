@@ -4,19 +4,12 @@ import Testing
 
 @testable import LeakSheet
 
-/// The view model's row rebuilds and era colours, on the filter-pipeline fixture.
 struct ArtistViewModelRowTests: FilterPipelineFixture {
     // MARK: - Row rebuild toggles
 
     @Test @MainActor func `toggleBestOf does not synchronously render unfiltered rows`() {
         let vm = ArtistViewModel(artist: artist)
         vm.toggleBestOf()
-        // Right after the call returns — before the detached filter task has
-        // had any chance to run — eraRows must still reflect the old,
-        // collapsed state. The old bug rebuilt synchronously against the
-        // still-unfiltered `content`, and isEraExpanded treats bestOf as
-        // "every era expanded", so it briefly rendered every song in every
-        // era, unfiltered.
         for row in vm.eraRows {
             if case .card(_, let expanded) = row {
                 #expect(expanded == false)
@@ -43,7 +36,6 @@ struct ArtistViewModelRowTests: FilterPipelineFixture {
         #expect(fresh.content.state == old.content.state)
         #expect(fresh.content.eras.map(\.era.name) == old.content.eras.map(\.era.name))
         #expect(fresh.expandedEra == "Era A")
-        // An era the refreshed tracker no longer has cannot stay expanded.
         #expect(fresh.expandedSongs == ["Era A::0"])
         #expect(!fresh.isFiltering)
     }
@@ -69,11 +61,6 @@ struct ArtistViewModelRowTests: FilterPipelineFixture {
 
         vm.selectTab("misc::Misc")
         vm.selectTab("misc::Misc")
-        // Back to the base filter state — applyFilters() early-returns
-        // without ever reaching its own rebuildEraRows() call, so selectTab
-        // must rebuild synchronously itself once it clears expandedEra.
-        // Otherwise eraRows keeps rendering Era A as expanded even though
-        // expandedEra is nil, and the next tap on that card is a no-op.
         #expect(vm.expandedEra == nil)
         let eraACard = vm.eraRows.first {
             if case .card(let filtered, _) = $0 { return filtered.era.name == "Era A" }
@@ -87,9 +74,6 @@ struct ArtistViewModelRowTests: FilterPipelineFixture {
     }
 
     @Test @MainActor func `same-named placeholder songs get distinct row ids`() {
-        // Leak trackers deliberately emit several distinct "???" songs per era
-        // (the parser keeps them separate). Their EraRow ids must not collide,
-        // or SwiftUI's ForEach silently drops the duplicate rows.
         let mysteryEra = era("Mystery Era", songs: [
             song("???", versions: [version("???", link: nil)]),
             song("???", versions: [version("???", link: nil)]),
@@ -101,14 +85,14 @@ struct ArtistViewModelRowTests: FilterPipelineFixture {
             totalSongs: nil, totalVersions: nil, tabs: nil
         )
         let vm = ArtistViewModel(artist: a)
-        vm.toggleEra("Mystery Era")  // expand so the song rows materialize
+        vm.toggleEra("Mystery Era")
 
         let songRowIDs = vm.eraRows.compactMap { row -> String? in
             if case .song = row { return row.id }
             return nil
         }
         #expect(songRowIDs.count == 3)
-        #expect(Set(songRowIDs).count == 3)  // all distinct — no id collision
+        #expect(Set(songRowIDs).count == 3)
     }
 
     @Test @MainActor func `every era row id is unique, with one header per group run`() {
@@ -142,7 +126,7 @@ struct ArtistViewModelRowTests: FilterPipelineFixture {
     @Test @MainActor func `a filter that hides the playing era keeps it registered, empty`() async throws {
         let vm = ArtistViewModel(artist: artist)
         let revision = vm.eraPlaybackRevision
-        vm.toggleBestOf()  // Era B has no starred song
+        vm.toggleBestOf()
         for _ in 0..<300 where vm.eraPlaybackRevision == revision {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -173,16 +157,10 @@ struct ArtistViewModelRowTests: FilterPipelineFixture {
 
     @Test @MainActor func `setEraColor coalesces same-turn callbacks into one eraDisplay write`() async {
         let vm = ArtistViewModel(artist: artist)
-        // Simulate several EraCardViews finishing extraction in the same
-        // runloop turn (cold cache, first scroll into a section).
         vm.setEraColor(eraName: "Era A", dominant: Color(red: 0.5, green: 0.1, blue: 0.1))
         vm.setEraColor(eraName: "Era B", dominant: Color(red: 0.1, green: 0.5, blue: 0.1))
-        // Neither write has landed yet — both are buffered until the
-        // scheduled flush runs on a later tick. If setEraColor wrote
-        // eraDisplay directly, this would already contain both keys.
         #expect(vm.eraDisplay.isEmpty)
 
-        // Let the scheduled flush Task run.
         await Task.yield()
         await Task.yield()
 

@@ -4,7 +4,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// The small two-era tracker the filter-pipeline tests run against.
 protocol FilterPipelineFixture {}
 
 extension FilterPipelineFixture {

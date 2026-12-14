@@ -13,8 +13,6 @@ struct MiscLinkClassifierTests {
         #expect(MiscLinkClassifier.embedURL(for: url) == nil)
     }
 
-    // 2026-07-17: pixeldrain single files and Google Drive single-file links
-    // now stream through the backend proxy.
     @Test(arguments: [
         "https://pillows.su/f/abc123",
         "https://imgur.gg/f/abc123",
@@ -42,8 +40,6 @@ struct MiscLinkClassifierTests {
         #expect(MiscLinkClassifier.classify(url) == .link)
     }
 
-    // 2026-07-17: YouTube/Vimeo moved from .video to .embed (official
-    // in-app embed players); .video now means a direct video file.
     @Test(arguments: [
         "https://example.com/clip.mp4",
         "https://example.com/clip.mov"
@@ -64,8 +60,6 @@ struct MiscLinkClassifierTests {
         #expect(MiscLinkClassifier.classify(url) == .embed)
     }
 
-    // 2026-07-17: gdrive single-file links became .stream; folders and
-    // uc?id= forms stay archive so unknown payloads open in Safari.
     @Test(arguments: [
         "https://example.com/archive.zip",
         "https://mega.nz/file/abc123",
@@ -109,8 +103,6 @@ struct MiscLinkClassifierTests {
         #expect(MiscLinkClassifier.thumbnailURL(for: url, kind: .image) == url)
     }
 
-    // 2026-07-17: YouTube links are .embed now — thumbnail derivation
-    // follows the kind.
     @Test(arguments: [
         ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"),
         ("https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
@@ -124,7 +116,6 @@ struct MiscLinkClassifierTests {
     }
 
     @Test func `embed links with no derivable id have no thumbnail`() {
-        // Vimeo has no predictable thumbnail path without an API call.
         #expect(MiscLinkClassifier.thumbnailURL(for: "https://vimeo.com/123456789", kind: .embed) == nil)
     }
 
@@ -153,8 +144,6 @@ struct MiscLinkClassifierTests {
         let embed = MiscLinkClassifier.embedURL(for: "https://soundcloud.com/artist/track")
         let s = embed?.absoluteString ?? ""
         #expect(s.hasPrefix("https://w.soundcloud.com/player/?url="))
-        // .alphanumerics escaping percent-encodes every non-alphanumeric,
-        // including dots — decode to verify the wrapped original.
         let query = s.replacingOccurrences(of: "https://w.soundcloud.com/player/?url=", with: "")
             .replacingOccurrences(of: "&auto_play=false", with: "")
         #expect(query.removingPercentEncoding == "https://soundcloud.com/artist/track")

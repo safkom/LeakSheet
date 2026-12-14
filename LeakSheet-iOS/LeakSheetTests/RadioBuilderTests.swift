@@ -3,7 +3,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Seeded so shuffles are reproducible: a failing order can be replayed exactly.
 private struct SplitMix64: RandomNumberGenerator {
     var state: UInt64
 

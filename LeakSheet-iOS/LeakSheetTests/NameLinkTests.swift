@@ -3,9 +3,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Songs linked by title, alt title and slash-title parts — the description
-/// sheet's "Also Known As" row. Linked one hop, never merged.
-/// See docs/decisions.md::parser.py::_reconcile_title_misreads.
 struct NameLinkTests {
     private func version(_ name: String, alts: [String]? = nil) -> SongVersion {
         SongVersion(
@@ -39,7 +36,6 @@ struct NameLinkTests {
         return await MainActor.run { vm.linkedRefs(for: payload).map { "\($0.eraName)/\($0.song.baseName)" } }
     }
 
-    /// Ye's Precious family, as the tracker writes it.
     private var donda: Artist {
         Artist(
             name: "Ye", slug: "ye", sourceUrl: nil,
@@ -75,9 +71,6 @@ struct NameLinkTests {
     }
 
     @Test func `links are one hop, not transitive`() async {
-        // "With Child" names Precious, so it reaches every song carrying that
-        // name — but not what Precious itself names ("Hands Down") or songs
-        // that only name Precious too ("You're Too Precious").
         let links = await linked("With Child", in: donda, era: "DONDA [V1]")
         #expect(links == ["DONDA [V1]/Precious", "DONDA [V1]/Stay On Em / Precious"])
     }

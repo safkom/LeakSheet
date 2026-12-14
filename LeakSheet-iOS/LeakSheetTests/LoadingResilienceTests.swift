@@ -3,14 +3,9 @@ import Testing
 
 @testable import LeakSheet
 
-/// Pins the two decisions behind "era covers render blank" and
-/// "Contacting server… covers the whole load".
 @Suite("Loading resilience")
 struct LoadingResilienceTests {
     // MARK: - Image retry classification
-    //
-    // A throttled or failed image request is retried, not decoded: a nil result
-    // reads as "no such image" and callers never ask again.
 
     @Test(arguments: [429, 500, 502, 503, 504, 599])
     func `throttles and server errors are worth retrying`(status: Int) {
@@ -39,9 +34,6 @@ struct LoadingResilienceTests {
         #expect(ImageCache.retryDelay(after: response(retryAfter: "2")) == 2)
     }
 
-    /// The backend sends Retry-After: 60 (the rate-limit window). Obeying it
-    /// literally would park an era card for a minute; one clamped retry, then
-    /// the row's next appearance tries again.
     @Test func `retry delay is clamped at both ends`() {
         #expect(ImageCache.retryDelay(after: response(retryAfter: "60")) == 3)
         #expect(ImageCache.retryDelay(after: response(retryAfter: "0")) == 0.5)
@@ -50,10 +42,6 @@ struct LoadingResilienceTests {
     }
 
     // MARK: - Load phase ordering
-    //
-    // Each progress callback used to spawn its own unstructured Task, one per
-    // 256KB chunk, with no ordering between them — a late .downloading could
-    // land after .preparing and rewind the label.
 
     @Test @MainActor func `phases rank in the order they occur`() {
         let ordered: [APIClient.LoadPhase?] = [
@@ -76,10 +64,6 @@ struct LoadingResilienceTests {
     }
 
     // MARK: - Connecting label escalation
-    //
-    // .connecting spans the whole of time-to-first-byte, which on a cold parse
-    // is the backend fetching from Google and parsing. One static string for
-    // all of it read as a hang.
 
     @Test func `the connecting label escalates with elapsed time`() {
         #expect(LoadPhaseRow.connectingLabel(elapsed: 0) == "Contacting server…")
@@ -99,10 +83,6 @@ struct LoadingResilienceTests {
     }
 
     // MARK: - Load error wording
-    //
-    // Every 502/503 read "This tracker is large and the server timed out",
-    // including the backend's 503 "Could not reach the tracker source." when
-    // Google or the tracker host was down.
 
     @Test(arguments: [502, 503])
     func `a gateway error with the server's own message shows that message`(status: Int) {

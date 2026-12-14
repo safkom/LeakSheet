@@ -13,7 +13,6 @@ private func version(_ name: String, tag: String? = nil, link: String? = nil) ->
     )
 }
 
-/// A history backed by a unique temp file and its own defaults suite, so tests never share state.
 @MainActor
 private func makeHistory(enabled: Bool = true) -> (ListeningHistory, URL) {
     let file = FileManager.default.temporaryDirectory
@@ -25,11 +24,11 @@ private func makeHistory(enabled: Bool = true) -> (ListeningHistory, URL) {
 
 struct PlayThresholdTests {
     @Test(arguments: [
-        (29.0, 0.0, false),   // unknown duration: 29 s is short of 30
-        (30.0, 0.0, true),    // unknown duration: 30 s reaches it
-        (19.0, 40.0, false),  // 50% of 40 s is 20 s, and 19 s is short
-        (20.0, 40.0, true),   // exactly 50% of a short track
-        (29.0, 200.0, false), // long track: 29 s is short of the 30 s floor
+        (29.0, 0.0, false),
+        (30.0, 0.0, true),
+        (19.0, 40.0, false),
+        (20.0, 40.0, true),
+        (29.0, 200.0, false),
         (30.0, 200.0, true)
     ] as [(TimeInterval, TimeInterval, Bool)])
     func `reaches at 30 seconds or half the duration`(

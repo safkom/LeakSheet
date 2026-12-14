@@ -2,8 +2,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Pins the era-colour cache eviction: a full cache restored from disk must still
-/// evict its oldest entry, never the one just added.
 @Suite("Era colour cache eviction")
 struct EraColorCacheTests {
     private func makeCache(_ count: Int, prefix: String = "k") -> ([String: [Double]], [String]) {
@@ -31,7 +29,6 @@ struct EraColorCacheTests {
 
         EraColorExtractor.evict(cache: &cache, insertionOrder: &order)
 
-        // The whole bug: "fresh" used to be the one thing dropped.
         #expect(cache["fresh"] != nil)
         #expect(cache["k0"] == nil, "oldest entry should go first")
         #expect(cache.count == EraColorExtractor.cacheLimit)
@@ -52,16 +49,12 @@ struct EraColorCacheTests {
         }
     }
 
-    /// `insertionOrder` shorter than `cache` is reachable: it is seeded from
-    /// the restored keys, but an oversized persisted dictionary still has to
-    /// drain. Unclamped, `removeFirst(excess)` traps here.
     @Test func `an insertion order shorter than the cache does not trap`() {
         var (cache, _) = makeCache(EraColorExtractor.cacheLimit + 50)
         var order: [String] = ["k0"]
         EraColorExtractor.evict(cache: &cache, insertionOrder: &order)
         #expect(cache["k0"] == nil)
         #expect(order.isEmpty)
-        // Only what the order could name was dropped; the rest drains later.
         #expect(cache.count == EraColorExtractor.cacheLimit + 49)
     }
 

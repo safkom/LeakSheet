@@ -87,7 +87,6 @@ struct CreditNamesTests {
         #expect(index.creditDisplayNames["maker"] == "maker")
     }
 
-    /// Timing is logged for a human to read; there is no threshold, so it cannot flake.
     @Test func `credit index timing over ten thousand versions`() throws {
         let songs: [[String: Any]] = (0..<1000).map { i in
             [

@@ -2,7 +2,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// The tab bar draws an SF Symbol per tab, so a tab name's leading emoji is dropped.
 struct ContentTabLabelTests {
     @Test func `leading emoji is dropped`() {
         #expect(ContentTabsView.labelText(for: "📁 Misc") == "Misc")

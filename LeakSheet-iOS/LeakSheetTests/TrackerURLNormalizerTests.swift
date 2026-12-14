@@ -80,9 +80,6 @@ struct RecentTrackerDedupTests {
     }
 
     @Test func `saved name is found across url variants and is nil when unknown`() {
-        // The backend derives the artist slug from the name it is given, and
-        // favourites are keyed on that slug — so reopening a tracker must reuse
-        // the name it was first opened under, even when the URL is a variant.
         let saved = entry(
             url: "https://docs.google.com/spreadsheets/d/AAA/htmlview",
             slug: "billie-eilish-alt-3", name: "Billie Eilish [Alt #3]"
@@ -131,5 +128,4 @@ struct RecentTrackerDedupTests {
         let new = entry(url: "https://c.example/", name: "C")
         #expect(RecentTrackersManager.upserted(new, into: [a, b], keepPosition: true, cap: 2).map(\.name) == ["C", "A"])
     }
-
 }

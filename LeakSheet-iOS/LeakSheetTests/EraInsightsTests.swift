@@ -56,7 +56,6 @@ struct EraInsightsTests {
         #expect(insights.playableCount == 1)
         #expect(insights.quality.map(\.variant) == [.lossless, .cdQuality])
         #expect(insights.quality.map(\.count) == [1, 2])
-        // Case-folded: "Maker" and "maker" are one producer, counted three times.
         #expect(insights.topProducers.first == .init(label: "Maker", value: 3))
         #expect(insights.topFeatures.map(\.label) == ["Guest"])
         #expect(insights.sections == [.init(label: "Main", value: 2)])
@@ -74,7 +73,6 @@ struct EraInsightsTests {
             ]]
         ]
         let a = try JSONDecoder().decode(Artist.self, from: JSONSerialization.data(withJSONObject: json))
-        // "Star" leads "Guest" 4 to 2, so it is the sheet's artist; the sheet name is dropped too.
         #expect(EraInsights.compute(era: a.eras[0], artist: a).topFeatures.map(\.label) == ["Guest"])
     }
 

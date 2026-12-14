@@ -2,7 +2,6 @@ import Testing
 
 @testable import LeakSheet
 
-/// Spellings the 471-tracker sweep found that used to fall to Unknown.
 struct BadgeVocabularyTests {
     @Test func `short and format quality spellings map to their tier`() {
         #expect(qualityVariant("HQ") == .highQuality)
@@ -15,7 +14,6 @@ struct BadgeVocabularyTests {
     }
 
     @Test func `short tokens match whole words only`() {
-        // "HQ" inside a word is not the quality tier.
         #expect(qualityVariant("Not Available") == .notAvailable)
     }
 
@@ -23,7 +21,6 @@ struct BadgeVocabularyTests {
         #expect(availabilityVariant("Original File") == .ogfile)
         #expect(availabilityVariant("Lost") == .unavailable)
         #expect(availabilityVariant("Lost Media") == .unavailable)
-        // Unchanged neighbours.
         #expect(availabilityVariant("OG File") == .ogfile)
         #expect(availabilityVariant("Full") == .full)
     }
