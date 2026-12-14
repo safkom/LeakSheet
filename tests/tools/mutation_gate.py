@@ -1,13 +1,3 @@
-"""Fail when a module's mutation score drops below its committed baseline.
-
-Usage, after `uv run mutmut run`:
-    uv run python -m tests.tools.mutation_gate            # compare with the baseline
-    uv run python -m tests.tools.mutation_gate --update   # rewrite the baseline
-
-Reads mutmut's per-file results (mutants/leaksheet/*.py.meta).
-Why: docs/decisions.md::tests/tools/mutation_gate.py.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -22,14 +12,11 @@ BASELINE = ROOT / "tests" / "mutation_baseline.json"
 MUTANTS = ROOT / "mutants"
 CAUGHT = frozenset({"killed", "timeout", "segfault", "caught by type check"})
 UNSCORED = frozenset({"not checked", "skipped", "check was interrupted by user"})
-# Timeouts depend on machine load, so a score may wobble by a mutant or two between runs.
 TOLERANCE = 0.5
-# Deleted tests shrink `scored` and `caught` together under mutate_only_covered_lines, so the ratio alone hides it.
 COUNT_MARGIN = (10, 0.01)
 
 
 def scores(mutants_dir: Path = MUTANTS) -> dict[str, dict]:
-    """Per module: mutants caught, mutants scored, score in percent."""
     out = {}
     for meta in sorted((mutants_dir / "leaksheet").glob("*.py.meta")):
         codes = json.loads(meta.read_text())["exit_code_by_key"].values()
@@ -43,8 +30,6 @@ def scores(mutants_dir: Path = MUTANTS) -> dict[str, dict]:
 
 
 def regressions(current: dict[str, dict], baseline: dict[str, dict]) -> list[str]:
-    """One line per baseline module that is missing, scores below baseline - TOLERANCE,
-    or loses more scored or caught mutants than COUNT_MARGIN allows."""
     lines = []
     for module, base in sorted(baseline.items()):
         now = current.get(module)
@@ -63,7 +48,10 @@ def regressions(current: dict[str, dict], baseline: dict[str, dict]) -> list[str
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="Fail when a module's mutation score drops below its committed baseline.",
+        epilog="Run after `uv run mutmut run`; reads mutants/leaksheet/*.py.meta.",
+    )
     parser.add_argument("--update", action="store_true", help="write the current scores as the baseline")
     args = parser.parse_args(argv)
     current = scores()

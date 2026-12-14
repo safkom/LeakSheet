@@ -1,18 +1,3 @@
-"""Golden oracle: wire-byte hashes of the parser and fetcher over captured trackers.
-
-Two layers, hashes and counts only (tracker content never leaves the untracked corpus):
-
-* ``pages``: ``parse_sheet`` over every cached ``.html`` page with a ``.meta.json``.
-* ``replay``: ``async_fetch_and_parse`` end to end over HTTP answers recorded once with
-  ``record`` (tab discovery, ranking, hub aggregation, secondary tabs, Sheets API).
-
-    uv run python -m tests.tools.golden pages --out pages.json [--corpus .cache]
-    uv run python -m tests.tools.golden record [--replay-dir .cache/replay]
-    uv run python -m tests.tools.golden replay --out replay.json
-    uv run python -m tests.tools.golden pages --check pages.json
-    uv run python -m tests.tools.golden time
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -53,7 +38,7 @@ def _page(path: str) -> tuple[str, dict]:
     html = Path(path).read_text(encoding="utf-8", errors="replace")
     try:
         return os.path.basename(path), _digest(parse_sheet(html, meta.get("title", ""), meta.get("url") or None))
-    except Exception as e:  # a page that raises is a result too: the oracle must pin it
+    except Exception as e:
         return os.path.basename(path), {"error": type(e).__name__}
 
 
@@ -64,7 +49,6 @@ def pages(corpus: str) -> dict:
 
 
 def _request_key(request: httpx.Request) -> str:
-    # The API key never reaches the recording, and a replay with any key finds its answer.
     parts = urlsplit(str(request.url))
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "key"])
     return hashlib.sha256(f"{request.method} {urlunsplit(parts._replace(query=query))}".encode()).hexdigest()
@@ -96,7 +80,6 @@ def _replaying(src: Path) -> httpx.MockTransport:
 
 
 async def _run_fetches(transport: httpx.AsyncBaseTransport, concurrency: int) -> dict:
-    # The Sheets API pause is process-wide: one tracker's refusal would change how the next ones load.
     sheets_api._pause = lambda _seconds: None
     fetcher._sheets_client = httpx.AsyncClient(
         follow_redirects=True, timeout=fetcher.DEFAULT_TIMEOUT,
@@ -134,7 +117,7 @@ def record(replay_dir: Path) -> dict:
 
 
 def replay(replay_dir: Path) -> dict:
-    os.environ["LEAKSHEET_GOOGLE_API_KEY"] = "replay"  # any key: the Sheets API path runs, the key is stripped
+    os.environ["LEAKSHEET_GOOGLE_API_KEY"] = "replay"
     _isolated_cache()
     return asyncio.run(_run_fetches(_replaying(replay_dir), 8))
 
@@ -167,7 +150,17 @@ def check(now: dict, base: dict) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="Golden oracle: wire-byte hashes of the parser (pages) and of fetch_and_parse over recorded HTTP answers (replay).",
+        epilog=(
+            "  uv run python -m tests.tools.golden pages --out pages.json [--corpus .cache]\n"
+            "  uv run python -m tests.tools.golden record [--replay-dir .cache/replay]\n"
+            "  uv run python -m tests.tools.golden replay --out replay.json\n"
+            "  uv run python -m tests.tools.golden pages --check pages.json\n"
+            "  uv run python -m tests.tools.golden time"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("mode", choices=["pages", "record", "replay", "time"])
     ap.add_argument("--corpus", default=os.environ.get("LEAKSHEET_CORPUS", str(_REPO / ".cache")))
     ap.add_argument("--replay-dir", default=str(_REPO / ".cache" / "replay"))

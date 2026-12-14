@@ -1,22 +1,3 @@
-"""Hand-labelled ground truth for one tracker per layout family.
-
-Everything else in this suite checks that a parse is *internally consistent*.
-Nothing there can catch the parser being confidently, consistently wrong — a
-mislabelled column is perfectly self-consistent. Only values a human read off
-the rendered sheet can.
-
-The labels in `labels/*.json` contain no tracker content beyond era and song
-names needed to identify a row: no links, no notes, no file names. The HTML
-itself is never committed (DMCA — see .gitignore); each label records the
-sha256 of the tab it was read from, and the test hydrates that tab out of the
-local cache. Empty corpus fails; a label whose tab is missing from a populated corpus skips.
-
-To add a tracker: `uv run python -m tests.quality.make_label <url-substring>` writes
-a draft from current parser output, then VERIFY EVERY VALUE against the real
-sheet before committing it. A draft accepted unread is just another
-self-referential baseline, which is the exact failure this suite replaces.
-"""
-
 from __future__ import annotations
 
 import glob
@@ -34,7 +15,6 @@ LABELS_DIR = Path(__file__).parent / "labels"
 
 
 def _default_corpus() -> str:
-    """The checkout's .cache; a worktree resolves to the main checkout's via the common git dir."""
     if os.path.isdir(".cache"):
         return ".cache"
     try:
@@ -66,7 +46,6 @@ LABELS = _load_labels()
 
 
 def _candidate_paths() -> list[str]:
-    """Every local copy of tracker HTML, from either untracked store."""
     return (
         glob.glob(os.path.join(CORPUS_DIR, "*.html"))
         + glob.glob(os.path.join("Trackers", "*_files", "sheet.html"))
@@ -74,7 +53,6 @@ def _candidate_paths() -> list[str]:
 
 
 def _tab_by_sha(sha: str) -> str | None:
-    """Find the local tab whose bytes hash to *sha*."""
     for path in _candidate_paths():
         try:
             raw = open(path, "rb").read()
@@ -86,7 +64,6 @@ def _tab_by_sha(sha: str) -> str | None:
 
 
 def _parse(label: dict):
-    # Reaching here means -m accuracy was asked for: an empty corpus must not pass as a skip.
     if not _candidate_paths():
         pytest.fail(f"accuracy run found no corpus in {CORPUS_DIR!r}; set LEAKSHEET_CORPUS")
     html = _tab_by_sha(label["sha256"])
@@ -98,7 +75,6 @@ def _parse(label: dict):
     return parse_sheet(html, label["artist"], label["source_url"])
 
 
-# pytest wants a list of ids matching the params, not a callable over the list.
 LABEL_IDS = [lb["_file"] for lb in LABELS]
 
 
@@ -130,7 +106,6 @@ class TestLabelledTrackers:
 
     @pytest.mark.parametrize("label", LABELS, ids=LABEL_IDS)
     def test_spot_checked_field_values(self, label):
-        """Individual values read off the rendered sheet by hand."""
         artist = _parse(label)
         failures = []
         for check in label.get("spot_checks", []):
@@ -150,7 +125,6 @@ class TestLabelledTrackers:
 
     @pytest.mark.parametrize("label", LABELS, ids=LABEL_IDS)
     def test_era_level_checks(self, label):
-        """Era metadata read off the sheet: timeline dates, description presence."""
         artist = _parse(label)
         failures = []
         for check in label.get("era_checks", []):

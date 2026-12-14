@@ -1,19 +1,3 @@
-"""Opt-in mass validation over the live ArtistGrid registry.
-
-Marked ``live`` AND ``slow`` — it fetches the ArtistGrid tracker CSV, then
-every up-to-date tracker it lists (hundreds of real sheets). For deliberate
-local sweeps (``pytest -m "live and slow"``), not CI.
-
-The registry is the **live `/trackers` ArtistGrid feed** (the old TrackerHub
-master sheet is dead; the older ``Trackers/artists.ndjson`` file is
-deprecated too). The fetch happens inside the test — never at collection
-time — so offline runs never touch the network.
-
-Validation goes through the single ``_health.live_violations`` definition
-(drift-tolerant: only genuine parse breaks fail; fetch failures are reported as
-skipped trackers, not errors).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,11 +12,10 @@ from tests._health import live_violations
 
 pytestmark = [pytest.mark.live, pytest.mark.slow]
 
-_CONCURRENCY = 4  # polite to Google
+_CONCURRENCY = 4
 
 
 async def _sweep() -> tuple[list[str], list[str], int]:
-    """Return (violation_reports, fetch_skips, ok_count) over ArtistGrid."""
     async with httpx.AsyncClient(follow_redirects=True, timeout=30) as hub_client:
         resp = await hub_client.get(ARTISTGRID_URL, headers={"Accept": "text/csv"})
         resp.raise_for_status()

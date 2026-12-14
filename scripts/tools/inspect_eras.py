@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Inspect detected eras and their song counts from parsed tracker data.
-
-Usage:
-    uv run python scripts/tools/inspect_eras.py [--tracker NAME] [--verbose]
-
-Examples:
-    uv run python scripts/tools/inspect_eras.py
-    uv run python scripts/tools/inspect_eras.py --tracker "Kendrick"
-    uv run python scripts/tools/inspect_eras.py --tracker "Carti" --verbose
-"""
 
 import argparse
 import sys
@@ -21,7 +11,15 @@ from leaksheet.parser import parse_file
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Inspect parsed eras from tracker data")
+    parser = argparse.ArgumentParser(
+        description="Inspect detected eras and their song counts from parsed tracker data.",
+        epilog=(
+            "  uv run python scripts/tools/inspect_eras.py\n"
+            "  uv run python scripts/tools/inspect_eras.py --tracker Kendrick\n"
+            "  uv run python scripts/tools/inspect_eras.py --tracker Carti --verbose"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("--tracker", type=str, help="Artist name filter (substring match)")
     parser.add_argument("--verbose", "-v", action="store_true", help="Show era descriptions")
     args = parser.parse_args()

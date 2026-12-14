@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Inspect parsed songs for a specific artist/era.
-
-Usage:
-    uv run python scripts/tools/inspect_songs.py --tracker NAME [--era ERA] [--limit N] [--badges-only]
-
-Examples:
-    uv run python scripts/tools/inspect_songs.py --tracker "Baby Keem"
-    uv run python scripts/tools/inspect_songs.py --tracker "Ye" --era "Before The College Dropout"
-    uv run python scripts/tools/inspect_songs.py --tracker "Kendrick" --badges-only
-    uv run python scripts/tools/inspect_songs.py --tracker "Carti" --limit 20
-"""
 
 import argparse
 import sys
@@ -32,7 +21,16 @@ BADGE_EMOJI = {
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Inspect parsed songs from tracker data")
+    parser = argparse.ArgumentParser(
+        description="Inspect parsed songs for a specific artist and era.",
+        epilog=(
+            "  uv run python scripts/tools/inspect_songs.py --tracker 'Baby Keem'\n"
+            "  uv run python scripts/tools/inspect_songs.py --tracker Ye --era 'Before The College Dropout'\n"
+            "  uv run python scripts/tools/inspect_songs.py --tracker Kendrick --badges-only\n"
+            "  uv run python scripts/tools/inspect_songs.py --tracker Carti --limit 20"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("--tracker", type=str, required=True, help="Artist name filter (substring match)")
     parser.add_argument("--era", type=str, help="Era name filter (substring match)")
     parser.add_argument("--limit", type=int, default=0, help="Max songs to show per era (0 = all)")
@@ -69,7 +67,6 @@ def main() -> None:
 
         for song in era.songs:
             for version in song.versions:
-                # Apply filters
                 if args.badges_only and version.badge is None:
                     continue
                 if args.search and args.search.lower() not in version.name.lower():

@@ -2204,7 +2204,8 @@ coverage on the stale mutated copy in a warm `mutants/`, so a changed file keeps
 a few functions and drops every other verdict. The script therefore starts from an empty
 `mutants/`. The bar is the module's baseline score: changed code must be tested at least as well as
 the module around it. Module-level code (constants, compiled regexes) is never mutated, and the
-script lists those changed lines instead. The nightly full run still catches eroded tests.
+script lists those changed lines instead. A pure deletion counts as a change to the
+function the removed line sat in. The nightly full run still catches eroded tests.
 
 ## tests/tools/mutation_gate.py — scores and the ratchet
 
@@ -2270,6 +2271,182 @@ The generated grid excludes what the API lacks or is documented to differ on: in
 ## tests/property/test_models_properties.py::test_credits_never_raise_and_invent_no_text — output is a subsequence of the input
 
 Each credit field is a subsequence of the input's letters and digits, case-insensitively, not a substring: stripped credit groups glue their neighbours ("0(feat. [V1]0" gives "00") and credits are re-joined with ", ".
+## tests/tools/corpus_sweep.py — what each metric measures
+
+The sweep scores one main tab per workbook, picked by the fetcher's own ranking tuple
+`(has songs, songs, eras)`: a sweep of every tab counts badge sub-tabs, glossaries and artwork
+indexes as trackers and drags every ratio toward their content (`--all-tabs` is for debugging
+only). A workbook is its Google spreadsheet id, or the host for a self-hosted tracker whose tabs
+each live on their own path. `--limit` cuts whole workbooks because cache filenames are URL
+hashes, so a flat slice can drop a workbook's main tab. The per-tab detail is keyed by URL, not
+title: titles repeat across tabs, and a title-keyed diff compares unrelated tabs.
+
+A metric has to be quiet on healthy trackers, or nobody watches it:
+
+- A bare number is not a junk song name: real titles are numbers.
+- Unknown-duration placeholders (`?:??`, `tba`) and annotated durations (`~2:00`, `2:44*`,
+  `03:12\n(Open Vrs)`) are content; only header words, dates and malformed values count.
+- Unmatched era stats headers mirror the parser's `era_stats_match`, and skip the global stats
+  footer, which is stats-shaped and rejected on purpose.
+- An era's stats block counts versions, one line per link, so the shortfall compares against
+  versions, not songs.
+- Only an empty era whose own stats claim songs is a defect (`eras_starved`); placeholder eras
+  are empty in the source, so `pct_era_zero_song` is informational like the other corpus-shape
+  counts, which move when rows are reclassified.
+- A version field's population rate is not a bug when low (many trackers lack the column), but
+  a rate that drops between runs is.
+- Every parse passes the tab URL, as production does; without it relative art URLs never resolve
+  and `art_relative` measures nothing.
+
+## tests/tools/census.py — fixture slugs and snapshots
+
+`_slugify` is not `leaksheet.models.slugify`: they differ on symbols (`A$AP Rocky` becomes
+`a-ap-rocky` here), and swapping them renames the committed `fixture-*` baselines. A live
+snapshot is written only from a cache entry newer than the census run's start, so a stale entry
+is never pinned as a fresh fixture.
+
+## tests/tools/golden.py — what the oracle pins
+
+A page that raises is a result too: its exception name is pinned. The replay key drops the Sheets
+API `key` parameter, so a recording replays under any key. The Sheets API pause is process-wide
+state, so replay turns it into a no-op and one tracker's refusal does not change how the next
+ones load.
+
+## tests/tools/yetracker_diff.py — comparing with the oracle
+
+yetracker.cc orders bracket tags differently (`Song [V5] [Clean]` against our
+`Song [Clean] [V5]`), so titles match on a sorted tag list. Our parse runs against a temporary
+cache directory because every parse writes cover pointers.
+
+## tests/quality/invariants.py — properties of any correct parse
+
+The checks hold for a correct parse of any sheet, so they need no baseline and cannot be
+re-pinned to hide a regression. Each returns human-readable violations; an empty list is clean.
+The non-obvious ones:
+
+- Row accounting: every row lands in exactly one bucket, so drift means silent data loss.
+- Unknown durations (`?:??`, `N/A`) are content, not parse failures.
+- A leftover star in availability means a rating was not split off. The pattern is end-anchored
+  and applies to short values only: a star inside a description paragraph is source content.
+- Era names must be unique because the iOS client keys `Era` by name, and SwiftUI silently drops
+  the second row of a duplicate id.
+- An empty era is a defect only when its own stats claim songs; placeholder and future eras are
+  empty in the source.
+- Tab entries must be distinguishable from their siblings: clients key rows on entry identity,
+  `ForEach` keeps only the first row per duplicate id, and content alone does not identify rows
+  (a Stems tab can list several entries with the same title under one era and no date).
+- Fields the Swift models declare non-optional are checked on the serialized payload, since one
+  null for a non-optional fails the whole payload.
+- A date needs only a digit: the iOS client parses more formats than the check could list.
+
+## tests/quality/test_invariants.py — two tiers, a lazy corpus
+
+Synthetic fixtures are committed and gate CI; they are invented but use the real grammar. The
+captured corpus (`.cache/`) is real HTML, never committed, and runs the same invariants across
+every workbook when present locally (marker `accuracy`). Neither tier pins a number. `corpus_tabs`
+is a generator called lazily because a list built at import held the whole corpus in memory on
+every bare `pytest` run, as collection imports the module. `parsed_corpus` is cached so the
+corpus parses once, not once per test, and the presence check only stats the directory so the
+`skipif` can run at collection time.
+
+## tests/quality/test_labelled.py and make_label.py — labels are verified by hand
+
+The labels hold values a human read off the rendered sheet: the one thing that catches a parser
+that is confidently and consistently wrong. They carry no tracker content beyond the era and song
+names that identify a row, and record the sha256 of the tab they were read from; the test finds
+that tab in the local cache. An accuracy run with an empty corpus fails, and a label whose tab
+is missing from a populated corpus skips. `make_label` writes a draft from current parser output
+with `unverified` set: a draft committed unread is a snapshot of the parser, which passes through
+a regression. Verify era names, order, cover art, per-era song counts and every spot check
+against the sheet, then drop the flag. The label filename slug is `make_label._slug`, not
+`leaksheet.models.slugify`: `slugify` renames `A$AP Rocky` and `Beyoncé`, which would write a
+second label beside the committed one. Spot checks cover the fields a mislabelled column corrupts
+silently, drafted from the songs with the most populated fields.
+
+## tests/proofs/ — how the contracts and model checks are shaped
+
+`crosshair_checks.py` is read with `--analysis_kind=asserts`: leading asserts are preconditions,
+asserts after the first other statement are postconditions, since a check made only of asserts
+proves nothing. `_TB` (2**40) bounds integers so int-to-float products stay exact; no real file or
+tracker is that large. Ages are whole seconds because `_refuses_collapse` compares an age only with
+two integer TTLs. `test_crosshair.py` runs each contract as a Hypothesis test in the offline gate,
+discarding a draw that fails a precondition as CrossHair does, so the contracts cannot rot between
+the nightly proofs.
+
+The model checks run the real functions over every sequence of a finite event alphabet up to
+`DEPTH`. `test_host_health_model.py` picks its clock steps to straddle every threshold (the soft
+window, the half-open delay and the probe lease). The eviction test protects every other file
+name a module writes into `CACHE_DIR`. An idle lock with no entry may be evicted because
+`_entry_lock` re-checks the inode, so two holders never coexist. Readers share the entry lock:
+warm hits on a hot tracker must not queue behind each other, only a writer excludes them. The
+Sheets API pause is per worker, so only the key or the quota may set it, never one document.
+
+## tests/live/ and tests/load/seed_cache.py — what the network suites tolerate
+
+The live tests assert the `_health.live_violations` invariants: ratios and accounting identities,
+never exact counts, so a normal daily edit of a tracker does not fail CI. A fetch failure skips
+the tracker, since availability is not the parser's fault; only a parse break fails.
+`test_most_trackers_were_reachable` runs after the parametrized fetches and fails when more than
+half of them skipped, because a blocked runner must not pass as green. `test_mass_validation.py`
+is `live` and `slow`, fetches the ArtistGrid registry inside the test (never at collection time, so
+offline runs stay offline) and is for deliberate local sweeps. `test_feed_hosts_curated.py`
+exists because the image proxy trusts only the curated seed (plus `LEAKSHEET_EXTRA_SHEET_HOSTS`),
+not the third-party feed: a self-hosted tracker the feed lists and the seed does not opens, but
+every era cover 403s. The test fails when the feed gains one, so the seed gets reviewed.
+
+`seed_cache.py` stores its synthetic tracker under a `docs.google.com` URL because that passes
+the `/sheet` host allowlist, and the cache answers before any fetch. The main tab is repeated into
+a few hundred eras so the warm `/sheet` path is measured on a mid-size payload.
+
+## tests/conftest.py — isolation and offline guards
+
+`_isolate_cache` points `fetcher.CACHE_DIR` and the name `api` re-exports (image cache) at a
+directory from `tmp_path_factory`, not the per-test `tmp_path`: tests that glob their own
+`tmp_path` for leftovers must not find the cache inside it. It also resets every process-global
+the app keeps between requests, here and only here, because a test that leaves one behind changes
+the outcome of whichever test runs next, and it drops `LEAKSHEET_GOOGLE_API_KEY` so a developer's
+real key never turns an offline test into an API call. `_no_network` records attempts as well as
+refusing them: app code often catches the error and falls back quietly, which would hide the leak.
+`_fresh_shared_clients` resets the module-global `httpx.AsyncClient`s before every test:
+pytest-asyncio gives each coroutine a fresh event loop, and a client bound to an earlier loop dies
+with "Event loop is closed". The workbook fixtures mirror the real base page, which has no
+`<table>` but a JS tab listing, so `_discover_gids`, `_discover_named_tabs` and `_prioritize_gids`
+run their real paths. Tab names in that listing are JS-escaped, not HTML-escaped: inside a
+`<script>` browsers do not decode entities, and Google emits the name raw (`Rare & Lost`).
+`workbook_client` drops its client without closing it: the loop is gone by teardown and the
+`MockTransport` holds no sockets.
+
+## tests/_health.py — one definition of a healthy parse
+
+Every check derives from the parser's own `ParseMetadata` accounting and the model fields, never
+from a re-implemented heuristic, so the live suite and ad-hoc validation share one definition. The
+row-accounting identity is delegated to `tests/quality/invariants.py`: a second copy here would
+start the divergence again. Thresholds are ratios, never exact counts, so they hold on trackers
+that change daily; `LIVE` is looser than `DEFAULT` and runs without the advisory checks (unmapped
+columns, empty eras, duplicate era names, fuzzy ratio), so only a parse break fails CI. Synthetic
+fixtures run strict. `allow_empty_eras` whitelists eras the source leaves empty. Template
+scaffolding eras (`TBA`, `Album Name 4`, `Ongoing`) carry dummy stats blocks, so a faithful parse
+has stats and no songs; live checks skip them as starved eras and strict checks still flag them.
+A tracker with fewer than 5% of versions linked most likely lost its link column (a "Source"
+column read as evidence, a foreign header dropped); links on hosts `/stream` cannot play are a
+host gap, not a parse break. `is_streamable` calls the production resolver so there is no second
+host list to keep in sync. The module name starts with an underscore so pytest does not collect it.
+
+## scripts/tools/ — one-off inspection scripts
+
+`diff_trackers.py` prints the detected column mappings for every tracker file and highlights where
+they differ (`uv run python scripts/tools/diff_trackers.py`). `verify_live.py` checks live trackers
+for era stats against parsed song counts, global stats, and era art URLs. Both `verify_live.py` and
+`trackerhub_sweep.py` fetch into a scratch cache: `.cache` is also the accuracy corpus whose
+labels pin tab hashes, and a live fetch there would overwrite them.
+
+`trackerhub_sweep.py` classifies a tracker's date cells with `_DATE_CLASSES`, which mirror what
+the iOS client parses: `ArtistViewModel` tries `MM/dd/yyyy`, `yyyy-MM-dd`, `MMMM yyyy`, then a bare
+four-digit-year regex, and anything else sorts as year-only or zero. `FilterPipeline.parseLeakDate`
+uses non-lenient formatters (`Sep`, not `Sept`, no trailing dot, the comma where the format has
+one), with a `normalizedDate` retry for month-name variants. The htmlview parse unsets the API key
+process-wide, so the `--parity` runs must not overlap, and `harvest_art` swaps `api.CACHE_DIR`, so
+only one may run at a time.
 
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 

@@ -1,16 +1,3 @@
-"""Live invariant tests — fetch the locked public tracker set over the network
-and assert the unified ``_health`` invariants.
-
-Purpose: catch "a tracker changed its layout and the parser now silently drops
-data" against the *latest* live data. Assertions are drift-tolerant
-(``live_violations``: ratios and accounting identities, never exact counts) so
-normal daily edits don't fail CI. A fetch/network failure is a ``skip`` (tracker
-availability isn't the parser's fault); only a real parse break fails.
-
-Not collected by the default run — the whole module is ``live``-marked. The CI
-"live" job runs ``pytest -m live``; run it locally the same way.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -57,6 +44,4 @@ async def test_live_tracker_parses_healthy(url):
 
 @pytest.mark.skipif(not LIVE_URLS, reason="no URLs in tests/live_trackers.txt")
 def test_most_trackers_were_reachable():
-    """Runs after the parametrized fetches (module order). One tracker down is not our
-    bug; most of them down is a blocked runner, which must not pass as green."""
     assert len(_SKIPPED) * 2 <= len(LIVE_URLS), f"{len(_SKIPPED)}/{len(LIVE_URLS)} fetches skipped: {_SKIPPED}"

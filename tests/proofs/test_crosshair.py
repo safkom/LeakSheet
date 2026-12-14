@@ -1,9 +1,3 @@
-"""Every CrossHair contract in crosshair_checks.py, run as a Hypothesis test in the offline gate.
-
-A check's leading asserts are its preconditions: a draw that fails one is discarded, as CrossHair does.
-The proof itself is `crosshair check` (nightly); this keeps the contracts from rotting between runs.
-"""
-
 from __future__ import annotations
 
 import ast

@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Dump raw table rows from any tracker HTML file.
-
-Usage:
-    uv run python scripts/tools/dump_raw_table.py [--tracker NAME] [--rows N] [--cols N]
-
-Examples:
-    uv run python scripts/tools/dump_raw_table.py
-    uv run python scripts/tools/dump_raw_table.py --tracker "Baby Keem" --rows 20
-    uv run python scripts/tools/dump_raw_table.py --tracker "Ye" --rows 10 --cols 5
-"""
 
 import argparse
 import sys
@@ -21,7 +11,15 @@ from leaksheet.parser import extract_table
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Dump raw table rows from tracker HTML")
+    parser = argparse.ArgumentParser(
+        description="Dump raw table rows from any tracker HTML file.",
+        epilog=(
+            "  uv run python scripts/tools/dump_raw_table.py\n"
+            "  uv run python scripts/tools/dump_raw_table.py --tracker 'Baby Keem' --rows 20\n"
+            "  uv run python scripts/tools/dump_raw_table.py --tracker Ye --rows 10 --cols 5"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("--tracker", type=str, help="Artist name filter (substring match)")
     parser.add_argument("--rows", type=int, default=50, help="Max rows to display (default: 50)")
     parser.add_argument("--cols", type=int, default=12, help="Max columns to display (default: 12)")
@@ -50,7 +48,6 @@ def main() -> None:
         end = min(args.start + args.rows, len(rows))
         for i in range(args.start, end):
             row = rows[i]
-            # Skip fully empty rows unless they're in the first few
             if i > 1 and all(not c.text.strip() for c in row):
                 continue
 

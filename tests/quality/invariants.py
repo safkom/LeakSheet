@@ -1,18 +1,3 @@
-"""Properties a parsed Artist must satisfy, whatever tracker it came from.
-
-This is the single definition of "the parse is sane". It exists because the
-harness it replaces was self-referential: `tests/accuracy` pinned the parser's
-own output as its own expectation, so a regression and an improvement produced
-the same signal — "a delta to triage" — and known-wrong output was allowlisted
-as correct (`KNOWN_DROPPED_COLUMNS`, `KNOWN_EMPTY_ERAS`).
-
-Invariants need no baseline. They are things that are true of a correct parse
-of ANY sheet, so they cannot rot, cannot be re-pinned to hide a regression, and
-run against trackers nobody has hand-labelled.
-
-Each check returns human-readable violations. Empty list means clean.
-"""
-
 from __future__ import annotations
 
 import re
@@ -20,19 +5,12 @@ from urllib.parse import urlparse
 
 from leaksheet.models import Artist, extract_badge
 
-# M:SS or H:MM:SS. Trackers also write "?:??" and "N/A" for unknown, which are
-# legitimate content rather than parse failures, so they are allowed through.
 _TIME_RE = re.compile(r"^\d{1,3}:[0-5]\d(:[0-5]\d)?$")
 _UNKNOWN_TIME = re.compile(r"^(n/?a|\?+:?\?*|-|—|tbd|unknown)$", re.IGNORECASE)
 
-# A leftover star means _split_compound_availability failed to strip a rating.
-# Must be end-anchored and applied only to short values: a star ANYWHERE flags
-# a description paragraph that happens to mention a "☆" in a mixtape title,
-# which is source content, not a parse failure.
 _TRAILING_STARS_RE = re.compile(r"[⭐★][\s⭐★☆]*$")
 _MAX_AVAILABILITY_LEN = 40
 
-# Names that are certainly not song names.
 _JUNK_NAME_RES = (
     (re.compile(r"^\s*\d+\s*$"), "bare number (a track-number column read as the title)"),
     (re.compile(r"^\s*(19|20)\d{2}\s*$"), "bare year"),
@@ -41,18 +19,10 @@ _JUNK_NAME_RES = (
      "spreadsheet error value"),
 )
 
-# The four date formats the iOS client can parse are broader than this, but a
-# value with no digit at all is never a date.
 _HAS_DIGIT = re.compile(r"\d")
 
 
 def check_row_accounting(artist: Artist) -> list[str]:
-    """Every row must be accounted for in exactly one bucket.
-
-    If this drifts, rows are being dropped or double-counted, which is silent
-    data loss — the failure mode the old snapshot baselines could not see,
-    because a lost row simply moved the pinned number.
-    """
     md = artist.parse_metadata
     if md is None:
         return []
@@ -77,29 +47,22 @@ def check_row_accounting(artist: Artist) -> list[str]:
 
 
 def check_era_integrity(artist: Artist) -> list[str]:
-    """Eras must be distinguishable and non-empty-by-accident."""
     out = []
     names = [e.name for e in artist.eras]
     dupes = {n for n in names if names.count(n) > 1}
     if dupes:
-        # The iOS client keys Era by name (Era.id == name), so a duplicate
-        # makes SwiftUI silently drop the second row.
         out.append(f"duplicate era names after disambiguation: {sorted(dupes)[:5]}")
     for era in artist.eras:
         if not era.name.strip():
             out.append("era with an empty name")
         songs = sum(len(s.songs) for s in era.sections)
         claimed = era.stats.total if era.stats else 0
-        # Only a starved era is a defect. An era that is empty and claims
-        # nothing is empty in the source — placeholder and future eras are
-        # common and legitimate.
         if songs == 0 and claimed:
             out.append(f"era {era.name!r} claims {claimed} songs but parsed 0")
     return out
 
 
 def check_art_urls(artist: Artist) -> list[str]:
-    """Cover art must be a URL something can actually fetch."""
     out = []
     for era in artist.eras:
         if not era.art_url:
@@ -113,7 +76,6 @@ def check_art_urls(artist: Artist) -> list[str]:
 
 
 def check_field_sanity(artist: Artist) -> list[str]:
-    """Per-version values must be in their documented shape."""
     out = []
     for era in artist.eras:
         for section in era.sections:
@@ -148,11 +110,6 @@ def check_field_sanity(artist: Artist) -> list[str]:
 
 
 def check_ios_contract(artist: Artist) -> list[str]:
-    """Fields the Swift models declare non-optional must never be null.
-
-    Checked on the serialized payload, which is what the app decodes: a null for a
-    non-optional fails the whole payload, so one bad row takes down the tracker.
-    """
     return ios_contract_violations(artist.model_dump())
 
 
@@ -199,7 +156,6 @@ def _unbalanced(text: str) -> bool:
 
 
 def check_name_hygiene(artist: Artist) -> list[str]:
-    """Names and credits must be non-empty, balanced, badge-free, and unique per section."""
     out = []
     for era in artist.eras:
         for section in era.sections:
@@ -226,14 +182,6 @@ def check_name_hygiene(artist: Artist) -> list[str]:
 
 
 def check_tab_entry_identity(artist: Artist) -> list[str]:
-    """Every entry in a tab must be distinguishable from its siblings.
-
-    Clients key list rows on entry identity, and SwiftUI's ForEach keeps only
-    the FIRST row per duplicate id — silently. Content alone does not identify
-    these rows: a Stems tab lists ten entries called "Beat 1" under one era
-    with no date, and 458 of the Ye tracker's 1,721 stem rows never rendered
-    while the stats bar above them counted all 1,721.
-    """
     out = []
     for tab in artist.tabs:
         seen = set()
@@ -257,7 +205,6 @@ ALL_CHECKS = (
 
 
 def violations(artist: Artist) -> list[str]:
-    """Run every invariant. Empty list means the parse is structurally sound."""
     out: list[str] = []
     for check in ALL_CHECKS:
         out.extend(check(artist))

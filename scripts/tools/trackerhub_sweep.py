@@ -1,29 +1,4 @@
 #!/usr/bin/env python3
-"""ArtistGrid format-difference sweep — the "50+ trackers, each different" analysis.
-
-Fetches the live ArtistGrid registry (successor to the dead TrackerHub master
-sheet; the older artists.ndjson file is deprecated too), then for every
-up-to-date tracker:
-
-  1. GETs the base /htmlview page and classifies every discovered tab name
-     against the fetcher's keyword sets (main/art/content kinds) — unrecognized
-     tab names are the tab-vocabulary gap evidence.
-  2. Runs the real ``async_fetch_and_parse`` end-to-end and harvests:
-     - parse-health verdict (tests/_health.live_violations)
-     - parse signals: rows/skips/fuzzy/dropped_columns/unmatched samples
-     - census distributions (quality/availability/type/badges/link hosts,
-       streamable share via the real resolve_stream_url)
-     - DATE-FORMAT histogram for file_date/leak_date — classified against the
-       four formats the iOS client can parse (everything else degrades to
-       year-only or zero on the client)
-
-Artifacts: tests/results/sweep-<date>/<slug>.json per tracker plus
-_aggregate.json (cross-tracker gap lists). tests/results/ is gitignored.
-
-Usage:
-    uv run python scripts/tools/trackerhub_sweep.py [--limit N] [--only substr]
-            [--concurrency 5] [--include-stale] [--best] [--art] [--parity]
-"""
 
 from __future__ import annotations
 
@@ -60,17 +35,10 @@ from tests.tools.census import census_artist, _slugify
 
 OUT_DIR = ROOT / "tests" / "results" / f"sweep-{time.strftime('%Y%m%d')}"
 
-# ---------------------------------------------------------------------------
-# Date-format classification — mirrors what the iOS client can actually parse
-# (ArtistViewModel tries MM/dd/yyyy, yyyy-MM-dd, MMMM yyyy, then a bare
-# 4-digit-year regex; anything else sorts as year-only or zero).
-# ---------------------------------------------------------------------------
 _MONTHS_FULL = (
     "January|February|March|April|May|June|July|August|September|October|November|December"
 )
 _MONTHS_ABBR = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
-# What FilterPipeline.parseLeakDate's non-lenient DateFormatters accept: "Sep" not "Sept",
-# no trailing dot, the comma where the format has one.
 _ABBR_STRICT = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
 _DATE_CLASSES: list[tuple[str, re.Pattern, str]] = [
     ("MM/dd/yyyy",     re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$"), "ios-full"),
@@ -83,7 +51,7 @@ _DATE_CLASSES: list[tuple[str, re.Pattern, str]] = [
     ("d MMM yyyy",     re.compile(rf"^\d{{1,2}} (?:{_ABBR_STRICT}) \d{{4}}$"), "ios-full"),
     ("month-name variant", re.compile(
         rf"^(?:\d{{1,2}} )?(?:{_MONTHS_FULL}|{_MONTHS_ABBR})\.?(?: \d{{1,2}}(?:st|nd|rd|th)?,?)? \d{{4}}$"
-    ), "ios-full"),  # parseLeakDate's normalizedDate retry
+    ), "ios-full"),
     ("dd/MM_or_MM/dd (2-digit yr)", re.compile(r"^\d{1,2}/\d{1,2}/\d{2}$"), "ios-full"),
     ("n/a-ish",        re.compile(r"^(n/?a|none|unknown|\?+|tbd|-+)$", re.IGNORECASE), "absent"),
 ]
@@ -96,7 +64,6 @@ def classify_date(value: str) -> tuple[str, str]:
     for name, pat, ios in _DATE_CLASSES:
         if pat.match(v):
             return (name, ios)
-    # contains a 4-digit year somewhere → iOS's bare-year regex still catches it
     if re.search(r"(?:19|20)\d{2}", v):
         return ("other-with-year", "ios-year-only")
     return ("other-no-year", "ios-zero")
@@ -124,7 +91,6 @@ def harvest_dates(artist) -> dict:
 
 
 def classify_tabs(named_tabs: dict[str, str]) -> dict:
-    """Bucket every discovered tab into recognized kinds / unrecognized names."""
     content = {gid: kind for gid, kind, _name in _get_content_tabs(named_tabs)}
     art_gid = _get_art_tab_gid(named_tabs)
     unreleased_gid = _get_unreleased_tab_gid(named_tabs)
@@ -150,7 +116,6 @@ async def sweep_one(
     result: dict = {"name": entry.name, "url": entry.url, "slug": slug, "best": entry.best}
     async with sem:
         t0 = time.monotonic()
-        # 1. Base page → tab inventory (independent of the parse pipeline).
         try:
             base = await client.get(_normalize_url(entry.url), timeout=30)
             base.raise_for_status()
@@ -160,7 +125,6 @@ async def sweep_one(
         except Exception as e:
             result["tabs_error"] = f"{type(e).__name__}: {str(e)[:120]}"
 
-        # 2. Full pipeline parse.
         try:
             artist = await async_fetch_and_parse(
                 entry.url, artist_name=entry.name, use_cache=not parity, cache_ttl=6 * 3600
@@ -175,7 +139,6 @@ async def sweep_one(
             return result
         result["fetch_s"] = round(time.monotonic() - t0, 1)
         if parity:
-            # Inside the semaphore: the htmlview parse unsets the key process-wide.
             result["parity"] = await harvest_parity(entry, artist)
 
     violations = live_violations(artist)
@@ -194,7 +157,6 @@ async def sweep_one(
 
 
 def harvest_links(artist) -> dict:
-    """Listen links versus evidence: a misread link column shows as playable ~0."""
     from leaksheet.parser import _has_no_audio
 
     versions = [v for era in artist.eras for song in era.songs for v in song.versions]
@@ -214,7 +176,6 @@ def harvest_links(artist) -> dict:
 
 
 async def harvest_parity(entry, api_artist) -> dict:
-    """Content tabs via the Sheets API (this parse) versus htmlview: differing tabs."""
     import os
 
     key = os.environ.pop("LEAKSHEET_GOOGLE_API_KEY", "")
@@ -241,12 +202,10 @@ async def harvest_parity(entry, api_artist) -> dict:
     return {"key_set": bool(key), "tabs": len(set(a) | set(h)), "differing": diffs}
 
 
-# harvest_art swaps api.CACHE_DIR, so only one may run at a time.
 _ART_LOCK = asyncio.Lock()
 
 
 async def harvest_art(artist, tracker_url: str) -> dict:
-    """Warm every cover into a scratch cache and measure what a client would get."""
     import io
     import shutil
     import statistics
@@ -285,7 +244,6 @@ async def harvest_art(artist, tracker_url: str) -> dict:
 
 
 def aggregate(results: list[dict]) -> dict:
-    """Cross-tracker gap lists — the evidence base for B3 fixes."""
     agg: dict = {"trackers": len(results)}
     agg["status_counts"] = dict(Counter(r.get("status", "?") for r in results))
     agg["errors"] = {
@@ -366,7 +324,6 @@ async def main_async(args) -> int:
               f"({'all' if args.include_stale else 'up-to-date only'})")
 
         OUT_DIR.mkdir(parents=True, exist_ok=True)
-        # Parity toggles the API key in os.environ, so its parses must not overlap.
         sem = asyncio.Semaphore(1 if args.parity else args.concurrency)
         results: list[dict] = []
         done = 0
@@ -394,7 +351,15 @@ async def main_async(args) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="TrackerHub format-difference sweep")
+    ap = argparse.ArgumentParser(
+        description="ArtistGrid format-difference sweep: per tracker, tab-name classification, parse health, census distributions and a date-format histogram.",
+        epilog=(
+            "Writes tests/results/sweep-<date>/<slug>.json per tracker plus _aggregate.json (gitignored).\n"
+            "\n"
+            "  uv run python scripts/tools/trackerhub_sweep.py [--limit N] [--only substr] [--concurrency 5] [--include-stale] [--best] [--art] [--parity]"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--only", type=str, default=None)
     ap.add_argument("--concurrency", type=int, default=5)
@@ -410,8 +375,6 @@ def main() -> int:
     from unittest import mock
 
     from leaksheet import fetcher
-    # Live fetches overwrite cached tabs, and .cache is also the accuracy corpus whose
-    # labels pin tab hashes: sweep into a scratch cache instead (as yetracker_diff does).
     with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fetcher, "CACHE_DIR", Path(tmp)):
         return asyncio.run(main_async(args))
 
