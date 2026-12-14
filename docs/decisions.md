@@ -2116,6 +2116,10 @@ Solid colours all hash alike under the cover dHash, so a fixture picture is draw
 
 The upstream is a real `httpx.Response` over a stream that yields its chunks and then blocks. A fixed `aiter_bytes(chunk_size=...)` would hold the first bytes back until a full chunk arrived, which a stalled download never delivers.
 
+## tests/parse/test_link_rule_contract.py::KNOWN_DIFFERENCES — where the two resolvers still disagree
+
+`KNOWN_DIFFERENCES` and `KNOWN_URL_DIFFERENCES` record the links and URLs on which the Swift resolver and normalizer still answer differently from the Python rules, with the Swift answer pinned by hand; Swift may only be the stricter side. A change on either side fails a test until the entry is re-recorded, or the difference is closed and the case moves into the shared vectors.
+
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
 
 A comment drifts from the code it describes, and an agent reads a stale one as truth.

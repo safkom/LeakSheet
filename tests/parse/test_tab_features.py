@@ -1,23 +1,9 @@
-"""Tab taxonomy tests — discovery unescaping, emoji cleaning, kind
-classification, and the additive Artist.tabs API surface.
-
-Added 2026-07-17 for the extra-tabs feature (Released / Best Of / Worst Of /
-Stems / other content tabs). Keyword sets were derived from a live census of
-the Ye / Travis / Kendrick / Carti trackers.
-"""
-
 from leaksheet.models import Artist, MiscEntry, TabSection
 from leaksheet.parser import apply_badge_tabs, parse_misc_tab
 
 
 def apply_badge_tab(artist, kind, entries) -> int:
-    """Single-tab view of apply_badge_tabs — readability for these cases."""
     return apply_badge_tabs(artist, [(kind, entries)])
-
-
-# NOTE: tab *discovery* tests (JS unescaping, emoji cleaning, kind
-# classification) live in tests/fetch/test_url_and_discovery.py — this module
-# covers tab *parsing*, badge annotation, and the Artist.tabs API surface.
 
 
 class TestTabsAPISurface:
@@ -68,9 +54,6 @@ class TestExtraTabParsing:
 
 
 class TestBadgeTabAnnotation:
-    """Highlight tabs (Best Of / Worst Of / Special / Grails / Wanted) stamp
-    badges onto matching main-tab songs instead of becoming pages."""
-
     @staticmethod
     def _artist():
         from leaksheet.models import Era, Section, Song, SongVersion
@@ -100,7 +83,6 @@ class TestBadgeTabAnnotation:
         yeezus = artist.eras[1]
         hurricane = next(s for s in yeezus.sections[0].songs if s.base_name == "Hurricane")
         assert hurricane.versions[0].badge == "best"
-        # The Donda Hurricane is untouched
         assert artist.eras[0].sections[0].songs[0].versions[0].badge is None
 
     def test_unique_name_matches_without_era(self):
@@ -111,7 +93,6 @@ class TestBadgeTabAnnotation:
 
     def test_ambiguous_name_without_era_is_skipped(self):
         artist = self._artist()
-        # "Hurricane" exists in two eras — no era given → no guess
         assert apply_badge_tab(artist, "best_of", [self._entry("Hurricane")]) == 0
 
     def test_existing_badge_never_overwritten(self):
@@ -131,9 +112,6 @@ class TestBadgeTabAnnotation:
         assert apply_badge_tab(artist, "released", [self._entry("Jail")]) == 0
 
     def test_leading_badge_emoji_still_matches(self):
-        # Highlight tabs routinely prefix every row ("🏆 Snaily [V2]"). The
-        # emoji is part of the raw name, so keying on it matched nothing —
-        # 11 of 11 Steve Lacy rows silently missed before this was stripped.
         artist = self._artist()
         applied = apply_badge_tab(artist, "grails", [self._entry("🏆 New Slaves", era="Yeezus")])
         assert applied == 1
@@ -148,9 +126,6 @@ class TestBadgeTabAnnotation:
 
 
 class TestCombinedGrailsWantedTab:
-    """A combined "Grails / Wanted" tab classifies as one kind but carries
-    two badge blocks — 28 of 415 TrackerHub trackers ship one."""
-
     @staticmethod
     def _entries():
         from tests.conftest import read_synthetic
@@ -161,7 +136,6 @@ class TestCombinedGrailsWantedTab:
         assert [e.section for e in entries] == (
             ["Grails"] * 3 + ["Wanted"] * 3
         )
-        # Separator rows are not entries themselves.
         assert "Grails" not in [e.name for e in entries]
         assert "Wanted" not in [e.name for e in entries]
 
@@ -202,10 +176,6 @@ class TestCombinedGrailsWantedTab:
 
 
 class TestTabColumnVariants:
-    """Real-world column variants from the 2026-07-18 review: Carti's
-    Released tab uses Rel./Rec. Era, Travis Stems uses Title/Sources with
-    no Era or Link(s) column."""
-
     CARTI_RELEASED_HTML = (
         "<table>"
         "<tr><td>Rel. Era</td><td>Rec. Era</td><td>Name</td><td>Notes</td>"
@@ -218,7 +188,6 @@ class TestTabColumnVariants:
     def test_dual_era_released_keeps_release_era(self):
         entries = parse_misc_tab(self.CARTI_RELEASED_HTML, "released")
         assert len(entries) == 1
-        # Release era (first era-mapped column) wins for grouping
         assert entries[0].era_name == "Die Lit"
         assert entries[0].links == ["https://pillows.su/f/abc"]
 
@@ -239,9 +208,6 @@ class TestTabColumnVariants:
 
 
 class TestBatchedBadgeAnnotation:
-    """2026-07-18 review fixes: one index build for all badge tabs, and
-    placeholder tracks are never badge targets."""
-
     def test_batched_apply_badge_tabs_single_index(self):
         artist = TestBadgeTabAnnotation._artist()
         entry = TestBadgeTabAnnotation._entry
@@ -264,5 +230,4 @@ class TestBatchedBadgeAnnotation:
             ])])
         ])
         entry = TestBadgeTabAnnotation._entry
-        # A badge entry named "Untitled" must not stamp a placeholder track.
         assert apply_badge_tab(artist, "best_of", [entry("Untitled", era="E")]) == 0

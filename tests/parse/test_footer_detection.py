@@ -1,9 +1,3 @@
-"""Footer keywords end the song list only when a cell OPENS with them.
-
-Song notes mention the same words in prose ("leaked via the changelog drop",
-"a beat idea for TrackerHub"); a substring match there flagged the row as
-footer, and every later song in the era was dropped with it.
-"""
 import pytest
 
 from leaksheet.parser import parse_sheet

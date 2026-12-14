@@ -1,10 +1,3 @@
-"""Era cover art must come out of the parser as a URL something can fetch.
-
-Self-hosted trackers serve covers as "/assets/<sha>.jpg": the parser resolves them
-against the tab they came from, and the image proxy fetches from that tracker's host
-only when it is curated, never when it was harvested from the ArtistGrid feed.
-"""
-
 from __future__ import annotations
 
 from urllib.parse import urlparse
@@ -38,8 +31,6 @@ class TestRelativeArtResolution:
         assert urlparse(art).netloc, "art URL must be absolute"
 
     def test_without_a_source_url_the_value_is_unchanged(self):
-        # Many callers parse a local file and have no URL. They must keep
-        # working rather than get a mangled path.
         artist = parse_sheet(RELATIVE_ART_TAB, "Selfhost")
         assert artist.eras[0].art_url == "/assets/deadbeef.jpg"
 
@@ -63,8 +54,6 @@ class TestImageProxyHosts:
         assert not _image_host_allowed("https://evil.example.com/a.jpg")
 
     def test_feed_registered_host_is_not_enough(self, monkeypatch):
-        """The ArtistGrid feed is third-party. It may widen what /sheet fetches,
-        but not what this endpoint — which answers any origin — hands back."""
         import leaksheet.config as config
         monkeypatch.setattr(config, "_tracker_hosts", set())
         monkeypatch.delenv("LEAKSHEET_EXTRA_SHEET_HOSTS", raising=False)
@@ -74,7 +63,6 @@ class TestImageProxyHosts:
         assert not _image_host_allowed(url)
 
     def test_seeded_self_hosted_tracker_is_allowed(self):
-        # tylertracker.net serves 40 era covers from its own origin.
         assert _image_host_allowed("https://tylertracker.net/assets/deadbeef.jpg")
 
     def test_env_listed_host_is_allowed(self, monkeypatch):
@@ -83,12 +71,6 @@ class TestImageProxyHosts:
 
 
 class TestArtTabRelativeArt:
-    """Art-tab images are resolved against the source URL in parse_art_tab.
-
-    Resolving after parse_sheet let a raw "/assets/<sha>.jpg" reach the payload, so a
-    self-hosted tracker with an Art tab shipped covers nothing could fetch.
-    """
-
     ART_TAB = """
     <html><body><table>
     <tr><td>Era</td><td>Project Type</td><td>Image</td></tr>
@@ -113,17 +95,12 @@ class TestArtTabRelativeArt:
         assert list(parse_art_tab(tab, self.SOURCE).values()) == ["https://docs.google.com/x/Y"]
 
     def test_art_tab_candidates_are_absolute(self):
-        """End to end: an Art-tab candidate cannot reintroduce a relative URL."""
         from leaksheet.parser import art_tab_candidates, parse_art_tab, parse_sheet
         artist = parse_sheet(RELATIVE_ART_TAB, "Selfhost", SOURCE)
         for url in art_tab_candidates(artist, parse_art_tab(self.ART_TAB, self.SOURCE)).values():
             assert urlparse(url).netloc
 
 
-# Ye's Art tab carries BOTH an "Art Type" column (the medium) and a "Project
-# Type" column (the role), and names each version's cover separately. Two
-# separate bugs collapsed onto the same symptom — every era wearing the wrong
-# artwork — so both shapes are pinned here.
 VERSIONED_ART_TAB = """
 <html><body><table>
 <tr><td>Era</td><td>Name</td><td>Notes</td><td>Designer</td><td>Art Type</td>
@@ -142,9 +119,6 @@ VERSIONED_ART_TAB = """
 
 class TestArtTabColumnAndVersionKeys:
     def test_project_type_column_wins_over_art_type(self):
-        """"Art Type" holds the medium (Digital/Scan), so it can never say
-        "cover". Binding to it silently disabled the cover preference for every
-        era on the tracker and each one fell back to its first-listed artwork."""
         from leaksheet.parser import parse_art_tab
         art = parse_art_tab(VERSIONED_ART_TAB)
         assert art["donda [v1]"] == "https://cdn/v1-cover.jpg", "must skip the Promo Art row"
@@ -160,16 +134,10 @@ class TestArtTabColumnAndVersionKeys:
         assert parse_art_tab(VERSIONED_ART_TAB)["good ass job (2018)"] == "https://cdn/gaj-2018.jpg"
 
     def test_untagged_era_still_resolves_through_the_base_key(self):
-        """An Art tab that tags its rows must still serve an era that doesn't."""
         from leaksheet.parser import parse_art_tab
         assert parse_art_tab(VERSIONED_ART_TAB)["donda"] == "https://cdn/v1-cover.jpg"
 
     def test_a_sibling_version_is_never_a_candidate(self):
-        """The Ye case: the Art tab lists only "[V2]", but "[V1]" has its own cover.
-
-        The version-stripped alias names ONE version's cover; offering it to a sibling
-        replaced [V1]'s correct main-tab artwork with [V2]'s.
-        """
         from leaksheet.models import Artist, Era
         from leaksheet.parser import art_tab_candidates, parse_art_tab
         tab = """
@@ -188,7 +156,6 @@ class TestArtTabColumnAndVersionKeys:
         }
 
     def test_an_era_without_a_main_tab_cover_gets_no_candidate(self):
-        """Nothing to compare against, so nothing proves the Art tab's image is its cover."""
         from leaksheet.models import Artist, Era
         from leaksheet.parser import art_tab_candidates, parse_art_tab
         artist = Artist(name="Ye", slug="ye", eras=[Era(name="Donda [V1]")])
@@ -209,7 +176,6 @@ class TestArtTabColumnAndVersionKeys:
         artist = Artist(name="Ye", slug="ye", eras=[
             Era(name=f"Donda [V{n}]", art_url=f"https://cdn/inline-v{n}.jpg") for n in (1, 2, 3)
         ])
-        # V3 has no Art tab row, and V1's cover is not V3's.
         assert art_tab_candidates(artist, parse_art_tab(VERSIONED_ART_TAB)) == {
             "Donda [V1]": "https://cdn/v1-cover.jpg",
             "Donda [V2]": "https://cdn/v2-cover.jpg",

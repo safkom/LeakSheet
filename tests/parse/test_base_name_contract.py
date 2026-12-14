@@ -1,11 +1,3 @@
-"""Song base-name vectors shared with the Swift tests, so `derivedBaseName` cannot drift.
-
-The expected `base_name` of each (name, version_tag) comes from the real grouping code
-(`_add_version_to_era`) over invented names; the Swift suite replays the committed file
-(LeakSheetTests/Fixtures/base_names.json). Regenerate it after an intended rule change with:
-uv run python -m tests.parse.test_base_name_contract
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,8 +10,6 @@ from leaksheet.parser import _add_version_to_era
 
 FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "base_names.json"
 
-# One tag per alternative of VERSION_TAG_PATTERN (the descriptive ones come from DESCRIPTIVE_TAGS).
-# A new alternative without an example fails test_every_tag_alternative_has_a_vector.
 TAG_EXAMPLES = [
     "V1", "V3?", "V1-V3", "V2-25", "V1-V?", "V5-??", "V3-V5?", "V?", "V??", "V?-V4",
     "OG", "File 2", "Tagged", "Pre-Master", "Alt", "Alt.", "Radio Mix", "Unfinished", "Master File",
@@ -30,7 +20,6 @@ TAG_EXAMPLES = [
 
 
 def tag_alternatives() -> list[str]:
-    """The top-level alternatives of VERSION_TAG_PATTERN's tag group."""
     src = VERSION_TAG_PATTERN.pattern
     assert src.startswith(r"\[(") and src.endswith(r")\]")
     body, parts, depth, in_class, start, i = src[3:-3], [], 0, False, 0, 0
@@ -53,7 +42,6 @@ def tag_alternatives() -> list[str]:
     return [*parts, body[start:]]
 
 
-# (name, version_tag) as the wire carries them: the name is the bare title.
 CASES: list[tuple[str, str | None]] = [
     ("Moon Tape", None),
     ("Moon Tape [V2]", "V2"),
@@ -75,7 +63,6 @@ CASES: list[tuple[str, str | None]] = [
     *[("Moon Tape", tag) for tag in DESCRIPTIVE_TAGS],
     *[(f"Moon Tape [{tag}]", None) for tag in TAG_EXAMPLES],
     *[(f"Moon Tape [{tag}]", None) for tag in DESCRIPTIVE_TAGS],
-    # a tag only the name carries (no version_tag): the backend strips it all the same
     ("Moon Tape [V2]", None),
     ("Moon Tape [V2] [Music Video]", None),
     ("Moon Tape [Music Video]", None),

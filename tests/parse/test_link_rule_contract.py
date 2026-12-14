@@ -1,16 +1,3 @@
-"""Link rules shared with the Swift tests, so the two resolvers cannot drift apart.
-
-The Python rules serve /stream and /sheet; the apps re-implement them (StreamResolver,
-TrackerURLNormalizer) to decide what plays and which tracker a URL names. The expected
-values come from the real Python functions over invented links; the Swift suite replays
-the committed file (LeakSheetTests/Fixtures/stream_links.json). Regenerate it after an
-intended rule change with: uv run python -m tests.parse.test_link_rule_contract
-
-KNOWN_DIFFERENCES / KNOWN_URL_DIFFERENCES record where the two sides still disagree, with the
-Swift answer pinned by hand: a change on either side fails a test until it is re-recorded or
-the difference is closed and the case moves into the shared vectors.
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,7 +9,6 @@ from leaksheet.host_health import PROVIDERS, provider_for
 FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "stream_links.json"
 
 STREAM_LINKS = [
-    # pillows: every alias, www, either scheme, and the tails a sheet carries
     "https://pillows.su/f/abc123",
     "https://www.pillows.su/f/abc123",
     "https://pillowcase.su/f/abc123",
@@ -36,7 +22,6 @@ STREAM_LINKS = [
     "https://pillows.su/f/abc123?x=1",
     "https://pillows.su/f/abc123#t=5",
     "https://pillows.su/f/abc123&sa=D&source=editors&ust=1&usg=X",
-    # the id is the leading run of id characters; whatever follows it never changes the file
     "https://pillows.su/f/abc123&keep=me",
     "https://pillows.su/f/abc.mp3",
     "https://pillows.su/f/abc123)",
@@ -58,30 +43,25 @@ STREAM_LINKS = [
     "https://pillows.su/f/abc^x",
     "https://pillows.su/f/abc`x",
     "https://pillows.su/f/abc\\x",
-    # imgur
     "https://imgur.gg/f/AbC12",
     "https://temp.imgur.gg/f/AbC12",
     "https://www.imgur.gg/f/AbC12",
     "https://www.temp.imgur.gg/f/AbC12",
     "https://imgur.gg/f/abc.png",
-    # froste: the id is a hex hash
     "https://music.froste.lol/song/0123abcd",
     "https://music.froste.lol/song/0123ABCD",
     "https://music.froste.lol/song/0123abcd&sa=D&ust=1",
     "https://music.froste.lol/song/0123abcd.mp3",
     "https://music.froste.lol/song/0123abcd_x",
-    # kraken
     "https://krakenfiles.com/view/AbC123xyz/file.html",
     "https://www.krakenfiles.com/view/AbC123xyz/file.html",
     "https://krakenfiles.com/view/AbC123xyz/file.html?x=1",
     "https://krakenfiles.com/view/AbC123xyz/file.htmlx",
-    # pixeldrain: single files only, ids are alphanumeric
     "https://pixeldrain.com/u/aBc123",
     "https://www.pixeldrain.com/u/aBc123",
     "https://pixeldrain.com/u/a-b",
     "https://pixeldrain.com/u/a_b",
     "https://pixeldrain.com/u/abc.flac",
-    # drive: /file/d/{id}, /open?id= and /uc?id= (the id may sit anywhere in the query)
     "https://drive.google.com/file/d/1AbC-x_9",
     "https://drive.google.com/file/d/1AbC-x_9/view?usp=sharing",
     "https://www.drive.google.com/file/d/1AbC-x_9/view",
@@ -94,7 +74,6 @@ STREAM_LINKS = [
     "https://drive.google.com/file/d/abc.def",
     "https://drive.google.com/open?id=&id=1AbC-x_9",
     "https://drive.google.com/open?id=1AbC%2Dx",
-    # case: hosts and the path keyword are case-insensitive, ids are not
     "HTTPS://PILLOWS.SU/F/ABC123",
     "https://Pillows.SU/f/AbC123",
     "https://PLWCSE.TOP/F/abc123",
@@ -105,7 +84,6 @@ STREAM_LINKS = [
     "https://DRIVE.GOOGLE.COM/FILE/D/1AbC-x_9",
     "https://Drive.Google.com/Open?id=1AbC-x_9",
     "https://drive.google.com/UC?id=1AbC-x_9",
-    # not streamable: other hosts, lookalikes, wrong path shapes, missing or malformed ids
     "https://youtube.com/watch?v=abc",
     "https://mega.nz/file/abc",
     "https://example.com/a.mp3",
@@ -141,11 +119,9 @@ STREAM_LINKS = [
     "https://drive.google.com/open?id=%0A&id=1AbC-x_9",
     "ftp://drive.google.com/open?id=1AbC-x_9",
     "ftp://drive.google.com/uc?id=1AbC-x_9",
-    # tab, CR and LF break a query form (urlparse would drop them)
     "https://drive.google.com/open?id=1AbC%0A",
     "https://drive.google.com/open?id=1AbC-x_9\n",
     "https://drive.google.com/op\ten?id=1AbC-x_9",
-    # a percent-escape in the path is never decoded into the literal shape
     "https://drive.google.com/%6Fpen?id=1AbC-x_9",
     "https://drive.google.com/file/%64/1AbC-x_9",
     "https://pillows.su/f/%61bc",
@@ -154,7 +130,6 @@ STREAM_LINKS = [
     "https://music.froste.lol/song/%30123abcd",
     "https://krakenfiles.com/view/AbC123xyz/file%2Ehtml",
     "https://pixeldrain.com/u/%61bc",
-    # a port, userinfo, an escaped host or an empty path segment is not the literal shape
     "https://pillows.su:443/f/abc123",
     "https://pillows.su:/f/abc123",
     "https://user@pillows.su/f/abc123",
@@ -174,7 +149,6 @@ STREAM_LINKS = [
 ]
 
 TRACKER_URLS = [
-    # a Google Sheet is its id: every spelling collapses to /htmlview
     "https://docs.google.com/spreadsheets/d/1AbC_d-42xYz/htmlview",
     "https://docs.google.com/spreadsheets/d/1AbC_d-42xYz/edit",
     "https://docs.google.com/spreadsheets/d/1AbC_d-42xYz/edit#gid=0",
@@ -190,7 +164,6 @@ TRACKER_URLS = [
     "docs.google.com/spreadsheets/d/1AbC_d-42xYz/edit",
     "  https://docs.google.com/spreadsheets/d/1AbC_d-42xYz/edit  ",
     "HTTPS://DOCS.GOOGLE.COM/spreadsheets/d/1AbC_d-42xYz/edit",
-    # a published sheet is its own id space: htmlview 404s for it, only pubhtml serves
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml",
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml?gid=0&single=true",
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml#gid=5",
@@ -200,25 +173,20 @@ TRACKER_URLS = [
     "docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml",
     "https://docs.google.com/spreadsheets/d/e/AAA/pubhtml",
     "https://docs.google.com/spreadsheets/d/e1AbC/edit",
-    # userinfo and a default port don't change what is fetched
     "https://user:pw@docs.google.com/spreadsheets/d/1AbC_d-42xYz/edit",
     "https://docs.google.com:443/spreadsheets/d/1AbC_d-42xYz/edit",
     "http://docs.google.com:80/spreadsheets/d/1AbC_d-42xYz/edit",
-    # distinct sheets stay distinct
     "https://docs.google.com/spreadsheets/d/AAA/edit",
     "https://docs.google.com/spreadsheets/d/BBB/edit",
-    # a sheet id counts only on docs.google.com: mirrors and lookalikes keep their identity
     "https://mirror.example/spreadsheets/d/1AbC_d-42xYz/edit",
     "https://docs.google.com.evil.example/spreadsheets/d/1AbC_d-42xYz/edit",
     "https://evil.example/?u=docs.google.com/spreadsheets/d/1AbC_d-42xYz/edit",
     "https://evil.example/docs.google.com/spreadsheets/d/1AbC_d-42xYz/edit",
     "https://docs.google.com/document/d/1AbC_d-42xYz/edit",
-    # urlparse drops tab, CR and LF anywhere, so they don't change the tracker either
     "https://docs.google.com/spreadsheets/d/1AbC_d-42xYz/ed\nit",
     "https://docs.go\togle.com/spreadsheets/d/1AbC_d-42xYz/edit",
     "https://docs.google.com/spreadsheets/d/1AbC_\r\nd-42xYz/edit",
     "https://yetra\tcker.net/a\nb?c=\r1",
-    # other hosts: scheme and host fold, the fragment goes, a bare host gets a slash
     "yetracker.net",
     "https://yetracker.net",
     "https://yetracker.net/",
@@ -240,7 +208,6 @@ TRACKER_URLS = [
 ]
 
 
-# (link, what Swift answers, why the sides differ). Swift may only be the stricter side.
 KNOWN_DIFFERENCES = [
     (
         "https://drive.google.com/uc?id=%611AbC-x_9&x{=1",
@@ -249,7 +216,6 @@ KNOWN_DIFFERENCES = [
     ),
 ]
 
-# (raw, what Swift answers, why). A Python result of None means InvalidURLError.
 KNOWN_URL_DIFFERENCES = [
     ("https://example.com/a b", "https://example.com/a%20b", "Swift percent-encodes the path"),
     ("https://example.com/\u00e9", "https://example.com/%C3%A9", "Swift percent-encodes the path"),
