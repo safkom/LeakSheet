@@ -27,6 +27,8 @@ POINTER_SPOTS: set[tuple[str, str]] = {
     ("leaksheet/fetcher.py", "fetcher.py::gid-cache-entries"),
     ("leaksheet/fetcher.py", "fetcher.py::gid-fetch-priority"),
     ("leaksheet/fetcher.py", "fetcher.py::paren-strip-s8786"),
+    ("leaksheet/models.py", "models.py::dict-overrides"),
+    ("leaksheet/models.py", "models.py::linear-regex-guards"),
     ("leaksheet/parser.py", "parser.py::ERA_STATS_PATTERN"),
     ("leaksheet/parser.py", "parser.py::_DISCOGRAPHY_STATS_PATTERN"),
     ("leaksheet/parser.py", "parser.py::_STATS_LIKE_ERA_RE"),

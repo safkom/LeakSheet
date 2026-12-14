@@ -1864,6 +1864,59 @@ and the grouped-version test in `test_song_row_edge.py`): an AI version must nev
 genuine, and a badge a tracker stacks on top is decoration. Every other stack keeps the
 highest-priority badge.
 
+## models.py::_BADGE_PRIORITY — display precedence
+
+`_BADGE_PRIORITY` ranks the badges of a song's versions; the lowest number wins. iOS
+`Badge.displayPriority` (`TrackerContent.swift`) repeats the same order, so a change to
+one needs the other.
+
+## models.py::EraStats.total — a computed field, not a dict() override
+
+`total` is a `computed_field` because pydantic-core serialises nested models without
+calling Python-level overrides: a `dict()` override on `EraStats` would drop it from
+every era. "Total Full" (Carti-style) already contains the OG files, unlike plain "Full",
+so `og_files` is added only in the latter case. A stated total wins when present.
+Discography-style counts (`4 Singles / 7 Album Track(s)`) do not map onto the leak-status
+fields, so `release_types` keeps them verbatim as `{label: count}`.
+
+## models.py::dict-overrides — Era and Artist serialise their children by hand
+
+`Era.dict` and `Artist.dict` exclude `sections` / `eras` from the native `model_dump()` and
+rebuild them through the children's own `dict()`: the native pass would serialise that
+subtree a second time, and does not call the children's overrides. The cached bytes are
+the wire bytes (see `models.py — fields kept on the wire with no client reader`).
+
+## models.py::Artist — private cache fields
+
+`_wire` holds the (JSON bytes, ETag) written to the parse cache so the API serves them
+without re-serialising. `model_copy` carries it along, so a copy that is then mutated must
+not reuse it. `_art_sources`, `_art_candidates`, `_tab_art` and `_art_namespace` carry the
+cover slots of one parse to the cover warm in `api.py`; the namespace is the tracker URL,
+or a gid's own tab URL.
+
+## models.py::Era._credit_names — header credit lines
+
+A header credit line (`Collaboration with X`) gives the era no alt name, but a song row
+may name the era by that credit, so the parser keeps the names to match rows against.
+
+## models.py::version_sort_key — unrecognised tags
+
+Untagged and unrecognised tags sort after every recognised family, in sheet order.
+Inventing an order for them would be worse than leaving the sheet's.
+
+## models.py::linear-regex-guards — scans that must not go quadratic
+
+- `_ARTIST_TRAILING_AND_RE` and `_ARTIST_NOISE_RES` start with `(?<!\s)`, so a long
+  whitespace run is scanned once from its first character, not once from every character.
+  The noise patterns use `DOTALL` because a `.+$` that stops at a newline rescans the line
+  from every start.
+- The possessive samples pattern (`Samples Rufus & Chaka Khan's 'Ain't Nobody'`) is
+  matched at its own lead-in over a window of `_POSSESSIVE_MAX_CHARS`, so a line of many
+  `Samples` leads is not rescanned. Its closing quote must sit on a word boundary so
+  apostrophes inside the title survive.
+- `_quoted_samples` reads titles lazily with one title of lookahead: materialising every
+  later title would make a line of many `Samples` quadratic.
+
 ## parser.py::_add_version_to_era — a later version stays in the song's first section
 
 `_add_version_to_era` appends a version to the song with its key wherever that song sits, so a
