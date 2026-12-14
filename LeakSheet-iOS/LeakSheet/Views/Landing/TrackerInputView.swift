@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// URL input bar with paste button / parse button and cold-load progress.
 struct TrackerInputView: View {
     @Binding var url: String
     var loading: Bool
@@ -16,11 +15,7 @@ struct TrackerInputView: View {
             inputRow
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                // Tint via opacity, not by swapping the tint in and out — see
-                // DECISIONS.md::ArtistRowViews.swift::glass-tint-opacity.
                 .glassEffect(.regular.tint(.lsAccent.opacity(focused ? 0.28 : 0)), in: .rect(cornerRadius: 12))
-            // Below the glass, not inside it: growing the glass shape while
-            // this faded in drew the line clipped under the field's edge.
             if loading, let loadPhase {
                 LoadPhaseRow(phase: loadPhase)
                     .padding(.horizontal, 14)
@@ -31,8 +26,6 @@ struct TrackerInputView: View {
     }
 
     private var inputRow: some View {
-        // At accessibility sizes the action button gets its own line, so the
-        // field keeps usable width instead of ~30pt beside a pinned button.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 8))
@@ -59,8 +52,6 @@ struct TrackerInputView: View {
                     Task { await onSubmit() }
                 }
                 .onChange(of: focused) { _, isFocused in
-                    // Select-all on focus: retyping into a filled field
-                    // replaces the old URL instead of appending to it.
                     if isFocused, !url.isEmpty {
                         selection = TextSelection(range: url.startIndex..<url.endIndex)
                     }
@@ -85,8 +76,6 @@ struct TrackerInputView: View {
     @ViewBuilder
     private var actionButton: some View {
             if url.trimmingCharacters(in: .whitespaces).isEmpty {
-                // The system PasteButton, not a Button reading the pasteboard: it is explicit
-                // consent, so it never raises the "Allow Paste?" prompt.
                 PasteButton(payloadType: String.self) { strings in
                     if let text = strings.first {
                         url = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -104,8 +93,6 @@ struct TrackerInputView: View {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        // One line at any text size, or the field's greedy width squeezes it into a
-                        // letter-per-line column at accessibility sizes.
                         Text("Parse")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
@@ -118,8 +105,6 @@ struct TrackerInputView: View {
             }
     }
 
-    /// Backstop against a concatenated result reaching submit
-    /// ("https://a.com/xhttps://b.com/y"): keeps only the last "http" occurrence.
     private func normalizeIfConcatenated() {
         var ranges: [Range<String.Index>] = []
         var searchStart = url.startIndex
@@ -132,12 +117,8 @@ struct TrackerInputView: View {
     }
 }
 
-/// One line of honest progress: fraction when the payload size is known,
-/// a byte counter otherwise, and a phase label either way.
 struct LoadPhaseRow: View {
     let phase: APIClient.LoadPhase
-    /// Seconds spent in the current phase: `.connecting` is one long server-side wait,
-    /// so the label escalates rather than sitting on "Contacting server…".
     @State private var phaseElapsed: TimeInterval = 0
 
     var body: some View {
@@ -148,8 +129,6 @@ struct LoadPhaseRow: View {
                     .controlSize(.mini)
                 Text("Checking local copy…")
             case .connecting:
-                // Only until the server's first message — or for the whole
-                // wait on a server that does not stream progress.
                 ProgressView()
                     .controlSize(.mini)
                 Text(Self.connectingLabel(elapsed: phaseElapsed))
@@ -196,8 +175,6 @@ struct LoadPhaseRow: View {
         bytes.formatted(.byteCount(style: .file))
     }
 
-    /// What the server is actually doing while we wait for the first byte: on a
-    /// cold parse, fetching the sheet from Google and parsing it.
     static func connectingLabel(elapsed: TimeInterval) -> String {
         switch elapsed {
         case ..<1.5: "Contacting server…"

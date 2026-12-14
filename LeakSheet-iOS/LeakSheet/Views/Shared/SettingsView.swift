@@ -1,24 +1,16 @@
 import SwiftUI
 
-/// App settings — streaming quality mode and other preferences.
 struct SettingsView: View {
     @AppStorage(AudioEngine.originalQualityKey) private var useOriginalQuality: Bool = true
     @AppStorage(AudioEngine.autoplayNextKey) private var autoplayNext: Bool = true
     @AppStorage(APIClient.baseURLDefaultsKey) private var customServerURL: String = ""
-    /// What is being typed. `APIClient.baseURL` reads the stored key live, so binding the
-    /// field to it made every half-typed address the server for requests in flight.
     @State private var serverDraft = ""
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .platformDefault
     @AppStorage(ListeningHistory.enabledKey) private var recordHistory = true
     @Environment(\.dismiss) private var dismiss
 
-    /// Set when hosted as a sidebar destination rather than presented as a
-    /// sheet — the host supplies the navigation chrome, so skip the wrapping
-    /// NavigationStack and the Done button.
     var embedded = false
 
-    /// The presenter's colour scheme: `.preferredColorScheme(nil)` on a sheet doesn't
-    /// release an override it already applied, so System needs an explicit value.
     var presenterScheme: ColorScheme? = nil
 
     @State private var cacheSizeBytes: Int64 = 0
@@ -26,15 +18,12 @@ struct SettingsView: View {
     @State private var clearingCache = false
     @State private var confirmingClearCache = false
     @State private var confirmingClearHistory = false
-    /// The server this screen opened with; compared on disappear, not per keystroke.
     @State private var openedBaseURL = ""
 
-    /// Shown so a sideloaded build can be identified.
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
 
-    /// An invalid draft is dropped: the stored address keeps working.
     private func commitServerDraft() {
         guard !customURLInvalid else { return }
         customServerURL = serverDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -50,8 +39,6 @@ struct SettingsView: View {
             settingsList
         } else {
             NavigationStack { settingsList }
-                // This sheet is already on screen when the choice changes, and a presented sheet
-                // doesn't pick up the root's new appearance until reopened.
                 .preferredColorScheme(appearance.colorScheme ?? presenterScheme)
         }
     }
@@ -71,8 +58,6 @@ struct SettingsView: View {
                 }
 
                 SwiftUI.Section {
-                    // The stock inline picker: a checkmark row per option, selection announced by
-                    // VoiceOver for free.
                     Picker("Playback Quality", selection: $useOriginalQuality) {
                         qualityLabel(
                             title: "Streaming",
@@ -238,7 +223,6 @@ struct SettingsView: View {
             .onDisappear {
                 commitServerDraft()
                 guard APIClient.baseURL != openedBaseURL else { return }
-                // Cached trackers and host health belong to the server they came from.
                 Task {
                     await CacheService.shared.clearCache()
                     HostHealthStore.shared.reset()

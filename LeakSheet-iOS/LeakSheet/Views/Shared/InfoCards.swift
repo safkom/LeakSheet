@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Two-column label/value card used by the song and era info sheets.
 struct InfoGrid: View {
-    /// (label, value) pairs; blank values are dropped and an empty grid draws nothing.
     let items: [(String, String?)]
 
     private var shown: [(String, String)] {
@@ -33,7 +31,6 @@ struct InfoGrid: View {
     }
 }
 
-/// A small caption title above a card's content.
 struct CardSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
@@ -48,7 +45,6 @@ struct CardSection<Content: View>: View {
     }
 }
 
-/// Big-number tiles in an adaptive grid, for counts read at a glance.
 struct StatGrid: View {
     struct Item: Identifiable {
         let label: String
@@ -84,12 +80,10 @@ struct StatGrid: View {
     }
 }
 
-/// Label and count over a bar sized against the largest row, in one card.
 struct BarList: View {
     struct Row: Identifiable {
         let label: String
         let value: Int
-        /// Spoken and shown after the number, e.g. "songs".
         var unit: String = ""
         var id: String { label }
     }

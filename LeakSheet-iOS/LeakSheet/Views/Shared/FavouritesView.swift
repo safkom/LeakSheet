@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// Favourites panel showing all saved songs grouped by artist/era.
 struct FavouritesView: View {
     @Environment(FavouritesManager.self) private var favourites
-    /// Forwarded into the description sheet so a favourite of the open tracker
-    /// resolves its full song (Versions picker, alt title, song-level credits)
-    /// instead of showing only the one version the entry stored.
     @Environment(ArtistViewModel.self) private var artistVM: ArtistViewModel?
     @Environment(PlayerViewModel.self) private var player
     @Environment(\.dismiss) private var dismiss
@@ -14,13 +10,8 @@ struct FavouritesView: View {
     @State private var showClearConfirm = false
     @State private var selectedKey: String?
 
-    /// Set when hosted as a sidebar destination rather than presented as a
-    /// sheet — the host supplies the navigation chrome.
     var embedded = false
 
-    /// Where to send a tapped favourite. Nil presents this view's own sheet
-    /// (iOS); the macOS host passes a closure that drives its Details inspector
-    /// so a favourite and a song row open the same surface.
     var onShowDescription: ((DescriptionSheet.Payload) -> Void)?
 
     private static let emptyHint: String = {
@@ -68,7 +59,7 @@ struct FavouritesView: View {
                                     ForEach(eraGroup.entries) { entry in
                                         Button {
                                             #if os(macOS)
-                                            selectedKey = entry.key  // the button eats the click List selects on
+                                            selectedKey = entry.key
                                             #endif
                                             if let payload = entry.toDescriptionPayload {
                                                 if let onShowDescription {
@@ -79,7 +70,6 @@ struct FavouritesView: View {
                                             }
                                         } label: {
                                             HStack(spacing: 10) {
-                                                // Era art thumbnail
                                                 if let artStr = entry.eraArt, !artStr.isEmpty {
                                                     CachedImage(
                                                         url: APIClient.shared.imageProxyURL(for: artStr, width: 128),
@@ -109,8 +99,6 @@ struct FavouritesView: View {
                                                         .font(.caption2)
                                                         .foregroundStyle(.secondary)
                                                         .lineLimit(1)
-                                                    // primaryVersion first: new writes leave the
-                                                    // legacy flat fields nil.
                                                     DedupedBadgePills(
                                                         quality: entry.primaryVersion?.quality ?? entry.quality,
                                                         availability: entry.primaryVersion?.availableLength
@@ -118,7 +106,6 @@ struct FavouritesView: View {
                                                     )
                                                 }
                                                 Spacer()
-                                                // No play glyph: tapping the row opens Details, not playback.
                                                 if entry.songVersionCount > 1 {
                                                     Text("\(entry.songVersionCount) versions")
                                                         .font(.caption2.monospacedDigit())
@@ -136,8 +123,6 @@ struct FavouritesView: View {
                                             }
                                             .accessibilityLabel("Remove from favourites")
                                         }
-                                        // macOS ignores swipeActions; the context menu is its
-                                        // only way to un-favourite.
                                         .contextMenu {
                                             Button("Play", systemImage: "play.fill") { play(entry) }
                                                 .disabled(entry.primaryVersion?.isStreamable != true)
@@ -159,8 +144,6 @@ struct FavouritesView: View {
                         }
                     }
                     #if os(macOS)
-                    // Arrowing through favourites drives the Details inspector, as the song list does,
-                    // and Return plays the selection.
                     .onChange(of: selectedKey) { _, key in
                         guard let payload = entry(forKey: key)?.toDescriptionPayload else { return }
                         onShowDescription?(payload)
@@ -207,15 +190,12 @@ struct FavouritesView: View {
                 Text("This can't be undone.")
             }
             .toolbar {
-                // Done where every sheet puts it; Clear All out of the cancel slot. Each item
-                // is omitted rather than left as an empty glass capsule.
                 if !embedded {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
                 }
                 if !favourites.entries.isEmpty {
-                    // A Mac puts .secondaryAction mid-toolbar, away from Smart Shuffle.
                     ToolbarItem(placement: Self.clearPlacement) {
                         Button("Clear All", systemImage: "trash", role: .destructive) {
                             showClearConfirm = true

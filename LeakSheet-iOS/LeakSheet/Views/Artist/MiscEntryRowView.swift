@@ -1,37 +1,21 @@
 import SwiftUI
 
-/// Row for one entry on a content tab (Misc / Music Videos / Released / Stems /
-/// Fakes).
-///
-/// Deliberately identical to `SongRowView` in every visual respect, and composed
-/// from the same shared pieces: it can't *be* SongRowView, which requires a `Song`,
-/// so it differs only where the underlying data does.
 struct MiscEntryRowView: View {
     let entry: MiscEntry
     let artistName: String
     let artistSlug: String
     let sourceUrl: String?
-    /// Era cover for this entry's era, matched by the list. Playback and
-    /// favourites both key on it, so it is the screen's value — never the
-    /// player's, which is whatever is playing right now.
     let eraArt: String?
-    /// Play this entry inside its visible list, so auto-advance continues —
-    /// the content-tab equivalent of the era/search playback context.
     var onPlay: ((SongVersion) -> Void)?
     var onShowDescription: (DescriptionSheet.Payload) -> Void
-    /// Non-audio links (image / video / archive / embed) route up to the list,
-    /// which owns the Safari and embed-player sheets.
     var onSelectLink: ((MiscLink) -> Void)?
 
     @Environment(PlayerViewModel.self) private var player
     @Environment(FavouritesManager.self) private var favourites
 
-    /// Computed ONCE per row: `entry.mediaLinks` classifies every link (URL parses) and
-    /// `asSongVersion` rebuilds on each access, on tabs of ~1,900 entries.
     private let version: SongVersion
     private let previewURL: URL?
     private let hasVideoLink: Bool
-    /// Everything that is not the audio stream the row already plays.
     private let extraLinks: [MiscLink]
 
     init(
@@ -65,8 +49,6 @@ struct MiscEntryRowView: View {
 
     private var canStream: Bool { version.isStreamable }
 
-    /// Date, length and streaming state on one secondary line, in the slot (and
-    /// style) the song row gives its "also known as" line.
     private var metaLine: String? {
         var parts = [entry.date, entry.length].compactMap(DisplayValue.line)
         if entry.streaming == true { parts.append("Streaming") }
@@ -91,8 +73,6 @@ struct MiscEntryRowView: View {
                         .truncationMode(.tail)
                 }
 
-                // One flowing pill row, the same capsules a song row shows; the type column
-                // ("Music Video") rides along as another pill.
                 FlowLayout(spacing: 5) {
                     if let type = entry.entryType, !type.isEmpty {
                         BadgePill(text: type, variant: .entryType, accessibilityPrefix: "Type")
@@ -177,8 +157,6 @@ struct MiscEntryRowView: View {
 
     // MARK: - Leading slot
 
-    /// The same leading slot as a song row: what is playing, else a play
-    /// button for a streamable entry, else the entry's media preview.
     @ViewBuilder
     private var leadingIcon: some View {
         if let previewURL, !isPlaying, !canStream {
@@ -210,8 +188,6 @@ struct MiscEntryRowView: View {
         }
     }
 
-    /// Through the proxy like every other CachedImage call site: backend downscale,
-    /// 429/Retry-After handling, and no hotlink blocking.
     private func thumbnail(url: URL) -> some View {
         CachedImage(
             url: APIClient.shared.imageProxyURL(for: url.absoluteString, width: 64) ?? url,
@@ -222,8 +198,6 @@ struct MiscEntryRowView: View {
         .frame(width: 24, height: 24)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay(alignment: .bottomTrailing) {
-            // Video thumbnails come from a still frame — badge them so it
-            // reads as playable, not just a photo.
             if hasVideoLink {
                 Image(systemName: "play.fill")
                     .font(.system(size: 6))

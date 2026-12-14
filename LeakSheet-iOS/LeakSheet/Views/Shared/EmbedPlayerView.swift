@@ -1,8 +1,6 @@
 import SwiftUI
 import WebKit
 
-/// The item behind an embed sheet: the provider's official player URL plus
-/// the original link for the "Open in Safari" escape hatch.
 struct EmbedItem: Identifiable {
     let originalURL: URL
     let embedURL: URL
@@ -11,8 +9,6 @@ struct EmbedItem: Identifiable {
     var id: String { originalURL.absoluteString }
 }
 
-/// Official-embed playback sheet for YouTube / Vimeo / SoundCloud — the
-/// ToS-safe in-app path (their iframe players, not stream extraction).
 struct EmbedPlayerView: View {
     let item: EmbedItem
     @Environment(\.dismiss) private var dismiss
@@ -21,7 +17,6 @@ struct EmbedPlayerView: View {
         NavigationStack {
             EmbedWebView(url: item.embedURL)
                 .ignoresSafeArea(edges: .bottom)
-                // Two players at once: the Mac has no audio session to arbitrate.
                 .onAppear { AudioEngine.shared.pause() }
                 .navigationTitle(item.title)
                 #if os(iOS)
@@ -45,7 +40,6 @@ struct EmbedPlayerView: View {
 private func makeEmbedWebView(url: URL) -> WKWebView {
     let config = WKWebViewConfiguration()
     #if os(iOS)
-    // macOS plays inline unconditionally; the property is iOS-only.
     config.allowsInlineMediaPlayback = true
     #endif
     config.mediaTypesRequiringUserActionForPlayback = []
@@ -58,10 +52,7 @@ private func makeEmbedWebView(url: URL) -> WKWebView {
     return webView
 }
 
-/// Keeps the sheet on the provider's player: it has no address bar, so a page the
-/// player links to opens in the browser instead of inside it.
 final class EmbedNavigationPolicy: NSObject, WKNavigationDelegate {
-    /// The providers' own sites, subdomains included (a consent page is one of them).
     nonisolated static let playerSites = ["youtube.com", "youtube-nocookie.com", "vimeo.com", "soundcloud.com"]
 
     nonisolated static func staysInPlayer(_ url: URL) -> Bool {

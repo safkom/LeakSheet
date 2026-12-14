@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// A whole-era playback action, shared by the long-press menu and VoiceOver.
 struct EraAction: Identifiable {
     let id: String
     let systemImage: String
     let run: () -> Void
 
-    /// "Era Info" when `onInfo` is given, then playback, which is left out when nothing in the
-    /// era streams. Playback acts on the filtered era, like the Mac header's Play.
     static func all(for era: FilteredEra, artistName: String, artistSlug: String, player: PlayerViewModel,
                     onInfo: (() -> Void)? = nil) -> [EraAction] {
         let info = onInfo.map { [EraAction(id: "Era Info", systemImage: "info.circle", run: $0)] } ?? []
@@ -33,7 +30,6 @@ struct EraAction: Identifiable {
     }
 }
 
-/// Long-press actions for an era card: play, shuffle or queue the whole era.
 struct EraContextMenu: View {
     let actions: [EraAction]
 

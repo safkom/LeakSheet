@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A single song row: play control, title, badges, credits, and actions.
 struct SongRowView: View {
     let song: Song
     let version: SongVersion?
@@ -10,7 +9,6 @@ struct SongRowView: View {
     let eraName: String
     let eraArt: String?
     var showVersionBadge: Bool = false
-    /// Whether this multi-version row's versions are showing below it.
     var isExpanded: Bool = false
     var onPlay: ((SongVersion) -> Void)? = nil
     var onShowDescription: (DescriptionSheet.Payload) -> Void
@@ -26,12 +24,10 @@ struct SongRowView: View {
         version?.isStreamable ?? false
     }
 
-    /// Collapsed multi-version row: summarises the song rather than one take.
     private var isSummary: Bool {
         song.hasMultipleVersions && !showVersionBadge
     }
 
-    /// Recents/search show the version's own badge; the tree shows the song's.
     private var badge: Badge? {
         if showVersionBadge {
             return version?.badge.flatMap(Badge.init(rawValue:))
@@ -39,7 +35,6 @@ struct SongRowView: View {
         return song.computedBadge
     }
 
-    /// A summary row speaks for its best playable take, as its badges do.
     private var heard: Bool {
         guard let shown = isSummary ? song.bestPlayableVersion : version else { return false }
         return ListeningHistory.shared.isHeard(shown, artistSlug: artistSlug, eraName: eraName)
@@ -49,8 +44,6 @@ struct SongRowView: View {
         favourites.isFavourited(song: song, artistSlug: artistSlug, eraName: eraName)
     }
 
-    /// The first alternate title that differs from the base name. The row's
-    /// own version leads, so a collapsed row never advertises another take's alias.
     private var akaTitle: String? {
         let ordered = version.map { [$0] + song.versions } ?? song.versions
         for version in ordered {
@@ -90,8 +83,6 @@ struct SongRowView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                // bestPlayableVersion on a summary row: the badges must describe
-                // the version its play button plays.
                 if let shown = isSummary ? song.bestPlayableVersion : version {
                     BadgeRowView(version: shown, trailing: isSummary ? "\(song.versions.count) versions" : nil)
                 } else if isSummary {
@@ -127,7 +118,6 @@ struct SongRowView: View {
         .background(isPlaying ? Color.lsAccent.opacity(0.08) : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .rowHoverHighlight()
-        // One VoiceOver stop per song, with its actions named.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
         .accessibilityValue(isPlaying ? "Now playing" : "")
@@ -251,17 +241,13 @@ struct SongRowView: View {
     }
 }
 
-/// The row's leading control: what is playing, or a play button for anything
-/// streamable, so the row itself says a song can be played.
 struct SongPlayControl: View {
     let isCurrent: Bool
     let isLoading: Bool
     let isPlaying: Bool
     let canStream: Bool
     let title: String
-    /// The link Play streams, so a host the backend reports down shows dimmed.
     var link: String? = nil
-    /// Links exist but none is playable: DECISIONS.md::SongRowView.swift::SongPlayControl.
     var noPlayableLink = false
     let play: () -> Void
 
@@ -277,10 +263,8 @@ struct SongPlayControl: View {
                 Image(systemName: isPlaying ? "speaker.wave.2.fill" : "pause.fill")
                     .font(.footnote)
                     .foregroundStyle(Color.lsAccent)
-                    // Repeating symbol effects are not suppressed by Reduce Motion.
                     .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying && !reduceMotion)
             } else if canStream {
-                // Still tappable while its host is down: the backend may already be back.
                 let downHost = HostHealthStore.shared.downHost(for: link)
                 Button(action: play) {
                     Image(systemName: "play.fill")
@@ -288,7 +272,6 @@ struct SongPlayControl: View {
                         .foregroundStyle(downHost == nil ? Color.lsAccent : Color.secondary)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill((downHost == nil ? Color.lsAccent : Color.secondary).opacity(0.14)))
-                        // Inside the label, or only the 28 pt circle is tappable (DECISIONS.md).
                         .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
                         .contentShape(Rectangle())
                 }
@@ -308,7 +291,6 @@ struct SongPlayControl: View {
     }
 }
 
-/// Badge, title and (in flat lists) the version tag, on one line.
 private struct SongTitleLine: View {
     let title: String
     let badge: Badge?
@@ -338,7 +320,6 @@ private struct SongTitleLine: View {
     }
 }
 
-/// Marks a row whose version the listening history has played.
 struct HeardDot: View {
     var body: some View {
         Circle()

@@ -1,18 +1,10 @@
 import SwiftUI
 
-// The artist screen's content branches — one `View` type per mode (filters,
-// search, eras, content tabs, recents), each with narrow inputs so toggling one
-// mode doesn't share an invalidation boundary with the others.
-
 // MARK: - Content tabs
 
-/// The tracker's pages — the song tree plus one tab per parsed content tab — with
-/// the page's filters in one menu at the end, so pages and filters look different.
 struct ContentTabsView: View {
     let viewModel: ArtistViewModel
 
-    /// Icon for a content tab. Badge-annotation kinds never reach here —
-    /// `availableTabs` filters them out because they are not pages.
     static func tabIcon(for kind: String) -> String {
         switch kind {
         case "misc": return "film.stack"
@@ -23,8 +15,6 @@ struct ContentTabsView: View {
         }
     }
 
-    /// The tab name without the leading emoji the tab's icon already stands for.
-    /// Digits and letters are ASCII, so only non-ASCII scalars count as decoration.
     static func labelText(for name: String) -> String {
         let rest = name.unicodeScalars.drop { scalar in
             scalar.properties.isWhitespace || (scalar.value > 0x7F && (
@@ -76,7 +66,6 @@ private struct TabButton: View {
                     .font(.subheadline.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)
-                    // The scroll view scrolls the tabs; a label must never truncate.
                     .fixedSize()
                 Capsule()
                     .fill(isSelected ? Color.lsAccent : .clear)
@@ -91,8 +80,6 @@ private struct TabButton: View {
     }
 }
 
-/// Every filter for the current page, behind one button that shows how many
-/// are on. On a content tab only No Snippets applies.
 struct FilterMenu: View {
     let viewModel: ArtistViewModel
 
@@ -155,8 +142,6 @@ struct FilterMenu: View {
         .accessibilityValue(activeCount == 0 ? "None" : "\(activeCount) on")
     }
 
-    /// Toggles go through the view model's methods, which re-run the filter
-    /// and keep the badge filters exclusive.
     private func binding(_ value: Bool, _ toggle: @escaping () -> Void) -> Binding<Bool> {
         Binding(get: { value }, set: { _ in toggle() })
     }
@@ -197,7 +182,6 @@ struct SearchResultsListView: View {
                     eraName: result.era.name,
                     eraArt: result.era.artUrl,
                     showVersionBadge: true,
-                    // Swipe-to-play continues down the list like tap does.
                     onPlay: { _ in
                         playWithinList(
                             results.map { (version: $0.version, era: $0.era, id: $0.id) },
@@ -208,7 +192,6 @@ struct SearchResultsListView: View {
                 )
                 .contentShape(Rectangle())
                 .accessibilityAddTraits(.isButton)
-                // Tap opens Details, never plays — see handleSongTap.
                 .onTapGesture {
                     onShowDescription(DescriptionSheet.Payload(
                         song: result.song, version: result.version,
@@ -216,7 +199,6 @@ struct SearchResultsListView: View {
                         eraName: result.era.name, eraArt: result.era.artUrl
                     ))
                 }
-                // Same panel the eras branch uses; each era's run rounds at both ends.
                 .songPanel(
                     viewModel.eraDisplay[result.era.name],
                     isFirst: idx == 0 || results[idx - 1].era.name != result.era.name,
@@ -227,8 +209,6 @@ struct SearchResultsListView: View {
         }
     }
 
-    /// Start playback of the tapped entry inside its visible ordered list, so
-    /// auto-advance continues down the search results.
     private func playWithinList(_ entries: [(version: SongVersion, era: Era, id: String)], tappedId: String) {
         let streamable = entries.filter { $0.version.isStreamable }
         guard let idx = streamable.firstIndex(where: { $0.id == tappedId }) else { return }
@@ -260,14 +240,11 @@ struct ErasListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var hasActiveFilters: Bool {
-        // Must list EVERY chip that can empty the list, or the empty state claims
-        // "No Songs" when the truth is "No Matches".
         viewModel.bestOf || viewModel.worstOf || viewModel.grails || viewModel.noSnippets
     }
 
     var body: some View {
         if viewModel.eraRows.isEmpty {
-            // An empty state when a filter removed every era, like the other branches.
             ContentUnavailableView {
                 Label(
                     hasActiveFilters ? "No Matches" : "No Songs",
@@ -306,8 +283,6 @@ struct ErasListView: View {
         }
     }
 
-    /// Multi-version songs expand/collapse; single-version songs open Details. Tap
-    /// never plays: Play is a swipe, long-press, menu, or Details button away.
     private func handleSongTap(_ song: Song, eraName: String, eraArt: String?, ordinal: Int) {
         if song.hasMultipleVersions {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
@@ -322,8 +297,6 @@ struct ErasListView: View {
         }
     }
 
-    /// Era-scoped playback: the filtered era's streamable versions are the
-    /// auto-advance context.
     private func playWithEraContext(_ version: SongVersion, eraName: String) {
         guard let filtered = viewModel.filteredEra(named: eraName) else { return }
         player.playInEra(

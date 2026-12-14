@@ -5,8 +5,6 @@ extension SongDescriptionSheet {
 
     @ToolbarContentBuilder
     var chromeToolbar: some ToolbarContent {
-        // Actions go trailing, not in the leading slot other sheets use to close;
-        // Done is the confirmation.
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 overflowItems
@@ -20,8 +18,6 @@ extension SongDescriptionSheet {
         }
     }
 
-    /// Secondary actions — the toolbar menu when presented, the bottom-bar
-    /// menu when embedded.
     @ViewBuilder
     var overflowItems: some View {
         if canStream {

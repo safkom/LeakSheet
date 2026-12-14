@@ -1,38 +1,24 @@
 import SwiftUI
 
-/// Collapsible era card header — single tinted container, hairline border on top + sides.
-/// When expanded, the bottom is square and flushes into the song list below.
 struct EraCardView: View {
     let era: Era
     let expanded: Bool
-    /// Precomputed display colors (derived once per era when the dominant
-    /// color is extracted) — nil until the first extraction lands.
     var displayColors: EraDisplayColors?
-    /// Optional line under the title: the entry count on content-tab pages, the
-    /// track and playable counts in the main era list.
     var subtitle: String?
-    /// The long-press menu's actions, offered to VoiceOver on the header too.
     var actions: [EraAction] = []
-    /// Shows the ⓘ button in place of the chevron; nil keeps the chevron.
     var onInfo: (() -> Void)? = nil
     var onTap: () -> Void
     var onColorExtracted: ((Color) -> Void)?
 
     private let cornerRadius: CGFloat = 16
 
-    /// Collapsed by default: an era blurb can run to a full screen and push every
-    /// song below the fold.
     @State private var descriptionExpanded = false
 
-    /// Long enough that collapsing earns its "More" control; shorter blurbs render
-    /// whole.
     private let descriptionCollapseThreshold = 180
     private let descriptionCollapsedLines = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Only the header toggles the era: a Button inside another Button's label never
-            // receives taps, and the description needs its own control.
             HStack(spacing: 4) {
                 Button(action: onTap) {
                     HStack(alignment: .center, spacing: 14) {
@@ -50,8 +36,6 @@ struct EraCardView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                // The alt names and subtitle are part of what the card says, and
-                // state belongs in the value: a hint can be turned off.
                 .accessibilityLabel([
                     era.name,
                     era.altNames?.joined(separator: ", "),
@@ -81,7 +65,6 @@ struct EraCardView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Glass + gradient layering — see DECISIONS.md::EraCardView.swift::glass-gradient-layering
         .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
         .background {
             cardShape.fill(eraBackground)
@@ -133,7 +116,6 @@ struct EraCardView: View {
             if let artUrl = era.artUrl,
                let url = APIClient.shared.imageProxyURL(for: artUrl, width: 320) {
                 CachedImage(url: url, maxPixelSize: 320) { image in
-                    // Keyed on the raw art URL — unique per image, unlike era name.
                     if let color = await EraColorExtractor.shared.extractColor(fromImage: image, cacheKey: artUrl) {
                         onColorExtracted?(color)
                     }
@@ -151,8 +133,6 @@ struct EraCardView: View {
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // One font and one alt-names view in both states, so expanding doesn't draw
-            // old and new text over each other mid-animation.
             EraTitle(era: era, maxHeight: 44) {
                 Text(era.name)
                     .font(.title3.weight(.semibold))
@@ -174,8 +154,6 @@ struct EraCardView: View {
         }
     }
 
-    /// Alt era names, dimmer than the era title so they read as aliases (VoiceOver
-    /// still says "A.K.A.").
     private func altNamesLabel(_ alts: [String], lineLimit: Int?) -> some View {
         Text(alts.joined(separator: " · "))
             .font(.caption)
@@ -226,10 +204,6 @@ struct EraCardView: View {
 
 // MARK: - Border shape
 
-/// Era card hairline border. Draws top + sides + rounded top corners always,
-/// and the rounded bottom corners + bottom edge only when collapsed. When
-/// expanded, the border opens at the bottom so the card flushes into the
-/// song list without a visible seam.
 private struct EraCardBorder: Shape {
     let cornerRadius: CGFloat
     let expanded: Bool
@@ -239,7 +213,6 @@ private struct EraCardBorder: Shape {
         let corner = cornerRadius
 
         if expanded {
-            // Top-left corner
             path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
             path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + corner))
             path.addArc(
@@ -249,7 +222,6 @@ private struct EraCardBorder: Shape {
                 endAngle: .degrees(270),
                 clockwise: false
             )
-            // Top edge → top-right corner
             path.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.minY))
             path.addArc(
                 center: CGPoint(x: rect.maxX - corner, y: rect.minY + corner),
@@ -258,7 +230,6 @@ private struct EraCardBorder: Shape {
                 endAngle: .degrees(0),
                 clockwise: false
             )
-            // Right edge down to bottom (bottom edge intentionally omitted)
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
         } else {
             path.addRoundedRect(in: rect, cornerSize: CGSize(width: corner, height: corner))

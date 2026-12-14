@@ -1,11 +1,8 @@
 import SwiftUI
 
-/// Horizontal shelf of the latest plays. Each entry carries its version snapshot,
-/// so tapping one opens its details without loading its tracker.
 struct RecentPlaysShelfView: View {
     @AppStorage(ListeningHistory.enabledKey) private var historyEnabled = true
     @State private var showDescription: SongDetailPayload?
-    /// Where a tapped card's details go; nil presents them as a sheet.
     var onShowDescription: ((SongDetailPayload) -> Void)?
 
     var body: some View {
@@ -61,7 +58,6 @@ struct RecentPlaysShelfView: View {
         .accessibilityHint("Shows details")
     }
 
-    /// An era plays its takes back to back, so V1 and V2 of one song would fill two cards.
     static func oneTakePerSong(_ entries: [ListeningHistory.RecentPlay]) -> [ListeningHistory.RecentPlay] {
         var seen = Set<String>()
         return entries.filter {

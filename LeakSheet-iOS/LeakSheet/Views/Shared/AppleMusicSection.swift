@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// "Open in Apple Music" for a version the tracker lists as on streaming; empty when no exact match.
 struct AppleMusicSection: View {
     let artist: String
     let title: String

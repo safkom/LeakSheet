@@ -3,37 +3,25 @@ import SwiftUI
 import AVKit
 #endif
 
-/// Full-screen now-playing view with artwork, progress, and controls.
 struct NowPlayingView: View {
     @Environment(PlayerViewModel.self) var player
     @Environment(FavouritesManager.self) var favourites
-    /// The open tracker's view model, forwarded from the mini player. Lets the
-    /// description sheet below recover the full song (and its sibling
-    /// versions) from the bare SongVersion the player holds.
     @Environment(ArtistViewModel.self) var artistVM: ArtistViewModel?
     @Environment(\.dismiss) var dismiss
     #if os(macOS)
-    /// The queue is the main window's inspector on the Mac; this button has to
-    /// bring that window forward, not open a sheet over this one.
     @Environment(\.openWindow) var openWindow
     #endif
 
-    /// Contrast is judged against the appearance actually on screen (the Mac renders
-    /// in the system appearance): see DECISIONS.md::DesignTokens.swift::scheme-parameter.
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     @State var accentColor: Color?
     #if !os(macOS)
-    /// iOS only — on the Mac the queue is the main window's inspector (⌥⌘Q),
-    /// not a sheet stacked on top of this one.
     @State var showQueue = false
     #endif
     @State var showDescription: DescriptionSheet.Payload?
     @State var showFullScreenVideo = false
 
-    /// Era accent brightened until it reads against the actual backdrop at the
-    /// controls, where the gradient fades into the background.
     var readableAccent: Color? {
         guard let accent = accentColor else { return nil }
         let backdrop = accent.blended(with: .lsBackground, fraction: 0.7, in: colorScheme)
@@ -42,8 +30,6 @@ struct NowPlayingView: View {
 
     var body: some View {
         #if os(macOS)
-        // No NavigationStack: this is a window, and its titlebar already
-        // supplies the chrome an inline nav bar would duplicate.
         content
             .toolbar { overflowMenu }
         #else
@@ -77,8 +63,6 @@ struct NowPlayingView: View {
 
     @ViewBuilder
     private var content: some View {
-        // Fixed at standard text sizes: the artwork gives way to the controls. Only
-        // accessibility sizes, where the text alone can outgrow the screen, scroll.
         if dynamicTypeSize.isAccessibilitySize {
             ScrollView { controls }
         } else {
@@ -90,9 +74,6 @@ struct NowPlayingView: View {
             VStack(spacing: 24) {
                 Spacer()
 
-                // Artwork — square for album art; videos break out of the
-                // 1:1 frame and render full-width at their natural aspect
-                // ratio (no letterboxing inside the square).
                 artworkView
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .shadow(color: (accentColor ?? .black).opacity(0.4), radius: 20, y: 10)
@@ -137,11 +118,8 @@ struct NowPlayingView: View {
                 accentColor = await EraColorExtractor.shared.extractColor(from: url, cacheKey: player.artUrl)
             }
     }
-
 }
 
-/// Square artwork frame, sized to the space it gets: fills the width up to a cap
-/// and, being aspect-fit, gives way vertically when the controls need room.
 struct ArtworkSquare: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -154,8 +132,6 @@ struct ArtworkSquare: ViewModifier {
         .aspectRatio(1, contentMode: .fit)
         .layoutPriority(1)
         #else
-        // A clear square the artwork fills, rather than aspect-fitting the
-        // artwork itself: covers are not always square, and the frame is.
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay { content }
@@ -167,7 +143,6 @@ struct ArtworkSquare: ViewModifier {
 }
 
 #if os(iOS)
-/// The system route picker (AirPlay, Bluetooth, HomePod).
 private struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()

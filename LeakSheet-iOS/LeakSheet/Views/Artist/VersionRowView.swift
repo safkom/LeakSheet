@@ -1,13 +1,8 @@
 import SwiftUI
 
-/// A specific version row — shown when a multi-version song is expanded.
 struct VersionRowView: View {
     let version: SongVersion
-    /// Position within the song's version list — fallback label when the
-    /// version has no explicit tag, so untagged versions stay tellable apart.
     var versionIndex: Int? = nil
-    /// The song this version belongs to — carries `songKey` for the
-    /// description sheet's cross-era picker and enables Favourite in the menu.
     let song: Song
     let artistName: String
     let artistSlug: String
@@ -37,7 +32,6 @@ struct VersionRowView: View {
         return nil
     }
 
-    /// Length and leak date — what tells two takes apart before opening one.
     private var detail: String? {
         let parts = [version.trackLength, version.leakDate].compactMap(DisplayValue.line)
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -97,7 +91,6 @@ struct VersionRowView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .rowHoverHighlight()
         .contentShape(Rectangle())
-        // Tap opens Details, never plays — matches every other row kind.
         .onTapGesture { onShowDescription(payload) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)

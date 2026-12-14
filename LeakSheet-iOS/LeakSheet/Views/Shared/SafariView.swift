@@ -6,13 +6,10 @@ import SafariServices
 import AppKit
 #endif
 
-/// Identifiable wrapper for `.sheet(item:)` presentation.
 struct SafariItem: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
 
-    /// Tracker cells are untrusted: only http(s) may reach SFSafariViewController
-    /// (it throws on anything else) or NSWorkspace (it runs any URL handler).
     nonisolated static func isWebURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
         return (scheme == "http" || scheme == "https") && url.host?.isEmpty == false
@@ -20,9 +17,6 @@ struct SafariItem: Identifiable {
 }
 
 extension View {
-    /// Opens a web link the way the platform expects: iOS presents
-    /// `SFSafariViewController` in a sheet; macOS hands off to the user's browser
-    /// via `NSWorkspace` and clears the binding.
     func webSheet(item: Binding<SafariItem?>) -> some View {
         modifier(WebSheet(item: item))
     }
@@ -58,8 +52,6 @@ private struct WebSheet: ViewModifier {
 }
 
 #if os(iOS)
-/// In-app Safari sheet — replaces `UIApplication.shared.open` for web links
-/// so the user stays in the app.
 private struct SafariView: UIViewControllerRepresentable {
     let url: URL
 

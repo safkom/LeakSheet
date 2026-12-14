@@ -1,15 +1,10 @@
 import SwiftUI
 
-/// The seek slider shared by the mini player and Now Playing: its own view so the
-/// ~10 Hz time updates invalidate only this row.
-/// See DECISIONS.md::ScrubberSlider.swift::isolated-time-reads.
 struct ScrubberSlider: View {
     @Environment(PlayerViewModel.self) private var player
     var tint: Color = .lsAccent
-    /// The mini player's 16 pt strip: the Liquid Glass thumb is taller than the frame, so hide it.
     var compact = false
 
-    /// How far one VoiceOver swipe moves the playhead.
     private static let accessibilityStep: TimeInterval = 15
 
     var body: some View {
@@ -26,21 +21,15 @@ struct ScrubberSlider: View {
         )
         .tint(tint)
         .sliderThumbVisibility(compact ? .hidden : .automatic)
-        // Without a label VoiceOver reads the raw TimeInterval ("142.0").
         .accessibilityLabel("Playback position")
         .accessibilityValue("\(Self.spoken(player.displayTime)) of \(Self.spoken(player.duration))")
-        // Slider's built-in adjustment only writes the binding, never calling
-        // onEditingChanged, so a VoiceOver swipe would move nothing. Seek directly.
         .accessibilityAdjustableAction { direction in
-            // No known length yet (loading, or a live stream): clamping to 0 would send
-            // every swipe back to the start.
             guard player.duration > 0 else { return }
             let step = direction == .increment ? Self.accessibilityStep : -Self.accessibilityStep
             player.seekTo(min(max(player.currentTime + step, 0), player.duration))
         }
     }
 
-    /// "2 minutes, 22 seconds" — a clock string like "2:22" reads ambiguously.
     private static func spoken(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds > 0 else { return "0 seconds" }
         return Duration.seconds(seconds.rounded())
@@ -48,7 +37,6 @@ struct ScrubberSlider: View {
     }
 }
 
-/// Elapsed time, in its own view for the same reason as `ScrubberSlider`.
 struct PlaybackElapsedText: View {
     @Environment(PlayerViewModel.self) private var player
 
@@ -56,8 +44,6 @@ struct PlaybackElapsedText: View {
         Text(Format.time(player.displayTime))
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.secondary)
-            // The slider already speaks the position; repeating it per tick
-            // would only interrupt.
             .accessibilityHidden(true)
     }
 }

@@ -1,15 +1,11 @@
 import SwiftUI
 
-/// Queue panel showing upcoming tracks with reorder/remove.
 struct QueueSheet: View {
     @Environment(PlayerViewModel.self) private var player
     @Environment(\.dismiss) private var dismiss
 
-    /// Set when hosted as the macOS inspector panel rather than presented as a
-    /// sheet — the host supplies the navigation chrome.
     var embedded = false
 
-    /// Clearing drops every queued track with no undo, so it asks first.
     @State private var confirmingClear = false
 
     private static let emptyHint: String = {
@@ -23,7 +19,6 @@ struct QueueSheet: View {
     var body: some View {
         Group {
             if embedded {
-                // Inline header: see DECISIONS.md::QueueSheet.swift::embedded-chrome
                 VStack(spacing: 0) {
                     HStack {
                         Text("Queue (\(player.queue.count))")
@@ -41,7 +36,6 @@ struct QueueSheet: View {
 
                     Divider().overlay(Color.lsBorder)
 
-                    // Fill the rail, or a short empty state centres the header in it.
                     content
                         .frame(maxHeight: .infinity)
                 }
@@ -82,10 +76,8 @@ struct QueueSheet: View {
                         ForEach(player.queue) { item in
                             row(item)
                         }
-                        // Drag to reorder with no edit mode (iOS 27's reorderable container).
                         .reorderable()
                         if !player.upNext.isEmpty {
-                            // Read-only: the list plays on after the manual queue drains.
                             SwiftUI.Section("Up Next") {
                                 ForEach(Array(player.upNext.enumerated()), id: \.offset) { _, item in
                                     upNextRow(item)
@@ -119,9 +111,7 @@ struct QueueSheet: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
             .lineLimit(1)
-        // Quality/availability badges
         BadgeRowView(version: item.version)
-        // Credits (feat. only for compactness)
         if let feat = item.version.featuring, !feat.isEmpty {
             HStack(spacing: 3) {
                 Text("feat.")
@@ -137,7 +127,6 @@ struct QueueSheet: View {
 
     private func row(_ item: QueueItem) -> some View {
         HStack(spacing: 10) {
-            // Era art thumbnail
             if !item.artUrl.isEmpty {
                 CachedImage(url: APIClient.shared.imageProxyURL(for: item.artUrl, width: 128), maxPixelSize: 128) {
                     queueArtPlaceholder
@@ -158,7 +147,6 @@ struct QueueSheet: View {
             } label: {
                 Image(systemName: "play.circle")
                     .foregroundStyle(.secondary)
-                    // Metrics.hitTarget: 44 pt on touch (the HIG minimum), smaller for a pointer.
                     .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
                     .contentShape(Rectangle())
             }
@@ -173,15 +161,11 @@ struct QueueSheet: View {
             }
             .accessibilityLabel("Remove from queue")
         }
-        // macOS ignores swipeActions, so per-item remove
-        // lives in the context menu too.
         .contextMenu {
             Button("Remove from Queue", systemImage: "trash", role: .destructive) {
                 if let index = index(of: item) { player.removeFromQueue(at: index) }
             }
         }
-        // Dragging is the only visible way to reorder, which VoiceOver and
-        // Switch Control can't do.
         .accessibilityAction(named: "Move Up") { move(item, by: -1) }
         .accessibilityAction(named: "Move Down") { move(item, by: 1) }
     }
@@ -213,14 +197,10 @@ struct QueueSheet: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The item's CURRENT position, resolved at tap time: a captured row index goes
-    /// stale as soon as the queue advances or is reordered.
     private func index(of item: QueueItem) -> Int? {
         player.queue.firstIndex { $0.id == item.id }
     }
 
-    /// `moveInQueue` takes a destination in the pre-move queue, so moving down
-    /// one lands two past the source.
     private func move(_ item: QueueItem, by offset: Int) {
         guard let index = index(of: item) else { return }
         let target = index + offset
@@ -228,9 +208,6 @@ struct QueueSheet: View {
         player.moveInQueue(from: IndexSet(integer: index), to: offset > 0 ? target + 1 : target)
     }
 
-    /// Translate SwiftUI's reorder description into `moveInQueue`, which has
-    /// `.onMove` semantics: a destination index into the queue as it stood
-    /// before the move. `.before(id)` is that item's index; `.end` is the count.
     private func applyReorder(_ difference: ReorderDifference<QueueItem.ID, ReorderableSingleCollectionIdentifier>) {
         let queue = player.queue
         let source = IndexSet(difference.sources.compactMap { id in
@@ -248,11 +225,8 @@ struct QueueSheet: View {
 
     @ToolbarContentBuilder
     private var chrome: some ToolbarContent {
-        // .destructiveAction, not the leading slot where Cancel lives; it also asks first.
-        // The condition sits outside the item, or an empty glass capsule would remain.
         if !player.queue.isEmpty {
             ToolbarItem(placement: .destructiveAction) {
-                // role alone renders neutral text in the glass toolbar.
                 Button("Clear", role: .destructive) { confirmingClear = true }
                     .foregroundStyle(Color.lsError)
             }

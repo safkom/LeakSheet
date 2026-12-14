@@ -1,22 +1,15 @@
 import SwiftUI
 
-/// A tracker picked from the browse list — carries the curated artist name so
-/// the API doesn't have to infer it from the sheet title (which may be a joke
-/// name like "Creator, The Tyler Tracker").
 struct PendingBrowse: Equatable {
     let url: String
     let name: String?
 }
 
-/// Landing screen — URL input, recent trackers, discovery.
 struct LandingView: View {
     @Environment(RecentTrackersManager.self) private var recents
 
     @State private var loader = TrackerLoader()
 
-    /// Async so the caller can prepare the artist screen while this screen's loading
-    /// state is still up. Receives the artist, and `TrackerLoader.staleNotice` when it
-    /// came from the saved copy.
     var onArtistLoaded: (Artist, String?) async -> Void
     var onBrowseTapped: () -> Void = {}
     @Binding var pendingBrowse: PendingBrowse?
@@ -24,7 +17,6 @@ struct LandingView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 32) {
-                // Header
                 VStack(spacing: 8) {
                     Text("LeakSheet")
                         .font(.largeTitle.bold())
@@ -35,7 +27,6 @@ struct LandingView: View {
                 }
                 .padding(.top, 48)
 
-                // URL Input
                 TrackerInputView(
                     url: $loader.url,
                     loading: loader.loading,
@@ -45,7 +36,6 @@ struct LandingView: View {
                 }
                 .padding(.horizontal, 20)
 
-                // Explore trackers button
                 Button {
                     onBrowseTapped()
                 } label: {
@@ -59,7 +49,6 @@ struct LandingView: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 20)
 
-                // Error
                 if let error = loader.error {
                     Text(error)
                         .font(.callout)
@@ -71,7 +60,6 @@ struct LandingView: View {
 
                 RecentPlaysShelfView()
 
-                // Recent trackers
                 RecentTrackersListView { entry in
                     loader.url = entry.sourceUrl
                     Task { await handleParse(entry.sourceUrl) }
@@ -86,7 +74,6 @@ struct LandingView: View {
         .onChange(of: loader.loading) { _, _ in openPending() }
     }
 
-    /// A load in flight refuses a second one, so the pick waits for it instead of vanishing.
     private func openPending() {
         guard let picked = pendingBrowse, !loader.loading else { return }
         loader.url = picked.url
@@ -96,8 +83,6 @@ struct LandingView: View {
 
     private func handleParse(_ urlString: String, artistName: String? = nil) async {
         if let artist = await loader.load(urlString, artistName: artistName, recents: recents) {
-            // Inside `preparing` so the progress row stays up through the
-            // view-model build and the first-screenful art warm.
             let notice = loader.staleNotice
             await loader.preparing { await onArtistLoaded(artist, notice) }
         }

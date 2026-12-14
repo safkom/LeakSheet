@@ -1,14 +1,8 @@
 import SwiftUI
 
-/// Explore trackers panel — loads the tracker list from the backend
-/// /trackers endpoint (ArtistGrid registry).
 struct BrowseArtistsView: View {
-    /// Called with (url, curated artist name) — the name overrides the
-    /// backend's sheet-title inference, which trips on joke tracker titles.
     var onPick: (String, String?) -> Void
 
-    /// Set when hosted as a sidebar destination rather than a sheet: the host supplies
-    /// the chrome, and a nested NavigationStack would fight it for title, toolbar and search.
     var embedded = false
 
     @State private var artists: [DiscoveryArtist] = []
@@ -62,8 +56,6 @@ struct BrowseArtistsView: View {
                     } description: {
                         Text(error)
                     } actions: {
-                        // .task doesn't re-run while presented, so without Retry the sheet is stuck on
-                        // the error. loadArtists() clears `error` and refetches.
                         Button("Retry") { Task { await loadArtists() } }
                             .buttonStyle(.borderedProminent)
                     }
@@ -76,7 +68,6 @@ struct BrowseArtistsView: View {
                             .listRowBackground(Color.clear)
                         }
                         if libraryAccess == .denied && searchText.isEmpty {
-                            // Denied and restricted (parental controls) look alike here, so no "go to Settings".
                             Label("Music access is off, so there are no recommendations from your library.",
                                   systemImage: "music.note.list")
                                 .font(.footnote)
@@ -92,14 +83,10 @@ struct BrowseArtistsView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
-                    // .task below runs once per process, so pull-to-refresh is how the list picks
-                    // up feed changes.
                     .refreshable {
                         MusicLibraryService.forgetLibrary()
                         await loadArtists(force: true)
                     }
-                    // Same placement as the artist screen (ArtistView.swift): `.automatic` puts
-                    // the field in the bottom slot on iPhone.
                     #if os(iOS)
                     .searchable(
                         text: $searchText,
@@ -110,20 +97,15 @@ struct BrowseArtistsView: View {
                     .searchable(text: $searchText, prompt: "Search trackers...")
                     #endif
                     .overlay {
-                        // Keep the List (and its search field) mounted; show the
-                        // no-results state on top when a query matches nothing.
                         if filtered.isEmpty && !searchText.isEmpty {
                             ContentUnavailableView.search(text: searchText)
                         }
                     }
                 }
             }
-            // Fill the pane: without this the enclosing detail column centres a
-            // content-sized block, leaving the URL field floating mid-window.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.lsBackground)
             .task { await loadArtists() }
-            // The sheet is gone: its recommendation pass has no one to show the result to.
             .onDisappear { recommendTask?.cancel() }
             .onAppear { loadingUrl = "" }
     }
@@ -144,7 +126,6 @@ struct BrowseArtistsView: View {
             }
             HStack(spacing: 6) {
                 if let credit = artist.credit, !credit.isEmpty {
-                    // .secondary (not .tertiary) clears WCAG AA on OLED black for this text.
                     Text("by \(credit)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -155,8 +136,6 @@ struct BrowseArtistsView: View {
                         .font(.caption2)
                         .foregroundStyle(Color.lsWarning)
                 }
-                // Link health is tri-state upstream: only a definite false is worth a warning,
-                // shown BEFORE the user opens a tracker whose files are gone.
                 if artist.workingLinks == false {
                     Text("dead links")
                         .font(.caption2)
@@ -172,7 +151,6 @@ struct BrowseArtistsView: View {
             onPick(artist.url, artist.name)
         } label: {
             HStack(spacing: 12) {
-                // Initials
                 Text(Format.initials(artist.name))
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
@@ -181,7 +159,6 @@ struct BrowseArtistsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 rowText(artist)
-                    // Else the separator starts at the initials, whose width varies per row.
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
 
                 Spacer()
@@ -195,14 +172,12 @@ struct BrowseArtistsView: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            // Inside the label, not outside the Button (DECISIONS.md::contentShape).
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
     }
 
-    /// `force` is pull-to-refresh: refetch even though a list is showing.
     private func loadArtists(force: Bool = false) async {
         guard force || artists.isEmpty else { return }
         loading = true
@@ -210,30 +185,22 @@ struct BrowseArtistsView: View {
         defer { loading = false }
 
         do {
-            // Server sorts best-first then by name; re-sort locally so the
-            // order survives a backend that doesn't.
             artists = try await APIClient.shared.fetchTrackers()
                 .sorted { lhs, rhs in
                     if lhs.best == true && rhs.best != true { return true }
                     if lhs.best != true && rhs.best == true { return false }
                     return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
                 }
-            // Not awaited: alias lookups take seconds and would hold the refresh spinner.
             recommendTask?.cancel()
             recommendTask = Task { await recommendFromLibrary() }
         } catch where error is CancellationError || (error as? URLError)?.code == .cancelled {
-            // The refresh gesture was released or the view went away.
-            // URLSession reports cancellation as URLError, not CancellationError.
         } catch {
-            // A failed refresh keeps the list already on screen; the error
-            // view replaces it only when there was nothing to show.
             if artists.isEmpty {
                 self.error = error.localizedDescription
             }
         }
     }
 
-    /// `request` is the user tapping the prompt button; otherwise only an already-granted library is read.
     private func recommendFromLibrary(request: Bool = false) async {
         if request { _ = await MusicLibraryService.requestAccess() }
         libraryAccess = MusicLibraryService.access
@@ -241,7 +208,6 @@ struct BrowseArtistsView: View {
         let library = await MusicLibraryService.libraryArtists()
         guard !Task.isCancelled else { return }
         recommended = LibraryMatcher.recommend(library: library, trackers: artists)
-        // Aliases ("Ye" for "Kanye West") arrive a second apart, so they refine the list afterwards.
         let missing = LibraryMatcher.unmatched(library: library, trackers: artists, limit: 15)
         let aliases = await ArtistAliasService.shared.aliases(for: missing.map(\.name))
         guard !Task.isCancelled else { return }

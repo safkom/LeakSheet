@@ -77,7 +77,6 @@ extension EraInfoSheet {
         .accessibilityElement(children: .combine)
     }
 
-    /// Misc entries counted per type, largest first: an era can hold dozens of them.
     static func typeCounts(_ entries: [MiscEntry]) -> [(String, Int)] {
         var counts: [String: Int] = [:]
         for entry in entries {

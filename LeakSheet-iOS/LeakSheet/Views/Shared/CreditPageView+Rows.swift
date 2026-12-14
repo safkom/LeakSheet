@@ -3,8 +3,6 @@ import SwiftUI
 extension CreditPageView {
     // MARK: - Rows and chrome
 
-    /// Title, tag and badge on one line over the quality pills, with the play control
-    /// centred beside both: the era list's nested version row assumes a song header above it.
     func trackRow(_ credited: CreditProfile.Credited, _ profile: CreditProfile) -> some View {
         let isCurrent = player.isNowPlaying(credited.version, inEra: credited.eraName)
         let heard = ListeningHistory.shared.isHeard(
@@ -148,7 +146,6 @@ extension CreditPageView {
         }
     }
 
-    /// Starts the streamable list at the tapped version, so auto-advance continues down it.
     func play(_ version: SongVersion, in list: [CreditProfile.Credited]) {
         guard let idx = list.firstIndex(where: { $0.version == version }) else { return }
         Haptics.light()

@@ -1,13 +1,7 @@
 import SwiftUI
 
-// Leaf views for the artist screen: the flattened era/song/version
-// row, the filter chip, and the notice banner.
-
 // MARK: - Era row (flattened list)
 
-/// Renders ONE row of the flattened era list. The body wraps its switch in a
-/// single-root container so the row is unary — LazyVStack can template row
-/// identity from the ForEach ids without evaluating every row's body.
 struct EraRowView: View {
     let row: EraRow
     let displayColors: EraDisplayColors?
@@ -63,8 +57,6 @@ struct EraRowView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(name)
                             .font(.subheadline.weight(.semibold))
-                            // readableHeader, not dominant: a dark cover's raw colour is near-black on the
-                            // black background. EraDisplayColors guarantees contrast.
                             .foregroundStyle(displayColors?.readableHeader ?? .secondary)
                             .textCase(.uppercase)
                             .tracking(0.5)
@@ -88,8 +80,6 @@ struct EraRowView: View {
                 panel(isLast: isLast) {
                     SongRowView(
                         song: song,
-                        // bestPlayableVersion: the row renders this version's badges AND acts on it, so
-                        // the two must agree, and it must be playable whenever any version is.
                         version: song.bestPlayableVersion ?? song.versions.first,
                         artistName: artistName,
                         artistSlug: artistSlug,
@@ -130,7 +120,6 @@ struct EraRowView: View {
         }
     }
 
-    /// Shared with the search / recents / content-tab lists — see SongPanel.
     private func panel<Content: View>(isLast: Bool, @ViewBuilder content: () -> Content) -> some View {
         content().songPanel(displayColors, isLast: isLast)
     }
@@ -151,9 +140,6 @@ extension EraRow {
 
 // MARK: - Notice banner
 
-/// A tracker's header notices. Alerts ("links are down") keep a full banner;
-/// the informational links ("Sheet Link", "Official Discord Server") share
-/// one scrolling row of chips instead of a full-width banner each.
 struct NoticesView: View {
     let notices: [Notice]
     var onOpenLink: (URL) -> Void
@@ -203,7 +189,6 @@ private struct TrailingIconLabelStyle: LabelStyle {
 }
 
 extension Notice {
-    /// Tracker cells are free text ("N/A", "discord"): only a web link may render as one.
     var webURL: URL? {
         link.flatMap(URL.init(string:)).flatMap { SafariItem.isWebURL($0) ? $0 : nil }
     }
@@ -211,7 +196,6 @@ extension Notice {
 
 struct NoticeBannerView: View {
     let notice: Notice
-    /// Parent owns the presentation (in-app Safari sheet).
     var onOpenLink: (URL) -> Void
 
     private var isAlert: Bool { notice.isAlert }
@@ -221,7 +205,6 @@ struct NoticeBannerView: View {
     private var url: URL? { notice.webURL }
 
     var body: some View {
-        // A plain label without a link: a disabled Button dims the text past legibility in Light.
         if let url {
             Button { onOpenLink(url) } label: { content }
                 .buttonStyle(.plain)
@@ -234,8 +217,6 @@ struct NoticeBannerView: View {
         }
     }
 
-    // The kind is carried by an icon a screen reader cannot see, and the
-    // arrow that signals "this opens something" is decoration.
     private var accessibilityText: String { "\(isAlert ? "Alert" : "Notice"): \(notice.text)" }
 
     private var content: some View {
@@ -263,8 +244,6 @@ struct NoticeBannerView: View {
 
 // MARK: - Section notes
 
-/// A sub-era's own text from the sheet — usually its timeline, written
-/// "(06/18/2013) (Yeezus officially releases)" one event per line.
 struct SectionNotesView: View {
     let notes: String
     @State private var expanded = false
