@@ -34,6 +34,14 @@ POINTER_SPOTS: set[tuple[str, str]] = {
     ("leaksheet/parser.py", "parser.py::_STATS_LIKE_ERA_RE"),
     ("leaksheet/parser.py", "parser.py::_clean_link"),
     ("leaksheet/parser.py", "parser.py::_text_links"),
+    ("leaksheet/streaming.py", "streaming.py::ALLOWED_STREAM_HOSTS"),
+    ("leaksheet/streaming.py", "streaming.py::PublicOnlyAsyncTransport"),
+    ("leaksheet/streaming.py", "streaming.py::_ip_is_public"),
+    ("leaksheet/streaming.py", "streaming.py::gdrive-interstitial-bypass"),
+    ("leaksheet/streaming.py", "streaming.py::imgur-cdnurl-guard"),
+    ("leaksheet/streaming.py", "streaming.py::redirect-vetting"),
+    ("leaksheet/streaming.py", "streaming.py::resolve-coalescing"),
+    ("leaksheet/streaming.py", "streaming.py::scraper-read-cap"),
 }
 
 GUIDANCE = (

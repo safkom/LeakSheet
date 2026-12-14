@@ -1673,6 +1673,72 @@ deferred, because the allowlists bound what hostnames reach this path at all.
 Lookups run on their own thread pool (`_DNS_EXECUTOR`) so a resolver stall cannot starve
 `asyncio.to_thread` callers.
 
+## streaming.py::_ip_is_public — is_global, plus embedded IPv4
+
+`_ip_is_public` uses `is_global` rather than a deny-list, so shared address space
+(100.64.0.0/10: CGNAT, Tailscale, some cloud metadata endpoints) is rejected too. IPv6
+forms that carry an IPv4 address (IPv4-mapped, the deprecated IPv4-compatible `::a.b.c.d`
+and NAT64 `64:ff9b::/96`) are judged by the embedded IPv4, which the IPv6 flags do not
+do. Site-local `fec0::/10` is refused explicitly because `is_global` lets it through.
+Both the transport and the imgur `cdnUrl` guard use it.
+
+## streaming.py::redirect-vetting — every hop and the final URL
+
+`PublicOnlyAsyncTransport` refuses every non-public hop at connect, so
+`assert_public_redirect_target` only requires the final URL of a followed redirect to be
+https: it adds no DNS check, and closes the response before raising. Google Drive follows
+redirects by hand (`_gdrive_get`), so each hop is checked against the fixed host
+allowlist before it is requested, up to `_GDRIVE_MAX_REDIRECTS` hops.
+
+## streaming.py::transport-details — lookups, error mapping and limits
+
+`_getaddrinfo` retries once on `EAI_AGAIN`: a resolver hiccup (they cluster after a host
+reboot) is not a name that does not exist. The transport turns `OSError` (the
+`socket.gaierror` from a lookup) and `ValueError` into `httpx.ConnectError`; unwrapped, a
+`gaierror` slips past every `except httpx.HTTPError` and a DNS blip becomes a 500. In
+`new_stream_client` the connection limits sit on the transport, because a custom transport
+bypasses the client-level `limits`, and connect stays at 10 s so a dead host fails in
+seconds.
+
+## streaming.py::resolve-coalescing — one shared resolve per key
+
+Resolved CDN URLs (imgur.gg, krakenfiles.com) are cached because AVPlayer sends many range
+requests per track and each uncached resolve costs an API round-trip plus DNS lookups.
+`_cached_resolve` runs one task per key, awaited through `asyncio.shield`, so a caller that
+disconnects (routine for AVPlayer) does not cancel work the others share. The task runs in
+a copy of the context with `_client_override` cleared: it is shared, so it must not use one
+caller's private client. The done-callback pops the in-flight entry and fills the cache in
+one step, so no key is ever in neither; it also reads the exception, so a resolve whose
+callers all disconnected does not warn "exception was never retrieved". The dicts are
+process-local: a cold key resolves once per gunicorn worker.
+
+## streaming.py::ALLOWED_STREAM_HOSTS — resolver and allowlist cannot drift
+
+`ALLOWED_STREAM_HOSTS` is every host `resolve_stream_url` can emit, and the API's
+stream-proxy allowlist is this set. `imgur.gg` is the primary API host and `temp.imgur.gg`
+the resolver's fallback. The kraken entry is the canonical view URL (a `www.` host is off
+the allowlist); its CDN URL is resolved lazily in `stream_audio` and validated by
+`_KRAKEN_CDN_AUDIO_PATTERN`, which is also the SSRF gate on the scraped URL. Drive's entry
+is the `uc?export=download` form; the usercontent confirm retry is validated inside
+`_fetch_gdrive`. The froste pattern ends in a lookahead so a non-hex id does not resolve
+to its hex prefix, while `&sa=…` tracking glued onto the path still matches.
+
+## streaming.py::stream-response-rules — encoding, types and statuses
+
+`_stream_headers` sends `Accept-Encoding: identity`: the body is relayed byte-for-byte
+with the upstream's `Content-Length` / `Content-Range` (gdrive included), so it must not
+arrive content-encoded, which httpx would decode. `_AUDIO_MIMES` accepts `video/` because
+some hosts (imgur.gg) label audio in an mp4/webm container as video; the gate rejects HTML
+error pages and does not police containers. `UpstreamStatusError` carries only the status
+code and no upstream text, because messages on this path can name internal hosts.
+
+## streaming.py::resolve_imgur_cdn_url — fallback and status
+
+A `ValueError` from the SSRF pre-flight (even for a transient DNS failure) still moves on
+to the `temp.imgur.gg` fallback. When every host answered 4xx, that is the answer and not
+an outage: the raised `UpstreamStatusError` prefers a relayed status (404, 410, 429) over
+any other 4xx, and among those the larger one (429 "try later" over 410 over 404).
+
 ## api.py::proxy_image — a dead Google cover token is 404
 
 `docs.google.com/sheets-images-rt/` URLs stop working within minutes. When no stored copy
