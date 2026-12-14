@@ -1789,6 +1789,16 @@ miss once their token left the sheet and the alias aged out.
 recorded. Recovery probes run on a small private client, or a saturated shared pool would
 keep failing them and the host would stay down.
 
+## host_health.py::shared-state — re-reads and the half-open lease
+
+`_cache` holds `(path, inode, mtime_ns, state)` and `_read` parses the file again only when
+that triple changes, which means another worker wrote it: every write goes through
+`os.replace`, so the inode changes even within one mtime tick. `refusing` admits exactly
+one request once a down provider is due a retry, across workers: it sets `retry_at` to
+`_PROBE_LEASE_S` ahead under the lock, and the others keep being refused until that request
+reports or the lease runs out. Every distinct failing link is stored as a probe candidate,
+so one broken file cannot keep a recovered host down.
+
 ## web/nginx.conf — the tunnel peer is trusted by subnet
 
 `$leak_xff` keeps the incoming X-Forwarded-For only from 172.16.0.0/12 (the docker bridge
