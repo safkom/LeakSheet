@@ -2690,16 +2690,12 @@ links live: no notice. `(pillows.su) + socials`, `(pillows.su + socials)`, `pill
 Any other word keeps the line a notice, as does a host with a file path. It applies in
 `_extract_header_notices` only: `_is_contact_line` stays as it was, so `B.M.W`, `Moon.Tape`, `1.5` are names.
 
-## parser.py::_TableExtractor — cell state exists before any `<td>`
+## parser.py::extract_table — lxml only
 
-`_cell_link_lines` is reset per `<td>` but read in the `</td>` handler, so it is also set in `__init__`: a stray
-closing tag before any opening one would otherwise raise `AttributeError`.
-
-## parser.py::extract_table — lxml first, the stdlib parser as fallback
-
-lxml is the fast path. It raises `ValueError` for a `str` that starts with an XML declaration (`<?xml …?>`, which
-some mirrored exports carry) and rejects some malformed input; both retry with the lenient stdlib
-`HTMLParser` implementation, which is meant to give the same rows.
+lxml rejects a `str` that starts with an XML declaration (`<?xml …?>`, which some mirrored
+exports carry), so the declaration is stripped first. It raises `ParserError` only for a
+document with no elements, which holds no rows. The stdlib `HTMLParser` fallback went: it
+disagreed with lxml on malformed markup, and lxml is a hard dependency.
 
 ## parser.py::_match_column_alias — prefix matching only on glued text
 

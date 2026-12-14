@@ -10,9 +10,10 @@ from collections import Counter
 import unicodedata
 from functools import lru_cache, partial
 from typing import Callable, Iterable
-from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, unquote_plus, urljoin, urlparse, urlsplit
 
+from lxml import etree
+from lxml import html as _lxml_html
 
 from leaksheet.config import COLUMN_ALIASES
 from leaksheet.streaming import resolve_stream_url
@@ -64,86 +65,6 @@ _TAGGED_HEADING_LOOKAHEAD = 8
 _MAX_COLSPAN = 1000
 
 
-class _TableExtractor(HTMLParser):
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.in_table = False
-        self.in_td = False
-        self.in_tr = False
-        self.in_a = False
-        self.rows: list[list[_Cell]] = []
-        self._current_row: list[_Cell] = []
-        self._cell_text = ""
-        self._cell_links: list[str] = []
-        self._cell_images: list[str] = []
-        self._cell_link_lines: list[int] = []
-        self._colspan = 1
-        self._a_href = ""
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = dict(attrs)
-        if tag == "table":
-            self.in_table = True
-        elif tag == "tr" and self.in_table:
-            self.in_tr = True
-            self._current_row = []
-        elif tag == "td" and self.in_tr:
-            self._start_cell(a)
-        elif self.in_td:
-            self._cell_tag(tag, a)
-
-    def _start_cell(self, a: dict) -> None:
-        self.in_td = True
-        self._cell_text = ""
-        self._cell_links = []
-        self._cell_link_lines = []
-        self._cell_images = []
-        self._colspan = _colspan(a.get("colspan", "1"))
-
-    def _cell_tag(self, tag: str, a: dict) -> None:
-        if tag == "a":
-            self.in_a = True
-            self._a_href = a.get("href", "")
-        elif tag == "img":
-            src = a.get("src", "")
-            if src:
-                self._cell_images.append(src)
-            self._cell_text += a.get("alt", "") or ""
-        elif tag == "br":
-            self._cell_text += "\n"
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "a" and self.in_a:
-            self.in_a = False
-            if self._a_href:
-                self._cell_links.append(self._a_href)
-                self._cell_link_lines.append(self._cell_text.count("\n"))
-            self._a_href = ""
-        elif tag == "td" and self.in_td:
-            self.in_td = False
-            cell = _Cell(
-                text=self._cell_text.strip(),
-                links=list(self._cell_links),
-                link_lines=list(self._cell_link_lines),
-                images=list(self._cell_images),
-            )
-            self._current_row.append(cell)
-            for _ in range(self._colspan - 1):
-                self._current_row.append(_Cell())
-            self._colspan = 1
-        elif tag == "tr" and self.in_tr:
-            self.in_tr = False
-            if self._current_row:
-                self.rows.append(self._current_row)
-        elif tag == "table":
-            self.in_table = False
-
-    def handle_data(self, data: str) -> None:
-        if self.in_td:
-            self._cell_text += data
-
-
 _ZERO_WIDTH = str.maketrans("", "", "\u200b\u200c\u200e\u200f\u2060\ufeff")
 
 
@@ -173,11 +94,7 @@ class _Cell:
         return "".join(parts) + ")"
 
 
-try:
-    from lxml import etree
-    from lxml import html as _lxml_html
-except ImportError:
-    _lxml_html = None
+_XML_DECLARATION = re.compile(r"\A\s*<\?xml[^>]*>")
 
 
 class _TdWalk:
@@ -236,10 +153,14 @@ def _colspan(raw: str | None) -> int:
         return 1
 
 
-def _extract_table_lxml(html_content: str) -> list[list[_Cell]]:
+def extract_table(html_content: str) -> list[list[_Cell]]:
+    html_content = _XML_DECLARATION.sub("", html_content, count=1)
     if not html_content.strip():
         return []
-    doc = _lxml_html.fromstring(html_content)
+    try:
+        doc = _lxml_html.fromstring(html_content)
+    except etree.ParserError:
+        return []
     rows: list[list[_Cell]] = []
     for tr in doc.iter("tr"):
         current: list[_Cell] = []
@@ -248,20 +169,6 @@ def _extract_table_lxml(html_content: str) -> list[list[_Cell]]:
             current.extend(_Cell() for _ in range(_colspan(td.get("colspan", "1")) - 1))
         if current:
             rows.append(current)
-    return rows
-
-
-def extract_table(html_content: str) -> list[list[_Cell]]:
-    rows: list[list[_Cell]] | None = None
-    if _lxml_html is not None:
-        try:
-            rows = _extract_table_lxml(html_content)
-        except (etree.ParserError, ValueError):
-            rows = None
-    if rows is None:
-        parser = _TableExtractor()
-        parser.feed(html_content)
-        rows = parser.rows
     return rows
 
 

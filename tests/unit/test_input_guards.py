@@ -2,7 +2,7 @@ import pytest
 
 from leaksheet.api import _is_raster_image
 from leaksheet.models import Era
-from leaksheet.parser import _MAX_COLSPAN, _disambiguate_era_names, _extract_table_lxml, _TableExtractor
+from leaksheet.parser import _MAX_COLSPAN, _disambiguate_era_names, extract_table
 from leaksheet.streaming import _ip_is_public
 
 
@@ -33,10 +33,6 @@ def test_era_names_come_out_unique():
     assert out[:2] == ["Foo (2)", "Foo"]
 
 
-def test_colspan_is_clamped_in_both_extractors():
+def test_colspan_is_clamped():
     html = '<table><tr><td colspan="999999999">a</td><td>b</td></tr></table>'
-    fast = _extract_table_lxml(html)
-    slow = _TableExtractor()
-    slow.feed(html)
-    for rows in (fast, slow.rows):
-        assert len(rows[0]) == _MAX_COLSPAN + 1
+    assert len(extract_table(html)[0]) == _MAX_COLSPAN + 1

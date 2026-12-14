@@ -1727,126 +1727,51 @@ class TestExtractTable:
         assert rows[1][2].text.strip() == "note text"
         assert rows[1][3].text.strip() == "CD Quality"
 
-    def test_xml_declaration_falls_back_to_stdlib_parser(self):
+    def test_an_xml_declaration_is_stripped_before_parsing(self):
         html = (
-            '<?xml version="1.0" encoding="UTF-8"?>'
+            '  <?xml version="1.0" encoding="UTF-8"?>'
             "<html><body><table><tr><td>Era</td><td>Name</td></tr></table></body></html>"
         )
         rows = extract_table(html)
         assert rows[0][0].text == "Era"
         assert rows[0][1].text == "Name"
 
+    @pytest.mark.parametrize("html", ["<!-- only a comment -->", "</td>", "   "])
+    def test_a_document_without_elements_has_no_rows(self, html):
+        assert extract_table(html) == []
 
-class TestBothExtractors:
 
-    @staticmethod
-    def _both(html):
-        from leaksheet.parser import _extract_table_lxml, _TableExtractor
-        slow = _TableExtractor()
-        slow.feed(html)
-        return _extract_table_lxml(html), slow.rows
+class TestExtractTableCells:
 
     @staticmethod
     def _shape(rows):
         return [[(c.text, c.links, c.link_lines, c.images) for c in row] for row in rows]
 
-    CELL = (
-        "<table><tr><td colspan=3>w<img src='i.png' alt='AL'><br>"
-        "<a href='https://s.example/u'>x</a></td><td>z</td></tr></table>"
-    )
-
     def test_a_cell_with_text_image_break_link_and_colspan(self):
-        for rows in self._both(self.CELL):
-            assert self._shape(rows) == [[
-                ("wAL\nx", ["https://s.example/u"], [1], ["i.png"]),
-                ("", [], [], []), ("", [], [], []), ("z", [], [], []),
-            ]]
+        html = (
+            "<table><tr><td colspan=3>w<img src='i.png' alt='AL'><br>"
+            "<a href='https://s.example/u'>x</a></td><td>z</td></tr></table>"
+        )
+        assert self._shape(extract_table(html)) == [[
+            ("wAL\nx", ["https://s.example/u"], [1], ["i.png"]),
+            ("", [], [], []), ("", [], [], []), ("z", [], [], []),
+        ]]
 
     def test_literal_newlines_count_toward_the_line_a_link_closes_on(self):
         html = "<table><tr><td>a\nb<a href='https://s.example/u'>x</a></td></tr></table>"
-        for rows in self._both(html):
-            assert self._shape(rows) == [[("a\nbx", ["https://s.example/u"], [1], [])]]
+        assert self._shape(extract_table(html)) == [[("a\nbx", ["https://s.example/u"], [1], [])]]
 
     def test_inline_tags_do_not_end_the_cell_or_the_row(self):
         html = "<table><tr><td>a<b>c</b>d</td><td>e</td></tr><tr><td>f</td></tr></table>"
-        for rows in self._both(html):
-            assert [[c.text for c in r] for r in rows] == [["acd", "e"], ["f"]]
+        assert [[c.text for c in r] for r in extract_table(html)] == [["acd", "e"], ["f"]]
 
     def test_a_td_outside_a_row_is_ignored(self):
         html = "<table><td>stray</td><tr><td>a</td></tr><td>b</td></table>"
-        for rows in self._both(html):
-            assert [[c.text for c in r] for r in rows] == [["a"]]
-
-    def test_the_stdlib_fallback_ends_a_cell_at_td_inside_an_unclosed_anchor(self):
-        html = "<table><tr><td><a href='https://s.example/u'>x</td><td>y</td></tr></table>"
-        slow = self._both(html)[1]
-        assert [[c.text for c in r] for r in slow] == [["x", "y"]]
-        assert slow[0][0].links == []
+        assert [[c.text for c in r] for r in extract_table(html)] == [["a"]]
 
     def test_a_doubled_closing_td_adds_no_cell(self):
         html = "<table><tr><td>a</td></td></tr></table>"
-        for rows in self._both(html):
-            assert [[c.text for c in r] for r in rows] == [["a"]]
-
-
-class TestStdlibExtractorStrayMarkup:
-
-    @staticmethod
-    def _rows(html):
-        from leaksheet.parser import _TableExtractor
-        parser = _TableExtractor()
-        parser.feed(html)
-        return [[(c.text, c.links) for c in row] for row in parser.rows]
-
-    def test_the_stdlib_fallback_ignores_a_row_without_a_table(self):
-        assert self._rows("<tr><td>a</td></tr>") == []
-
-    def test_a_cell_before_any_row_is_ignored(self):
-        assert self._rows("<table><td>a</td></tr></table>") == []
-
-    def test_an_anchor_before_any_cell_is_ignored(self):
-        html = "<a href='https://s.example/u'><table><tr><td>cell</a></td></tr></table>"
-        assert self._rows(html) == [[("cell", [])]]
-
-    def test_the_stdlib_fallback_ignores_rows_after_the_table_closes(self):
-        assert self._rows("<table><tr><td>a</td></tr></table><tr><td>b</td></tr>") == [[("a", [])]]
-
-    def test_a_row_closed_inside_a_table_does_not_close_the_table(self):
-        html = "<table><tr><td>a</td></tr><span></span><tr><td>b</td></tr></table>"
-        assert self._rows(html) == [[("a", [])], [("b", [])]]
-
-
-class TestExtractorDivergence:
-    @pytest.mark.xfail(strict=True, reason="known parity bug: lxml keeps rows the stdlib fallback drops, and links the fallback loses")
-    @pytest.mark.parametrize("html", [
-        "<tr><td>a</td></tr>",
-        "<table><tr><td>a</td></tr></table><tr><td>b</td></tr>",
-        "<table><tr><td><a href='https://s.example/u'>x</td><td>y</td></tr></table>",
-    ])
-    def test_both_extractors_agree_on_malformed_markup(self, html):
-        lxml_rows, stdlib_rows = TestBothExtractors._both(html)
-        assert TestBothExtractors._shape(lxml_rows) == TestBothExtractors._shape(stdlib_rows)
-
-
-class TestExtractTableRouting:
-    def test_lxml_does_the_work_and_the_stdlib_parser_only_backs_it_up(self, monkeypatch):
-        from leaksheet import parser
-
-        class Boom:
-            def __init__(self):
-                raise AssertionError("stdlib extractor used")
-
-        monkeypatch.setattr(parser, "_TableExtractor", Boom)
-        assert extract_table("<table><tr><td>a</td></tr></table>")[0][0].text == "a"
-
-    def test_the_stdlib_parser_takes_over_when_lxml_rejects_the_input(self, monkeypatch):
-        from leaksheet import parser
-
-        def reject(_html):
-            raise ValueError("rejected")
-
-        monkeypatch.setattr(parser, "_extract_table_lxml", reject)
-        assert extract_table("<table><tr><td>a</td></tr></table>")[0][0].text == "a"
+        assert [[c.text for c in r] for r in extract_table(html)] == [["a"]]
 
 
 class TestColumnHeaderNormalization:
