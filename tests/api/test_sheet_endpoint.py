@@ -45,6 +45,13 @@ def _populate_cache(url: str, artist, *, age_seconds: float = 0.0) -> str:
     return cached_state(url)[0]
 
 
+def _caching_fetch(artist):
+    async def fake_fetch(url, **kwargs):
+        _set_cached_parsed(_normalize_url(url), artist)
+        return artist
+    return fake_fetch
+
+
 class TestCacheMiss:
     def test_miss_calls_fetch_and_returns_artist(self, api_client, artist, monkeypatch):
         async def fake_fetch(url, **kwargs):
@@ -429,14 +436,8 @@ class TestSSRFGuard:
 
 
 class TestSerializeOnce:
-    def _fake_fetch_that_caches(self, artist):
-        async def fake_fetch(url, **kwargs):
-            _set_cached_parsed(_normalize_url(url), artist)
-            return artist
-        return fake_fetch
-
     def test_miss_serves_the_cached_bytes_and_etag(self, api_client, artist, monkeypatch):
-        monkeypatch.setattr(api, "async_fetch_and_parse", self._fake_fetch_that_caches(artist))
+        monkeypatch.setattr(api, "async_fetch_and_parse", _caching_fetch(artist))
         calls = []
         real = api.serialize_artist
         monkeypatch.setattr(api, "serialize_artist", lambda a: calls.append(1) or real(a))
@@ -451,14 +452,14 @@ class TestSerializeOnce:
         assert r.headers["ETag"] == f'"{cached_state(URL)[0]}"'
 
     def test_a_later_hit_carries_the_same_etag(self, api_client, artist, monkeypatch):
-        monkeypatch.setattr(api, "async_fetch_and_parse", self._fake_fetch_that_caches(artist))
+        monkeypatch.setattr(api, "async_fetch_and_parse", _caching_fetch(artist))
         miss = api_client.post("/sheet", json={"url": URL})
         hit = api_client.post("/sheet", json={"url": URL})
         assert hit.headers["X-Cache-Status"] == "hit"
         assert hit.headers["ETag"] == miss.headers["ETag"]
 
     def test_a_rename_does_not_reuse_the_shared_bytes(self, api_client, artist, monkeypatch):
-        monkeypatch.setattr(api, "async_fetch_and_parse", self._fake_fetch_that_caches(artist))
+        monkeypatch.setattr(api, "async_fetch_and_parse", _caching_fetch(artist))
         r = api_client.post("/sheet", json={"url": URL, "artist_name": "Renamed"})
         assert r.json()["name"] == "Renamed"
         cached = json.loads(
@@ -634,15 +635,10 @@ class TestOneParsePerTracker:
         asyncio.run(scenario())
         assert sorted(calls) == sorted(urls)
 
-class TestDisplayName:
-    def _fake_fetch_that_caches(self, artist):
-        async def fake_fetch(url, **kwargs):
-            _set_cached_parsed(_normalize_url(url), artist)
-            return artist
-        return fake_fetch
 
+class TestDisplayName:
     def test_every_path_serves_the_same_name_and_etag(self, api_client, artist, monkeypatch):
-        monkeypatch.setattr(api, "async_fetch_and_parse", self._fake_fetch_that_caches(artist))
+        monkeypatch.setattr(api, "async_fetch_and_parse", _caching_fetch(artist))
         body = {"url": URL, "artist_name": "Renamed"}
         miss = api_client.post("/sheet", json=body)
         hit = api_client.post("/sheet", json=body)
@@ -654,7 +650,7 @@ class TestDisplayName:
         assert not_modified.status_code == 304
 
     def test_the_renamed_etag_differs_from_the_shared_one(self, api_client, artist, monkeypatch):
-        monkeypatch.setattr(api, "async_fetch_and_parse", self._fake_fetch_that_caches(artist))
+        monkeypatch.setattr(api, "async_fetch_and_parse", _caching_fetch(artist))
         plain = api_client.post("/sheet", json={"url": URL})
         renamed = api_client.post("/sheet", json={"url": URL, "artist_name": "Renamed"})
         assert plain.headers["ETag"] != renamed.headers["ETag"]

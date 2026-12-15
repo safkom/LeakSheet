@@ -16,9 +16,11 @@ from leaksheet.models import (
     TimelineEvent,
     extract_badge,
     extract_version_tag,
+    parse_song_credits,
 )
 from leaksheet.parser import _Cell, _era_match_key, detect_columns, extract_table
 from scripts.tools.local_trackers import parse_file
+from tests.conftest import table
 
 
 class TestExtractBadge:
@@ -553,125 +555,105 @@ class TestBracketStyleCredits:
 
 
 class TestUnclosedCreditBrackets:
-
-    def _c(self, raw):
-        from leaksheet.models import parse_song_credits
-        return parse_song_credits(raw)
-
     def test_glued_unclosed_producer(self):
-        c = self._c("Fact\n(prod.SlimeOnTheTRack")
+        c = parse_song_credits("Fact\n(prod.SlimeOnTheTRack")
         assert (c.title, c.producers, c.alt_titles) == ("Fact", "SlimeOnTheTRack", [])
 
     def test_square_bracket_variant(self):
-        c = self._c("Bandz\n[Prod.RuffinUglyAzz")
+        c = parse_song_credits("Bandz\n[Prod.RuffinUglyAzz")
         assert (c.producers, c.alt_titles) == ("RuffinUglyAzz", [])
 
     def test_truncated_list_drops_its_dangling_separator(self):
-        c = self._c("Hurricane\n(prod. BoogzDaBeast, Nascent, MIKE DEAN,")
+        c = parse_song_credits("Hurricane\n(prod. BoogzDaBeast, Nascent, MIKE DEAN,")
         assert c.producers == "BoogzDaBeast, Nascent, MIKE DEAN"
 
     def test_collaboration_is_allowed_once_a_bracket_opened_it(self):
-        c = self._c("Song\n(with Go Getters")
+        c = parse_song_credits("Song\n(with Go Getters")
         assert (c.collaboration, c.alt_titles) == ("Go Getters", [])
 
     def test_a_bare_with_line_is_still_an_alt_title(self):
-        c = self._c("Precious\nWith Child")
+        c = parse_song_credits("Precious\nWith Child")
         assert (c.collaboration, c.alt_titles) == (None, ["With Child"])
 
     def test_an_unclosed_bracket_on_the_last_alias_line_is_closed(self):
-        c = self._c("Song\n(Some Alt Title")
+        c = parse_song_credits("Song\n(Some Alt Title")
         assert c.alt_titles == ["Some Alt Title"]
 
     def test_a_closed_group_is_unaffected(self):
-        c = self._c("Song\n(Alt Title)")
+        c = parse_song_credits("Song\n(Alt Title)")
         assert c.alt_titles == ["Alt Title"]
 
     def test_dangling_by_is_not_a_producer(self):
-        c = self._c("Talkin Shit\n(prod.by")
+        c = parse_song_credits("Talkin Shit\n(prod.by")
         assert c.producers is None
 
     def test_a_valueless_credit_line_is_still_consumed(self):
-        c = self._c("Talkin Shit\n(prod.by")
+        c = parse_song_credits("Talkin Shit\n(prod.by")
         assert c.alt_titles == []
 
     def test_by_still_separates_a_real_producer(self):
-        assert self._c("X\n(prod.by RicoFinesse").producers == "RicoFinesse"
-        assert self._c("X (prod. by !llmind)").producers == "!llmind"
-        assert self._c("X (produced by Mike Dean)").producers == "Mike Dean"
+        assert parse_song_credits("X\n(prod.by RicoFinesse").producers == "RicoFinesse"
+        assert parse_song_credits("X (prod. by !llmind)").producers == "!llmind"
+        assert parse_song_credits("X (produced by Mike Dean)").producers == "Mike Dean"
 
     def test_the_trackers_own_unknown_notation_is_kept(self):
-        assert self._c("X\n(prod. ???").producers == "???"
+        assert parse_song_credits("X\n(prod. ???").producers == "???"
 
 
 class TestWrappedCreditLists:
-
-    def _c(self, raw):
-        from leaksheet.models import parse_song_credits
-        return parse_song_credits(raw)
-
     def test_wrap_after_the_keyword(self):
-        c = self._c("T.I. - Whole Lotta Cash\n(feat. London Jae & Young Thug) (prod. \nLondon On Da Track)")
+        c = parse_song_credits("T.I. - Whole Lotta Cash\n(feat. London Jae & Young Thug) (prod. \nLondon On Da Track)")
         assert c.producers == "London On Da Track"
         assert c.featuring == "London Jae & Young Thug"
         assert c.alt_titles == []
 
     def test_wrap_directly_after_the_dot(self):
-        c = self._c("Song (feat.\nDrake &\nFuture)")
+        c = parse_song_credits("Song (feat.\nDrake &\nFuture)")
         assert (c.title, c.featuring, c.alt_titles) == ("Song", "Drake & Future", [])
 
     def test_wrap_inside_the_list_still_works(self):
-        c = self._c("Song (prod. A, \nB & C)")
+        c = parse_song_credits("Song (prod. A, \nB & C)")
         assert c.producers == "A, B & C"
 
     def test_a_wrapped_group_that_is_not_a_credit_is_left_alone(self):
-        c = self._c("Song\n(Some Title.\nMore Title)")
+        c = parse_song_credits("Song\n(Some Title.\nMore Title)")
         assert c.producers is None
         assert c.alt_titles == ["(Some Title.", "More Title)"]
 
 
 class TestGluedFeatureKeyword:
-
-    def _c(self, raw):
-        from leaksheet.models import parse_song_credits
-        return parse_song_credits(raw)
-
     def test_glued_feat(self):
-        c = self._c("Name It After Me\n(feat.Dc2trill, Draft Day & Lil Yachty)")
+        c = parse_song_credits("Name It After Me\n(feat.Dc2trill, Draft Day & Lil Yachty)")
         assert c.featuring == "Dc2trill, Draft Day & Lil Yachty"
         assert c.title == "Name It After Me"
 
     def test_glued_ft(self):
-        assert self._c("Nechie - Savage\n(ft.Young Thug) (prod. MP808)").featuring == "Young Thug"
+        assert parse_song_credits("Nechie - Savage\n(ft.Young Thug) (prod. MP808)").featuring == "Young Thug"
 
     def test_inline_glued_feat(self):
-        c = self._c("Girlfriend (feat.black kray)")
+        c = parse_song_credits("Girlfriend (feat.black kray)")
         assert (c.title, c.featuring) == ("Girlfriend", "black kray")
 
     def test_empty_credit_leaves_the_title(self):
-        assert self._c("Team Toon - Live Dat Life (Ft.)").title == "Team Toon - Live Dat Life"
+        assert parse_song_credits("Team Toon - Live Dat Life (Ft.)").title == "Team Toon - Live Dat Life"
 
     @pytest.mark.parametrize("raw", ["Feature Song", "Ftw Anthem", "Fte Records"])
     def test_a_word_merely_starting_with_the_keyword_is_not_a_credit(self, raw):
-        c = self._c(raw)
+        c = parse_song_credits(raw)
         assert c.title == raw
         assert c.featuring is None
 
     def test_spelled_out_featuring_still_works(self):
-        assert self._c("Song (featuring Drake)").featuring == "Drake"
+        assert parse_song_credits("Song (featuring Drake)").featuring == "Drake"
 
     def test_the_spaced_forms_are_unchanged(self):
-        assert self._c("Song (feat. Drake)").featuring == "Drake"
-        assert self._c("Song (ft. A)").featuring == "A"
+        assert parse_song_credits("Song (feat. Drake)").featuring == "Drake"
+        assert parse_song_credits("Song (ft. A)").featuring == "A"
 
 
 class TestAdditionalAndCoProduction:
-
-    def _c(self, raw):
-        from leaksheet.models import parse_song_credits
-        return parse_song_credits(raw)
-
     def test_additional_production_joins_the_producers(self):
-        c = self._c("Purple Swag [V4]\n(feat. ???) (prod. A$AP Ty Beats) (add. prod. A$AP Rocky)")
+        c = parse_song_credits("Purple Swag [V4]\n(feat. ???) (prod. A$AP Ty Beats) (add. prod. A$AP Rocky)")
         assert c.producers == "A$AP Ty Beats, A$AP Rocky"
         assert c.title == "Purple Swag [V4]"
 
@@ -684,17 +666,17 @@ class TestAdditionalAndCoProduction:
         ("(Co-Produced by Timbaland)", "Timbaland"),
     ])
     def test_forms(self, group, expected):
-        assert self._c(f"Song {group}").producers == expected
+        assert parse_song_credits(f"Song {group}").producers == expected
 
     @pytest.mark.parametrize("raw", [
         "Cold Shoulder (prod. Zaytoven)",
         "Addicted (prod. X)",
     ])
     def test_a_title_starting_with_co_or_add_is_untouched(self, raw):
-        assert self._c(raw).title == raw.split(" (")[0]
+        assert parse_song_credits(raw).title == raw.split(" (")[0]
 
     def test_a_non_production_add_group_is_left_alone(self):
-        c = self._c("Song (Add. Vocals by X)")
+        c = parse_song_credits("Song (Add. Vocals by X)")
         assert c.producers is None
         assert c.title == "Song (Add. Vocals by X)"
 
@@ -2574,8 +2556,7 @@ def test_tagged_stub_merge_keys_each_era_once(monkeypatch):
 
 
 def _era_table(rows):
-    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
-    return f"<table><tr><td>Era</td><td>Name</td><td>Notes</td></tr>{body}</table>"
+    return table([["Era", "Name", "Notes"], *rows])
 
 
 def test_a_repeated_numeric_era_value_is_an_era():
@@ -3205,9 +3186,8 @@ class TestTitleMisreadRepair:
 class TestParseSheetEnvelope:
     @staticmethod
     def _parse(rows, name="Synth"):
-        import tests.parse.test_wire_contract as wire
         from leaksheet.parser import parse_sheet
-        return parse_sheet(wire._table(rows), name)
+        return parse_sheet(table(rows), name)
 
     def test_an_empty_table_parses_to_an_artist_with_empty_metadata(self):
         from leaksheet.models import ParseMetadata

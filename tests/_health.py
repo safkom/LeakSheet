@@ -9,7 +9,6 @@ import re
 
 from leaksheet.models import Artist
 from leaksheet.parser import _PLACEHOLDER_BASE_NAMES
-from leaksheet.streaming import resolve_stream_url
 
 _PLACEHOLDER_ERA_RE = re.compile(
     r"^(tba|tbd|n/?a|unknown(\s+eras?)?|ongoing|misc(ellaneous)?|other"
@@ -34,10 +33,6 @@ def iter_songs(artist: Artist):
     for era in artist.eras:
         for song in era.songs:
             yield era, song
-
-
-def is_streamable(url: str) -> bool:
-    return resolve_stream_url(url) is not None
 
 
 MIN_LINKED_RATIO = 0.05

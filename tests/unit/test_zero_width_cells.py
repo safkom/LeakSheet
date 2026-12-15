@@ -5,6 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from leaksheet.parser import extract_grid, extract_table, parse_sheet
+from tests.conftest import HEADER, tr
 
 _STRIPPED = "​‌‎‏⁠﻿"
 _ZWJ_SEQUENCE = "👩‍👩‍👧"
@@ -54,10 +55,9 @@ def _wire_strings(node):
 
 
 def test_no_wire_string_holds_a_stripped_character():
-    cells = lambda *v: "<tr>" + "".join(f"<td>{x}</td>" for x in v) + "</tr>"  # noqa: E731
-    html = ("<table>" + cells("Era", "Name", "Notes", "Length", "Leak Date", "Available", "Quality", "Link(s)")
-            + cells("1 Full", "Moon Tape", "", "", "", "", "", "")
-            + cells("Moon Tape", "Glow​<br>(prod. ​nova‎) ⁠", "n‏ote ﻿", "3:‌14",
+    html = ("<table>" + tr(*HEADER)
+            + tr("1 Full", "Moon Tape", "", "", "", "", "", "")
+            + tr("Moon Tape", "Glow​<br>(prod. ​nova‎) ⁠", "n‏ote ﻿", "3:‌14",
                     "", "Full", "", "") + "</table>")
     wire = parse_sheet(html, "Synth Artist").model_dump()
     assert not [s for s in _wire_strings(wire) if set(s) & set(_STRIPPED)]

@@ -1,13 +1,9 @@
 from leaksheet.models import parse_song_credits
 from leaksheet.parser import parse_misc_tab, parse_sheet
+from tests.conftest import table
 
 
-def _table(rows: list[list[str]]) -> str:
-    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
-    return f"<table>{body}</table>"
-
-
-STEMS = _table([
+STEMS = table([
     ["Era", "Name", "Notes", "File Date", "Leak Date", "Full Length", "BPM", "Available Length", "Quality"],
     ["", "Alpha Era<br>(Aka)", "(01/01/2001) (Born)", "", "", "A paragraph describing the era", "", "", ""],
     ["", "Instrumentals", "", "", "", "", "", "", ""],
@@ -33,7 +29,7 @@ def test_full_length_maps_to_length_but_an_era_paragraph_does_not():
     assert [e.length for e in entries] == ["1:44", "2:01", "1:29"]
 
 
-MAIN = _table([
+MAIN = table([
     ["Era", "Name", "Notes", "Track Length", "Leak Date", "Available Length", "Quality", "Link(s)"],
     ["3 OG File(s)\n1 Full", "Main Era", "(01/01/2001) (Start)", "", "", "", "", ""],
     ["Main Era", "Song One", "first", "3:00", "Jan 1, 2020", "Full", "CD Quality", ""],
@@ -63,7 +59,7 @@ def test_a_stray_closing_bracket_is_not_an_alt_title():
 
 
 def test_a_placeholder_length_still_counts_as_track_data():
-    html = _table([
+    html = table([
         ["Era", "Name", "Notes", "Media Length", "Link(s)"],
         ["Era One", "Unreleased Video", "", "?:??", ""],
         ["Era One", "Real Video", "", "3:10", ""],
@@ -73,7 +69,7 @@ def test_a_placeholder_length_still_counts_as_track_data():
 
 
 def test_an_instruction_line_is_not_a_section():
-    html = _table([
+    html = table([
         ["Era", "Name", "Notes", "Length", "Link(s)"],
         ["", "<-- not at all available means there is NO video or audio AT ALL.", "", "", ""],
         ["Era One", "Song", "", "3:10", ""],
@@ -82,7 +78,7 @@ def test_an_instruction_line_is_not_a_section():
 
 
 def test_a_one_char_era_used_on_many_rows_is_still_an_era():
-    html = _table([
+    html = table([
         ["Era", "Name", "Notes", "Track Length", "Leak Date", "Available Length", "Quality", "Link(s)"],
         ["3 OG File(s)\n1 Full", "Album A", "(01/01/2001) (Start)", "", "", "", "", ""],
         ["Album A", "Song One", "first", "3:00", "Jan 1, 2020", "Full", "CD Quality", ""],
@@ -96,7 +92,7 @@ def _img(name: str) -> str:
     return f'<img src="https://docs.google.com/sheets-images-rt/{name}=w134-h133">'
 
 
-ART_ROWS = _table([
+ART_ROWS = table([
     ["Era", "Name", "Notes", "Track Length", "Leak Date", "Available Length", "Quality", "Link(s)"],
     ["7 Total Full<br>2 Snippet", "Alpha Era<br>(Aka)", "(01/01/2001) (Start)", "", _img("alpha-cover"), "", "", ""],
     ["Alpha Era", "Song A", "vocals", "2:01", "Apr 4, 2011", "Full", "High Quality", ""],

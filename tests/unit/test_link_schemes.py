@@ -1,6 +1,7 @@
 import pytest
 
 from leaksheet.parser import _clean_link, _split_links, parse_misc_tab, parse_sheet
+from tests.conftest import table
 
 GOOD = "https://pillows.su/f/0123456789abcdef0123456789abcdef"
 BAD = [
@@ -16,17 +17,12 @@ BAD = [
 ]
 
 
-def _table(header: list[str], row: list[str]) -> str:
-    cells = lambda r: "".join(f"<td>{c}</td>" for c in r)  # noqa: E731
-    return f"<table><tr>{cells(header)}</tr><tr>{cells(row)}</tr></table>"
-
-
 def _a(url: str) -> str:
     return f"<a href='{url}'>x</a>"
 
 
 def _version(header: list[str], row: list[str]):
-    return parse_sheet(_table(header, row), "Test").eras[0].songs[0].versions[0]
+    return parse_sheet(table([header, row]), "Test").eras[0].songs[0].versions[0]
 
 
 @pytest.mark.parametrize("bad", BAD)
@@ -55,7 +51,7 @@ def test_source_column(bad):
 
 @pytest.mark.parametrize("bad", BAD)
 def test_misc_tab_links(bad):
-    html = _table(["Era", "Name", "Notes", "Length", "Link(s)"], ["Era One", "Clip", "", "3:10", f"{_a(bad)}{_a(GOOD)}"])
+    html = table([["Era", "Name", "Notes", "Length", "Link(s)"], ["Era One", "Clip", "", "3:10", f"{_a(bad)}{_a(GOOD)}"]])
     assert [e.links for e in parse_misc_tab(html, "music_videos", ["Era One"])] == [[GOOD]]
 
 
@@ -63,7 +59,7 @@ def test_misc_tab_links(bad):
 def test_notice_links(bad):
     html = (
         f"<table><tr><td><a href='{bad}'>Please read this important notice first</a></td></tr></table>"
-        + _table(["Era", "Name", "Notes", "Link(s)"], ["E", "S", "n", GOOD])
+        + table([["Era", "Name", "Notes", "Link(s)"], ["E", "S", "n", GOOD]])
     )
     assert all(n.link is None or n.link.startswith("http") for n in parse_sheet(html, "Test").notices)
 

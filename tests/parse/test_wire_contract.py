@@ -7,18 +7,14 @@ from leaksheet.fetcher import serialize_artist
 from leaksheet.models import Artist, Era, MiscEntry, Section, Song, TabSection
 from leaksheet.parser import parse_misc_tab, parse_sheet
 from tests.quality.invariants import ios_contract_violations
+from tests.conftest import table
 
 FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "contract.json"
 EDGE_FIXTURE = FIXTURE.with_name("contract_edge.json")
 
 
-def _table(rows: list[list[str]]) -> str:
-    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
-    return f"<table>{body}</table>"
-
-
 _HEADER = ["Era", "Name", "Notes", "Track Length", "Leak Date", "What's Available?", "Sources", "Artist", "Link(s)"]
-MAIN = _table([
+MAIN = table([
     _HEADER,
     ["2 OG File(s)\n2 Full", "Contract Era", "(01/01/2001) (Start)", "", "", "", "", "", ""],
     ["", "Deluxe Sessions", "", "", "", "", "", "", ""],
@@ -28,7 +24,7 @@ MAIN = _table([
     ["", "Late Takes", "(03/03/2003) (Sessions end)", "", "", "", "", "", ""],
     ["Contract Era", "Second Song", "second", "2:00", "Jan 2, 2020", "Snippet", "", "", '<a href="https://pillows.su/f/bbb">bbb</a>'],
 ])
-STEMS = _table([
+STEMS = table([
     ["Era", "Name", "Notes", "Length", "Link(s)"],
     ["", "Contract Era", "", "", ""],
     ["", "Instrumentals", "", "", ""],

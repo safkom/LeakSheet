@@ -90,6 +90,17 @@ def synthetic():
     return read_synthetic
 
 
+HEADER = ["Era", "Name", "Notes", "Length", "Leak Date", "Available", "Quality", "Link(s)"]
+
+
+def tr(*cells: str) -> str:
+    return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+
+
+def table(rows: list[list[str]]) -> str:
+    return "<table>" + "".join(tr(*r) for r in rows) + "</table>"
+
+
 def build_htmlview_base(tabs: dict[str, str], *, title: str = "Synth Tracker - Google Drive") -> str:
     def _js(s: str) -> str:
         return s.replace("\\", "\\\\").replace('"', '\\"')

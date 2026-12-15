@@ -2440,8 +2440,7 @@ scaffolding eras (`TBA`, `Album Name 4`, `Ongoing`) carry dummy stats blocks, so
 has stats and no songs; live checks skip them as starved eras and strict checks still flag them.
 A tracker with fewer than 5% of versions linked most likely lost its link column (a "Source"
 column read as evidence, a foreign header dropped); links on hosts `/stream` cannot play are a
-host gap, not a parse break. `is_streamable` calls the production resolver so there is no second
-host list to keep in sync. The module name starts with an underscore so pytest does not collect it.
+host gap, not a parse break. The module name starts with an underscore so pytest does not collect it.
 
 ## scripts/tools/ — one-off inspection scripts
 

@@ -4,6 +4,7 @@ import pytest
 
 from leaksheet.models import Era, TimelineEvent
 from leaksheet.parser import _derived_era_name, parse_sheet
+from tests.conftest import tr
 
 HEADER = (
     "<tr><td>Era</td><td>Name</td><td>Notes</td><td>Track Length</td><td>Type</td>"
@@ -12,8 +13,7 @@ HEADER = (
 
 
 def _row(*cells: str) -> str:
-    padded = list(cells) + [""] * (8 - len(cells))
-    return "<tr>" + "".join(f"<td>{c}</td>" for c in padded) + "</tr>"
+    return tr(*cells, *[""] * (8 - len(cells)))
 
 
 def _song(era: str, name: str) -> str:

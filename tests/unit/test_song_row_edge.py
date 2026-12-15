@@ -1,5 +1,6 @@
 from leaksheet.models import Badge
 from leaksheet.parser import _Cell, _parse_song_row
+from tests.conftest import table
 
 
 def test_credit_only_name_cell_keeps_a_title():
@@ -53,8 +54,7 @@ def test_ai_flagged_version_groups_with_its_song_and_keeps_its_badge():
         return ["Synth Era", name, "", "3:00", "Jan 1, 2020", "Full (HQ)", "", "", ""]
 
     era = ["2 OG File(s)\n2 Full", "Synth Era", "(01/01/2001) (Start)", "", "", "", "", "", ""]
-    table = wire._table([wire._HEADER, era, row("⭐🤖 Song [V2]"), row("Song [V1]")])
-    artist = parse_sheet(table, "Synth")
+    artist = parse_sheet(table([wire._HEADER, era, row("⭐🤖 Song [V2]"), row("Song [V1]")]), "Synth")
     songs = [s for e in artist.eras for sec in e.sections for s in sec.songs]
     assert len(songs) == 1
     by_tag = {v.version_tag: v for v in songs[0].versions}

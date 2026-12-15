@@ -1,4 +1,5 @@
 from leaksheet.parser import parse_sheet
+from tests.conftest import table
 
 PILLOWS = "https://pillows.su/f/0123456789abcdef0123456789abcdef"
 IMGUR = "https://imgur.gg/f/AbCdEf1"
@@ -6,9 +7,7 @@ ARTICLE = "https://news.example.test/story"
 
 
 def _version(header: list[str], row: list[str]):
-    cells = lambda r: "".join(f"<td>{c}</td>" for c in r)  # noqa: E731
-    html = f"<table><tr>{cells(header)}</tr><tr>{cells(row)}</tr></table>"
-    return parse_sheet(html, "Test").eras[0].songs[0].versions[0]
+    return parse_sheet(table([header, row]), "Test").eras[0].songs[0].versions[0]
 
 
 def _a(url: str) -> str:

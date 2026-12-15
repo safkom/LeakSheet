@@ -5,6 +5,7 @@ import pytest
 
 from leaksheet.models import extract_og_filenames, parse_song_credits, strip_og_filename_lines
 from leaksheet.parser import parse_sheet
+from tests.conftest import HEADER, tr
 
 _LABELS = {
     "feat.": "featuring", "ft.": "featuring", "featuring": "featuring", "add.": "featuring",
@@ -129,13 +130,9 @@ def test_a_placeholder_alias_keeps_its_question_marks():
     assert parse_song_credits("???\n(???. Nova)").alt_titles == ["???. Nova"]
 
 
-_HEADER = ["Era", "Name", "Notes", "Length", "Leak Date", "Available", "Quality", "Link(s)"]
-
-
 def _sheet(era: str, *names: str):
-    cells = lambda *v: "<tr>" + "".join(f"<td>{x}</td>" for x in v) + "</tr>"  # noqa: E731
-    rows = [cells(*_HEADER), cells("1 Full", era, "", "", "", "", "", "")]
-    rows += [cells(era, n.replace("\n", "<br>"), "", "", "", "Full", "", "") for n in names]
+    rows = [tr(*HEADER), tr("1 Full", era, "", "", "", "", "", "")]
+    rows += [tr(era, n.replace("\n", "<br>"), "", "", "", "Full", "", "") for n in names]
     return parse_sheet("<table>" + "".join(rows) + "</table>", "Synth Artist")
 
 

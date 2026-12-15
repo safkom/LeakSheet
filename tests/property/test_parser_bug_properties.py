@@ -6,6 +6,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from leaksheet.parser import _cell_links, _Cell, _clean_link, _split_links, parse_sheet
+from tests.conftest import HEADER, tr
 
 _ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789"
 _HEX = "0123456789abcdef"
@@ -85,9 +86,6 @@ def test_several_urls_in_one_cell_split_to_one_link_each_in_order(case):
 _PUNCT = st.sampled_from(["", ".", ",", ")"])
 
 
-_PUNCT = st.sampled_from(["", ".", ",", ")"])
-
-
 @st.composite
 def _same_file_pair(draw):
     if draw(st.booleans()):
@@ -113,19 +111,14 @@ def test_a_typed_url_for_a_held_file_is_not_a_second_link(pair, punct, wrapped_h
 
 _ERA_POOL = ["Glass Era", "Moon Tape", "Harbor Sessions", "Velvet Years", "Paper Crown"]
 _TITLE_POOL = ["Sunrise", "Nightfall", "Glass House", "Low Tide", "Wire Song"]
-_HEADER = ["Era", "Name", "Notes", "Length", "Leak Date", "Available", "Quality", "Link(s)"]
-
-
-def _tr(*values: str) -> str:
-    return "<tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr>"
 
 
 def _song(era_cell: str, title: str) -> str:
-    return _tr(era_cell, title, "", "3:14", "", "", "", "")
+    return tr(era_cell, title, "", "3:14", "", "", "", "")
 
 
 def _stats_header(name: str) -> str:
-    return _tr("2 Full", name, "", "", "", "", "", "")
+    return tr("2 Full", name, "", "", "", "", "", "")
 
 
 @st.composite
@@ -135,13 +128,13 @@ def _tagged_tables(draw):
         base = draw(st.sampled_from(_ERA_POOL))
         if draw(st.booleans()):
             label = f"{base} {draw(st.sampled_from(['[V1]', '[V2]', '[V3]']))}"
-            rows.append(_tr("", label, "", "", "", "", "", ""))
+            rows.append(tr("", label, "", "", "", "", "", ""))
             rows.append(_song(label, draw(st.sampled_from(_TITLE_POOL))))
         elif base not in stats_used:
             stats_used.add(base)
             rows.append(_stats_header(base))
             rows.append(_song(base, draw(st.sampled_from(_TITLE_POOL))))
-    return "<table>" + _tr(*_HEADER) + "".join(rows) + "</table>"
+    return "<table>" + tr(*HEADER) + "".join(rows) + "</table>"
 
 
 @given(_tagged_tables())
@@ -162,7 +155,7 @@ def test_a_song_row_naming_an_existing_era_lands_in_that_era(era_names, titles):
         rows.append(_stats_header(name))
         for title in titles[k::len(era_names)]:
             rows.append(_song(name, title))
-    table = "<table>" + _tr(*_HEADER) + "".join(rows) + "</table>"
+    table = "<table>" + tr(*HEADER) + "".join(rows) + "</table>"
     eras = {era.name: {s.base_name for s in era.songs} for era in parse_sheet(table, "Synth Artist").eras}
     for k, name in enumerate(era_names):
         assert set(titles[k::len(era_names)]) <= eras.get(name, set()), (name, eras)
@@ -286,15 +279,15 @@ _BODY_TEMPLATES = {
     "era": _stats_header("Glass Era"),
     "song": _song("Glass Era", "Sunrise"),
     "other_song": _song("Glass Era", "Low Tide"),
-    "footer": _tr("3 Total Links", "", "", "", "", "", "", ""),
-    "blank": _tr("", "", "", "", "", "", "", ""),
+    "footer": tr("3 Total Links", "", "", "", "", "", "", ""),
+    "blank": tr("", "", "", "", "", "", "", ""),
 }
 
 
 @given(st.lists(st.sampled_from(sorted(_BODY_TEMPLATES)), max_size=20))
 def test_row_accounting_counts_every_body_row_including_duplicates(kinds):
     body = [_BODY_TEMPLATES[k] for k in kinds]
-    table = "<table>" + _tr(*_HEADER) + "".join(body) + "</table>"
+    table = "<table>" + tr(*HEADER) + "".join(body) + "</table>"
     m = parse_sheet(table, "Synth Artist").parse_metadata
     assert m.total_rows == len(kinds)
     assert m.song_rows + m.skipped_rows + m.footer_rows <= m.total_rows, m
@@ -307,7 +300,7 @@ def test_a_non_alias_header_column_is_reported_as_dropped(labels):
     extra_head = "".join(f"<td>{label}</td>" for label in labels)
     extra_cells = "<td>value</td>" * len(labels)
     table = (
-        "<table><tr>" + "".join(f"<td>{c}</td>" for c in _HEADER) + extra_head + "</tr>"
+        "<table><tr>" + "".join(f"<td>{c}</td>" for c in HEADER) + extra_head + "</tr>"
         + "<tr><td>2 Full</td><td>Glass Era</td><td></td><td></td><td></td><td></td><td></td><td></td>"
         + extra_cells + "</tr>"
         + "<tr><td>Glass Era</td><td>Sunrise</td><td></td><td>3:14</td><td></td><td></td><td></td><td></td>"
@@ -321,8 +314,8 @@ def test_a_non_alias_header_column_is_reported_as_dropped(labels):
 def test_identical_misc_rows_each_become_an_entry_with_a_distinct_position(count, length):
     from leaksheet.parser import parse_misc_tab
 
-    row = _tr("Glass Era", "Beat 1", "", length, "", "", "", "")
-    table = "<table>" + _tr(*_HEADER) + _tr("Stems", "Glass Era", "", "", "", "", "", "") + row * count + "</table>"
+    row = tr("Glass Era", "Beat 1", "", length, "", "", "", "")
+    table = "<table>" + tr(*HEADER) + tr("Stems", "Glass Era", "", "", "", "", "", "") + row * count + "</table>"
     entries = parse_misc_tab(table, "misc", ["Glass Era"])
     assert len(entries) == count
     assert sorted(e.row_index for e in entries) == list(range(count))
@@ -330,8 +323,8 @@ def test_identical_misc_rows_each_become_an_entry_with_a_distinct_position(count
 
 @given(st.sampled_from(["Yes", "No", "yes", "NO", "", "Maybe"]))
 def test_a_streaming_column_value_reaches_the_version(value):
-    row = _tr("Glass Era", "Sunrise", "", "3:14", "", "Full", "", "", value)
-    table = ("<table>" + _tr(*_HEADER, "Streaming") + _tr("2 Full", "Glass Era", "", "", "", "", "", "", "")
+    row = tr("Glass Era", "Sunrise", "", "3:14", "", "Full", "", "", value)
+    table = ("<table>" + tr(*HEADER, "Streaming") + tr("2 Full", "Glass Era", "", "", "", "", "", "", "")
              + row + "</table>")
     artist = parse_sheet(table, "Synth Artist")
     assert "Streaming" not in artist.parse_metadata.dropped_columns
@@ -350,7 +343,7 @@ def _interleaved_tags(draw):
         title = f"Glass Note {i}"
         rows.append(_song(labels[k], title))
         expected[title] = labels[k]
-    return "<table>" + _tr(*_HEADER) + "".join(rows) + "</table>", expected
+    return "<table>" + tr(*HEADER) + "".join(rows) + "</table>", expected
 
 
 @given(_interleaved_tags())
