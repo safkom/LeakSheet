@@ -156,9 +156,12 @@ def extract_table(html_content: str) -> list[list[_Cell]]:
     rows: list[list[_Cell]] = []
     for tr in doc.iter("tr"):
         current: list[_Cell] = []
-        for td in (td for td in tr if td.tag == "td"):
+        for td in tr:
+            if td.tag != "td":
+                continue
             current.append(_cell_from_td(td))
-            current.extend(_Cell() for _ in range(_colspan(td.get("colspan", "1")) - 1))
+            if colspan := td.get("colspan"):
+                current.extend(_Cell() for _ in range(_colspan(colspan) - 1))
         if current:
             rows.append(current)
     return rows
@@ -1002,18 +1005,21 @@ def _identity_name(base_name: str, *tags: str | None) -> str:
     return " ".join([base_name.strip(), *(f"[{t}]" for t in found)])
 
 
+_PUNCT_TO_SPACE = str.maketrans(dict.fromkeys(",.:;!?'\"", " "))
+
+
+def _folded_title(title: str) -> str:
+    return " ".join(_INTRA_HYPHEN_RE.sub(" ", title.lower().translate(_PUNCT_TO_SPACE)).split())
+
+
 def _song_match_key(name: str) -> str:
+    if name.isascii() and "[" not in name:
+        return _folded_title(name)
     tagless = _strip_version_tags(name)
     if not strip_leading_symbols(tagless).strip():
         return _WHITESPACE_COLLAPSE_RE.sub(" ", _VARIATION_SELECTOR_RE.sub("", tagless)).strip()
     bare = strip_leading_symbols(name)
-    key = _normalize_unicode(bare).translate(_TYPOGRAPHIC_FOLD)
-    key = _strip_version_tags(key)
-    key = key.lower()
-    key = _PUNCT_STRIP_RE.sub(" ", key)
-    key = _INTRA_HYPHEN_RE.sub(" ", key)
-    key = _WHITESPACE_COLLAPSE_RE.sub(" ", key).strip()
-    return key
+    return _folded_title(_strip_version_tags(_normalize_unicode(bare).translate(_TYPOGRAPHIC_FOLD)))
 
 
 def _best_word_overlap(key_words: set[str], era_by_key: dict[str, Era]) -> Era | None:
@@ -1080,6 +1086,7 @@ def _clean_link(url: str) -> str:
 
 
 _URL_START_RE = re.compile(r"https?://", re.I | re.A)
+_LOWER_SCHEMES = ("https://", "http://")
 _ENCODED_WS = frozenset({"%20", "%09", "%0a", "%0d"})
 _PAYLOAD_PREV = frozenset("/=?#:&@%+")
 _ENCODED_PAYLOAD_PREV = frozenset({"%3d", "%2f", "%3f", "%26", "%3a", "%23"})
@@ -1115,6 +1122,8 @@ def _is_url_split(text: str, i: int, j: int, start: int, wrappers_only: bool) ->
 
 def _split_urls(text: str, wrappers_only: bool = False) -> list[str]:
     text = text.strip()
+    if text.startswith(_LOWER_SCHEMES) and text.find("://", len("https://")) < 0:
+        return [text]
     pieces: list[str] = []
     glued: list[bool] = []
     start = 0
@@ -1264,6 +1273,8 @@ def _typed_url(raw: str) -> str:
 
 
 def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
+    if "://" not in cell.text:
+        return []
     held = _KeptKeys(_link_key(u) for u in kept)
     seen: set[str] = set()
     found: list[tuple[str, int]] = []
@@ -1277,9 +1288,9 @@ def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
     return found
 
 
-def _cell_links(cell: _Cell, held: Iterable[str] = ()) -> list[str]:
+def _cell_links(cell: _Cell) -> list[str]:
     hrefs = _extract_links_from_cell(cell)
-    return hrefs + [url for url, _ in _text_links(cell, [*hrefs, *held])]
+    return hrefs + [url for url, _ in _text_links(cell, hrefs)]
 
 
 def _set_part_keys(parts: Iterable[str], era: Era, target: dict[str, Era]) -> None:
@@ -2291,14 +2302,14 @@ def _song_availability(row: list[_Cell], col_map: dict[str, int]) -> tuple[str, 
 
 def _song_links(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell, source_listen: list[str]) -> list[str]:
     cells = {key: _get_cell(row, col_map[key]) for key in ("links", "alt_links") if key in col_map}
-    held = [u for cell in (*cells.values(), notes_cell) for u in _extract_links_from_cell(cell)] + source_listen
-
-    def column_links(key: str) -> list[str]:
-        return _cell_links(cells[key], held) if key in cells else []
-
-    return list(dict.fromkeys(
-        column_links("links") + column_links("alt_links") + source_listen + _extract_links_from_cell(notes_cell)
-    ))
+    hrefs = {key: _extract_links_from_cell(cell) for key, cell in cells.items()}
+    note_hrefs = _extract_links_from_cell(notes_cell)
+    held = [*(url for found in hrefs.values() for url in found), *note_hrefs, *source_listen]
+    columns = [
+        url for key, cell in cells.items()
+        for url in (*hrefs[key], *(typed for typed, _ in _text_links(cell, [*hrefs[key], *held])))
+    ]
+    return list(dict.fromkeys([*columns, *source_listen, *note_hrefs]))
 
 
 def _move_unplayable_to_sources(links: list[str], sources: list[SourceRef]) -> list[str]:

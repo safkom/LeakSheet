@@ -814,17 +814,18 @@ def _harvest_bare_credit(line: str, collected: dict[str, list[str]]) -> bool:
 _CREDIT_NAME_SPLIT_RE = re.compile(r"[,&]")
 _OPENERS = "(["
 _CLOSERS = ")]"
+_BRACKET_RE = re.compile(r"[()\[\]]")
 _MAX_GROUP_LINES = 10
 
 
 def _bracket_pairs(text: str) -> dict[int, int]:
     stack: list[int] = []
     pairs: dict[int, int] = {}
-    for i, ch in enumerate(text):
-        if ch in _OPENERS:
-            stack.append(i)
-        elif ch in _CLOSERS and stack:
-            pairs[stack.pop()] = i
+    for bracket in _BRACKET_RE.finditer(text):
+        if bracket.group() in _OPENERS:
+            stack.append(bracket.start())
+        elif stack:
+            pairs[stack.pop()] = bracket.start()
     return pairs
 
 
@@ -839,18 +840,13 @@ def _opens_credit(text: str, i: int) -> bool:
 
 
 def _hoist_nested_credits(body: str) -> str:
-    pairs = _bracket_pairs(body)
     out: list[str] = []
     i = 0
-    while i < len(body):
-        end = pairs.get(i)
-        if end is not None and _opens_credit(body, i):
-            out.append("; " + body[i + 1:end])
+    for start, end in sorted(_bracket_pairs(body).items()):
+        if start >= i and _opens_credit(body, start):
+            out += body[i:start], "; ", body[start + 1:end]
             i = end + 1
-        else:
-            out.append(body[i])
-            i += 1
-    return "".join(out)
+    return "".join([*out, body[i:]])
 
 
 def _scan_credit_groups(line: str, collected: dict[str, list[str]]) -> str:
@@ -858,9 +854,10 @@ def _scan_credit_groups(line: str, collected: dict[str, list[str]]) -> str:
     out: list[str] = []
     skip: set[int] = set()
     i = 0
-    while i < len(line):
-        ch = line[i]
-        if i in skip or ch not in _OPENERS:
+    while bracket := _BRACKET_RE.search(line, i):
+        out.append(line[i:bracket.start()])
+        i, ch = bracket.start(), bracket.group()
+        if ch in _CLOSERS:
             if i not in skip:
                 out.append(ch)
             i += 1
@@ -880,6 +877,7 @@ def _scan_credit_groups(line: str, collected: dict[str, list[str]]) -> str:
         else:
             out.append(ch)
             i += 1
+    out.append(line[i:])
     return "".join(out)
 
 
@@ -1095,6 +1093,8 @@ def _walk_og_lines(notes: str):
 
 
 def extract_og_filenames(notes: str) -> list[str]:
+    if "og f" not in notes.lower():
+        return []
     names: list[str] = []
     for _, _is_og, line_names in _walk_og_lines(notes):
         names.extend(line_names)
