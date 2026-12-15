@@ -1122,7 +1122,7 @@ def _is_url_split(text: str, i: int, j: int, start: int, wrappers_only: bool) ->
 
 def _split_urls(text: str, wrappers_only: bool = False) -> list[str]:
     text = text.strip()
-    if text.startswith(_LOWER_SCHEMES) and text.find("://", len("https://")) < 0:
+    if text.startswith(_LOWER_SCHEMES) and "://" not in text[len("https://"):]:
         return [text]
     pieces: list[str] = []
     glued: list[bool] = []

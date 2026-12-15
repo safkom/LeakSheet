@@ -695,6 +695,16 @@ class TestPackedHit:
             assert r.headers["ETag"] == plain.headers["ETag"]
             assert r.content == plain.content
         assert packs == [len(plain.content)]
+        assert "cache_read" in r.headers["Server-Timing"]
+
+    def test_a_client_without_gzip_never_gets_the_packed_body(self, api_client, artist, packs):
+        _populate_cache(URL, artist)
+        packed = api_client.post("/sheet", json={"url": URL}, headers=self.GZIP)
+        del api_client.headers["Accept-Encoding"]
+        for headers in ({}, {"Accept-Encoding": "identity"}):
+            r = api_client.post("/sheet", json={"url": URL}, headers=headers)
+            assert "Content-Encoding" not in r.headers
+            assert r.content == packed.content
 
     def test_a_stale_packed_hit_still_revalidates(self, api_client, artist, packs, monkeypatch):
         _populate_cache(URL, artist)

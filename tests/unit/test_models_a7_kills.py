@@ -8,6 +8,7 @@ from leaksheet.models import (
     _credit_pairs,
     _harvest_bare_credit,
     _hoist_nested_credits,
+    parse_song_credits,
     _leading_symbol_len,
     _logical_lines,
     _one_paren_group,
@@ -91,6 +92,12 @@ def test_skip_spaces_stops_at_the_end():
 
 def test_hoisting_a_nested_credit_keeps_the_text_after_it():
     assert _hoist_nested_credits("feat. A (prod. B) x") == "feat. A ; prod. B x"
+    assert _hoist_nested_credits("with A (feat. B)(prod. C) (D)") == "with A ; feat. B; prod. C (D)"
+
+
+def test_a_stray_closer_is_kept_and_the_credit_after_it_still_read():
+    credits = parse_song_credits("Moon)x (feat. Nova)")
+    assert (credits.title, credits.featuring) == ("Moon)x", "Nova")
 
 
 @pytest.mark.parametrize("line,left,collected", [

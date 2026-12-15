@@ -207,6 +207,19 @@ class TestDropCachedEntry:
         fetcher.store_packed(URL, source_hash, "e" * 16, b"packed")
         assert self._files(tmp_path, URL) == []
 
+    def test_storing_a_packed_body_and_dropping_the_entry_take_the_same_lock(self, monkeypatch):
+        _set_cached_parsed(URL, _artist())
+        real_lock, locked = fetcher._entry_lock, []
+
+        def recording(key, **kwargs):
+            locked.append(key)
+            return real_lock(key, **kwargs)
+
+        monkeypatch.setattr(fetcher, "_entry_lock", recording)
+        fetcher.store_packed(URL, fetcher.cached_state(URL)[0], "e" * 16, b"packed")
+        fetcher.drop_cached_entry(URL)
+        assert locked == [_cache_key(URL)] * 2
+
     def test_leaves_other_trackers_and_tolerates_a_missing_entry(self, tmp_path):
         _set_cached_parsed(self.OTHER, _artist("Other"))
         fetcher.drop_cached_entry(URL)
