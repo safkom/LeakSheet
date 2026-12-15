@@ -516,7 +516,7 @@ def _parse_if_none_match(header_value: str) -> str:
 
 class SheetRequest(BaseModel):
     url: str = Field(..., description="Tracker URL (Google Sheets htmlview or custom domain)")
-    artist_name: str | None = Field(None, description="Override inferred artist name")
+    artist_name: str | None = Field(None, max_length=300, description="Override inferred artist name")
     use_cache: bool = Field(True, description="Whether to use cached data")
     force_refresh: bool = Field(False, description="Force a fresh fetch, ignoring cache")
 

@@ -739,6 +739,20 @@ class TestPackedHit:
         _set_cached_parsed(_normalize_url(URL), changed)
         assert api_client.post("/sheet", json={"url": URL}, headers=self.GZIP).json()["name"] == "Changed"
 
+    def test_a_refresh_with_the_same_content_replaces_a_damaged_packed_body(self, api_client, artist, packs):
+        _populate_cache(URL, artist)
+        api_client.post("/sheet", json={"url": URL}, headers=self.GZIP)
+        stored = next(api.CACHE_DIR.glob("*.packed"))
+        stored.write_bytes(stored.read_bytes()[:40])
+        _set_cached_parsed(_normalize_url(URL), artist)
+        assert api_client.post("/sheet", json={"url": URL}, headers=self.GZIP).json()["total_songs"] == 4
+
+    @pytest.mark.parametrize(("length", "status"), [(300, 200), (301, 422)])
+    def test_a_caller_cannot_grow_the_cache_with_a_long_name(self, api_client, artist, packs, length, status):
+        _populate_cache(URL, artist)
+        r = api_client.post("/sheet", json={"url": URL, "artist_name": "n" * length}, headers=self.GZIP)
+        assert r.status_code == status
+
     def test_a_failed_write_still_serves_the_body(self, api_client, artist, packs, monkeypatch):
         def full_disk(*_args):
             raise OSError("disk full")

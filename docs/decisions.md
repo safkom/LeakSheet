@@ -474,10 +474,18 @@ Gzipping the largest trackers took 0.08-0.10 s of CPU on every hit. The first hi
 gzip stores its compressed body as `<key>.packed`; later hits send those bytes and never open
 `.parsed.json`. The file starts with the display ETag it was built for (16 characters, then the
 gzip stream), so one rename publishes tag and body together. New content or another
-`artist_name` gives another ETag, and the next hit packs again. There is one file per tracker:
-the catalogue gives each tracker one name, so a second name only costs the compression every
-hit used to pay. `store_packed` checks `content_hash` under the entry lock, so a hit that
-overlaps a drop cannot leave a withdrawn tracker's body on disk.
+`artist_name` gives another ETag, and the next hit packs again. Every parse that is written
+deletes the file, even when the content is the same: otherwise a file damaged by a power cut
+would match its ETag and be served until the tracker changed.
+
+There is one file per tracker, since the catalogue gives each tracker one name. Two clients
+alternating names compress on every hit, as before, and also rewrite the file. `artist_name`
+stops at 300 characters because it now reaches the disk.
+
+`store_packed` checks `content_hash` under the entry lock, so a hit that overlaps
+`drop_cached_entry` cannot leave a withdrawn tracker's body on disk. `/cache/clear` and
+eviction take no entry lock: a hit overlapping them can leave a `.packed` without its meta. It
+is never served; a second clear removes it.
 
 Two gzip members (renamed head, unchanged rest) would make a rename cheaper, but many HTTP
 clients, httpx among them, stop after the first member.

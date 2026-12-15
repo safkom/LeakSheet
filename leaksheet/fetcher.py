@@ -872,6 +872,7 @@ def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
                     peak_versions = max(old_versions, peak_versions)
                 if age <= COLLAPSE_GUARD_TTL:
                     peak_tabs = max(old_tabs, peak_tabs)
+            (CACHE_DIR / f"{key}.packed").unlink(missing_ok=True)
             _atomic_write_bytes(CACHE_DIR / f"{key}.parsed.json", body)
             _merge_meta(key, {
                 "content_hash": etag,
