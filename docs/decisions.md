@@ -1910,24 +1910,29 @@ signed-out drops the cached copy so a stale tracker cannot outlive it
 ## prewarm.py::claim_due — popular trackers are refreshed daily, one at a time
 
 An entry is served for 7 days (`api.py::serve-stale-window`), so a tracker refreshed once a day
-never costs a user a cold open. Every 5 minutes one worker claims the popular tracker whose
+does not cost a user a cold open, unless its refreshes keep failing for the whole week. Every 5 minutes one worker claims the popular tracker whose
 last refresh or attempt is oldest, and refreshes it like a stale hit. `prewarm.json`, written
 under a lock shared by the workers, holds the attempts: it spaces the claims, and it makes a
-tracker that never loads wait a whole round instead of being picked every time.
+tracker that never loads wait a whole round instead of being picked every time. Attempts are
+forgotten by age, never because a tracker is missing from the list: a worker that could not reach
+the registry knows only the seeds. One stamped in the future, by a clock that was wrong, is ignored.
 
-`popular` takes at most 150 of the roughly 600 listed trackers, an owner decision (2026-12-15):
-the registry's `best` ones, then those someone opened here, then the seed list. Opened means a
-cached entry exists for a tracker outside the seed list; prewarm keeps such an entry alive, so it
-stays on the list until the registry drops it. A round costs about 1,200 page requests to Google
+`popular` takes at most 150 of the roughly 600 listed trackers; popular artists only, and the cap,
+are an owner decision (2026-12-15). The registry's `best` ones come first, then the seed list
+(together about 120), then those someone opened here, so that a crawl of `/sheet` cannot push the
+popular ones out. Opened means a cached entry of the current `WIRE_VERSION` exists; prewarm keeps
+such an entry alive, so it stays until the registry drops it or the wire version changes. A round costs about 1,200 page requests to Google
 plus the covers. The whole catalogue would cost four times that and need about 5 GB of covers.
 
 One at a time needs no request cap: it is far under the Sheets API quota, and parses and cover
 downloads never pile up beside a user's. An hourly refresh would need change detection first.
 Google refuses our key for the Drive API, and the bytes of a page differ on every download.
 
-The refresh age is 20 hours, not 24, so a refresh lands inside the collapse guard
+The refresh age is 20 hours, not 24, so a refresh that follows a successful one lands inside the collapse guard
 (`fetcher.py::cache-collapse-guard`): a suspiciously small parse is refused the first day and
-accepted the next day if it is still small.
+accepted the next day if it is still small. A refresh that failed, or died with its worker, is not
+retried before the next round, since retries would give a dead tracker the slots of live ones; the
+round after it is past the guard.
 
 Prewarm is opt-in (`LEAKSHEET_PREWARM=1`), or every laptop running the API would download 150
 trackers a day.

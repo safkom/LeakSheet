@@ -752,7 +752,7 @@ def _set_cache(url: str, html: str, title: str) -> None:
 def _read_meta(key: str) -> dict:
     try:
         return json.loads((CACHE_DIR / f"{key}.meta.json").read_text())
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
 
 

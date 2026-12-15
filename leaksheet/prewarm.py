@@ -39,7 +39,7 @@ def popular(entries: list[TrackerEntry]) -> list[str]:
     workbooks = {fetcher._normalize_url(url) for _name, url in SEED_TRACKERS}
     seeds = [key for key, url in listed.items() if fetcher._normalize_url(url) in workbooks]
     opened = [key for key, url in listed.items() if fetcher.cached_state(url)[0] is not None]
-    ranked = dict.fromkeys([*best, *(key for key in opened if key not in seeds), *seeds])
+    ranked = dict.fromkeys([*best, *seeds, *opened])
     return [listed[key] for key in ranked][:MAX_TRACKERS]
 
 
@@ -54,7 +54,7 @@ def claim_due(urls: list[str]) -> str | None:
     with open(fetcher.CACHE_DIR / "prewarm.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         now = time.time()
-        attempts = _attempts(path)
+        attempts = {key: at for key, at in _attempts(path).items() if 0 <= now - at < REFRESH_AGE_S}
         if attempts and now - max(attempts.values()) < TICK_S:
             return None
         listed = _by_key(urls)
@@ -63,7 +63,6 @@ def claim_due(urls: list[str]) -> str | None:
         if not due:
             return None
         key = min(due, key=last.__getitem__)
-        kept = {k: at for k, at in attempts.items() if k in listed}
-        fetcher._atomic_write_bytes(path, json.dumps({**kept, key: now}).encode())
+        fetcher._atomic_write_bytes(path, json.dumps({**attempts, key: now}).encode())
     logger.info("prewarm: %d of %d trackers due, refreshing %s", len(due), len(listed), listed[key][:80])
     return listed[key]

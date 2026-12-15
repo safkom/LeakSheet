@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -79,10 +81,34 @@ class TestClaimDue:
         (fetcher.CACHE_DIR / "prewarm.json").write_text(damage)
         assert prewarm.claim_due([A]) == A
 
-    def test_state_drops_delisted_trackers(self, clock):
+    def test_state_forgets_an_attempt_after_a_round(self, clock):
         _claims(clock, [A, B], 2)
-        prewarm.claim_due([B, C])
+        clock[0] = START + prewarm.REFRESH_AGE_S
+        prewarm.claim_due([C])
         assert len(json.loads((fetcher.CACHE_DIR / "prewarm.json").read_text())) == 2
+
+    def test_a_worker_with_a_shorter_list_does_not_erase_the_attempts_of_others(self, clock):
+        dead = A
+        claims = [prewarm.claim_due([dead])]
+        for urls in ([B], [dead, C], [dead]):
+            clock[0] += prewarm.TICK_S
+            claims.append(prewarm.claim_due(urls))
+        assert claims == [dead, B, C, None]
+
+    def test_an_attempt_stamped_in_the_future_does_not_stop_the_rounds(self, clock):
+        clock[0] += 365 * 86400
+        prewarm.claim_due([A])
+        clock[0] = START
+        assert prewarm.claim_due([A]) == A
+
+    def test_a_claim_waits_for_the_lock_another_worker_holds(self):
+        with open(fetcher.CACHE_DIR / "prewarm.lock", "a") as lock, ThreadPoolExecutor(1) as pool:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            claim = pool.submit(prewarm.claim_due, [A])
+            with pytest.raises(TimeoutError):
+                claim.result(timeout=0.2)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            assert claim.result(timeout=5) == A
 
     def test_clearing_the_cache_starts_a_new_round(self, clock):
         assert prewarm.claim_due([A]) == A
@@ -100,11 +126,11 @@ class TestPopular:
     def _listed(self, *urls, best=()):
         return [TrackerEntry(name=url[-20:], url=url, best=url in best) for url in urls]
 
-    def test_best_then_opened_then_seeds_and_nothing_else(self, monkeypatch):
+    def test_best_then_seeds_then_opened_and_nothing_else(self, monkeypatch):
         monkeypatch.setattr(prewarm, "SEED_TRACKERS", [("A", A), ("Delisted", "https://docs.google.com/spreadsheets/d/GONEGONE/htmlview")])
         _cache(B)
         best, unknown = A.replace("A", "D"), A.replace("A", "E")
-        assert prewarm.popular(self._listed(unknown, A, B, best, best=[best])) == [best, B, A]
+        assert prewarm.popular(self._listed(unknown, A, B, best, best=[best])) == [best, A, B]
 
     def test_a_tracker_is_listed_once_by_its_strongest_reason(self, monkeypatch):
         monkeypatch.setattr(prewarm, "SEED_TRACKERS", [("A", A)])
@@ -120,6 +146,13 @@ class TestPopular:
         urls = [f"https://docs.google.com/spreadsheets/d/SHEET{i:04}/htmlview" for i in range(200)]
         monkeypatch.setattr(prewarm, "SEED_TRACKERS", [(url, url) for url in urls])
         assert prewarm.popular(self._listed(*urls)) == urls[:150]
+
+    def test_one_damaged_entry_does_not_hide_the_others(self, monkeypatch):
+        monkeypatch.setattr(prewarm, "SEED_TRACKERS", [])
+        _cache(A)
+        _cache(B)
+        (fetcher.CACHE_DIR / f"{fetcher._cache_key(_normalize_url(A))}.meta.json").write_bytes(b"\xff\xfe{}")
+        assert prewarm.popular(self._listed(A, B)) == [B]
 
 
 class TestPrewarmOnce:
@@ -158,10 +191,15 @@ class TestPrewarmOnce:
 
     @pytest.mark.parametrize(("value", "runs"), [(None, False), ("0", False), ("1", True)])
     async def test_only_an_opted_in_server_prewarms(self, monkeypatch, value, runs):
-        started = []
+        started, cancelled = [], []
 
         async def forever():
             started.append(1)
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.append(1)
+                raise
 
         monkeypatch.delenv("LEAKSHEET_PREWARM", raising=False)
         if value is not None:
@@ -169,4 +207,5 @@ class TestPrewarmOnce:
         monkeypatch.setattr(api, "_prewarm_forever", forever)
         async with api.lifespan(api.app):
             await asyncio.sleep(0)
-        assert bool(started) is runs
+        await asyncio.sleep(0)
+        assert bool(started) is bool(cancelled) is runs
