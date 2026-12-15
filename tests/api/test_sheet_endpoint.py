@@ -634,30 +634,6 @@ class TestOneParsePerTracker:
         asyncio.run(scenario())
         assert sorted(calls) == sorted(urls)
 
-    def test_a_finished_parse_is_not_reused(self, artist, monkeypatch):
-        import asyncio
-
-        calls: list[str] = []
-
-        async def fake_fetch(url, **kwargs):
-            calls.append(url)
-            return artist
-
-        async def fake_warm(artist, url):
-            return None
-
-        monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
-        monkeypatch.setattr(api, "_warm_era_art", fake_warm)
-
-        async def twice():
-            await api._parse_once(URL, cache_ttl=0, use_cache=False, write_cache=False)
-            await asyncio.sleep(0)
-            await api._parse_once(URL, cache_ttl=0, use_cache=False, write_cache=False)
-
-        asyncio.run(twice())
-        assert calls == [URL, URL]
-
-
 class TestDisplayName:
     def _fake_fetch_that_caches(self, artist):
         async def fake_fetch(url, **kwargs):

@@ -118,16 +118,6 @@ class TestCollapseGuard:
         _set_cached_parsed(URL, self._artist_with(40))
         assert self._cached_versions(tmp_path) == 100
 
-    def test_a_modest_shrink_is_a_real_edit_and_is_written(self, tmp_path):
-        _set_cached_parsed(URL, self._artist_with(100))
-        _set_cached_parsed(URL, self._artist_with(90))
-        assert self._cached_versions(tmp_path) == 90
-
-    def test_growth_is_always_written(self, tmp_path):
-        _set_cached_parsed(URL, self._artist_with(100))
-        _set_cached_parsed(URL, self._artist_with(160))
-        assert self._cached_versions(tmp_path) == 160
-
     def test_the_first_parse_is_always_written(self, tmp_path):
         _set_cached_parsed(URL, self._artist_with(10))
         assert self._cached_versions(tmp_path) == 10
@@ -145,17 +135,6 @@ class TestCollapseGuard:
         _set_cached_parsed(URL, self._artist_with(40))
         assert self._cached_versions(tmp_path) == kept
 
-    def test_a_genuinely_shrunken_tracker_recovers_once_the_entry_is_stale(self, tmp_path):
-        _set_cached_parsed(URL, self._artist_with(100))
-        key = _cache_key(URL)
-        meta_file = tmp_path / f"{key}.meta.json"
-        meta = json.loads(meta_file.read_text())
-        meta["parsed_timestamp"] = time.time() - (fetcher.COLLAPSE_GUARD_TTL + 60)
-        meta_file.write_text(json.dumps(meta))
-
-        _set_cached_parsed(URL, self._artist_with(40))
-        assert self._cached_versions(tmp_path) == 40
-
     def _age_entry(self, tmp_path, seconds: float) -> None:
         meta_file = tmp_path / f"{_cache_key(URL)}.meta.json"
         meta = json.loads(meta_file.read_text())
@@ -170,15 +149,6 @@ class TestCollapseGuard:
         _set_cached_parsed(URL, self._artist_with(40), failed_tabs=failed_tabs)
         assert self._cached_versions(tmp_path) == kept
 
-    def test_a_permanently_failing_tab_cannot_freeze_an_entry_past_the_serve_window(
-        self, tmp_path
-    ):
-        _set_cached_parsed(URL, self._artist_with(100))
-        self._age_entry(tmp_path, fetcher.SERVE_STALE_TTL + 60)
-
-        _set_cached_parsed(URL, self._artist_with(40), failed_tabs=1)
-        assert self._cached_versions(tmp_path) == 40
-
 
 class TestEmptyParseIsNeverCached:
 
@@ -191,10 +161,6 @@ class TestEmptyParseIsNeverCached:
         _set_cached_parsed(URL, artist)
         assert not (tmp_path / f"{_cache_key(URL)}.parsed.json").exists()
         assert artist._wire is None
-
-    def test_eras_without_songs_are_empty_too(self, tmp_path):
-        _set_cached_parsed(URL, Artist(name="Ye", slug="ye", eras=[Era(name="Index", sections=[])]))
-        assert not (tmp_path / f"{_cache_key(URL)}.parsed.json").exists()
 
     def test_does_not_replace_a_good_entry(self, tmp_path):
         _set_cached_parsed(URL, TestCollapseGuard._artist_with(100))

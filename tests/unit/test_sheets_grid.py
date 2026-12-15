@@ -54,35 +54,12 @@ class TestShape:
         sheet["data"][0]["rowData"][1] = {}
         assert _texts(extract_grid(sheet)) == [["a"], [""], ["b"]]
 
-    def test_frozen_rows_are_followed_by_an_empty_freezebar_row(self):
-        rows = extract_grid(_sheet([["Era", "Name"], ["e1", "s1"]], cols=2, frozen=1))
-        assert _texts(rows) == [["Era", "Name"], ["", ""], ["e1", "s1"]]
-
-    def test_hidden_rows_and_columns_are_skipped(self):
-        rows = extract_grid(_sheet([["a", "x", "b"], ["c", "y", "d"]], hidden_rows={1}, hidden_cols={1}))
-        assert _texts(rows) == [["a", "b"]]
-
-    def test_colspan_cells_stay_as_empty_cells(self):
-        rows = extract_grid(_sheet([["wide", "", "z"]], merges=[(0, 1, 0, 2)]))
-        assert _texts(rows) == [["wide", "", "z"]]
-
-    def test_rowspan_drops_the_covered_cells_of_later_rows(self):
-        rows = extract_grid(_sheet([["tall", "a", "b"], ["", "c", "d"]], merges=[(0, 2, 0, 1)]))
-        assert _texts(rows) == [["tall", "a", "b"], ["c", "d"]]
-
     def test_a_row_fully_covered_by_a_rowspan_disappears(self):
         rows = extract_grid(_sheet([["tall", "x"], ["", ""], ["n", "m"]], cols=2, merges=[(0, 2, 0, 2)]))
         assert _texts(rows) == [["tall", "x"], ["n", "m"]]
 
-    def test_a_rowspan_in_a_hidden_row_covers_nothing(self):
-        rows = extract_grid(_sheet([["tall", "a"], ["c", "d"]], cols=2, merges=[(0, 2, 0, 1)], hidden_rows={0}))
-        assert _texts(rows) == [["c", "d"]]
-
 
 class TestText:
-    def test_text_is_stripped(self):
-        assert _texts(extract_grid(_sheet([[" Era "]], cols=1))) == [["Era"]]
-
     def test_carriage_returns_become_line_breaks(self):
         rows = extract_grid(_sheet([["a\r\nb\rc"]], cols=1))
         assert rows[0][0].text == "a\nb\nc"
@@ -184,25 +161,7 @@ class TestBounds:
         assert _texts(rows) == [["a", "b"]]
 
 
-class TestFrozenColumns:
-    def test_a_freezebar_cell_follows_the_frozen_columns_of_every_row(self):
-        rows = extract_grid(_sheet([["Era", "Name", "x"], ["e1", "s1", "y"]], frozen_cols=1))
-        assert _texts(rows) == [["Era", "", "Name", "x"], ["e1", "", "s1", "y"]]
-
-    def test_the_horizontal_freezebar_row_gets_it_too(self):
-        rows = extract_grid(_sheet([["a", "b"], ["c", "d"]], cols=2, frozen=1, frozen_cols=1))
-        assert _texts(rows) == [["a", "", "b"], ["", "", ""], ["c", "", "d"]]
-
-    def test_a_rowspan_over_a_frozen_column_keeps_the_freezebar_cell(self):
-        rows = extract_grid(_sheet([["Alpha", "a", "b"], ["", "c", "d"]], frozen_cols=1, merges=[(0, 2, 0, 1)]))
-        assert _texts(rows) == [["Alpha", "", "a", "b"], ["", "c", "d"]]
-
-
 class TestCheckboxes:
-    def test_a_checkbox_renders_no_text(self):
-        box = {"formattedValue": "TRUE", "dataValidation": {"condition": {"type": "BOOLEAN"}}}
-        assert _texts(extract_grid(_sheet([[box, "TRUE"]], cols=2))) == [["", "TRUE"]]
-
     def test_other_validations_keep_their_text(self):
         pick = {"formattedValue": "Full", "dataValidation": {"condition": {"type": "ONE_OF_LIST"}}}
         assert _texts(extract_grid(_sheet([[pick]], cols=1))) == [["Full"]]

@@ -40,6 +40,11 @@ def _fake_clock(state):
     return mock.patch.object(api, "time", mock.Mock(wraps=real_time, **{"monotonic.side_effect": lambda: state["now"]}))
 
 
+_IMAGE_HIT = (0, "10.0.0.1", "/image-proxy")
+
+
+@example([_IMAGE_HIT] * (api._IMAGE_RATE_LIMIT_MULTIPLIER + 1), 1)
+@example([_IMAGE_HIT, (0, "10.0.0.1", "/sheet")], 1)
 @given(st.lists(_EVENT, max_size=40), st.integers(1, 6))
 def test_limiter_admits_exactly_the_budget_per_bucket(events, limit):
     state = {"now": 1000.0}
@@ -71,6 +76,7 @@ _ADDR = st.from_regex(r"[0-9a-f.:]{1,12}", fullmatch=True)
 _PAD = st.sampled_from(["", " ", "  "])
 
 
+@example(["1.2.3.4", "5.6.7.8"], 1, " ", ["9.9.9.9"])
 @given(st.lists(_ADDR, max_size=6), st.integers(-1, 4), _PAD, st.lists(_ADDR, max_size=3))
 def test_forwarded_for_is_trusted_only_by_hop_count(chain, hops, pad, forged):
     header = f",{pad}".join(chain).encode()
@@ -470,6 +476,7 @@ _WARM = st.one_of(
 @example([("alive", 1600), ("alive", 128)])
 @example([("alive", 400), ("expired", 0), ("alive", 128)])
 @example([("alive", 400), ("oversize", 400)])
+@example([("alive", 4000)])
 def test_the_stored_cover_is_never_narrower_than_the_widest_seen(steps):
     tracker = f"https://tracker-{next(_TRACKERS)}.example/"
     upstream = _Upstream()

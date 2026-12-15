@@ -22,54 +22,6 @@ def _make_entry(cache_dir, stem: str, *, size: int, age_s: float) -> None:
 
 
 class TestSheetCacheEviction:
-    def test_oldest_groups_evicted_first(self, _isolate_cache, monkeypatch):
-        cache_dir = _isolate_cache
-        _make_entry(cache_dir, "a" * 64, size=600, age_s=3000)
-        _make_entry(cache_dir, "b" * 64, size=600, age_s=2000)
-        _make_entry(cache_dir, "c" * 64, size=600, age_s=1000)
-        monkeypatch.setattr(fetcher, "_SHEET_CACHE_MAX_BYTES", 2600)
-
-        fetcher._evict_sheet_cache()
-
-        assert not (cache_dir / ("a" * 64 + ".html")).exists()
-        assert not (cache_dir / ("a" * 64 + ".parsed.json")).exists()
-        assert not (cache_dir / ("a" * 64 + ".meta.json")).exists()
-        assert (cache_dir / ("b" * 64 + ".html")).exists()
-        assert (cache_dir / ("c" * 64 + ".html")).exists()
-
-    def test_groups_evicted_atomically(self, _isolate_cache, monkeypatch):
-        cache_dir = _isolate_cache
-        _make_entry(cache_dir, "a" * 64, size=1000, age_s=2000)
-        _make_entry(cache_dir, "b" * 64, size=1000, age_s=1000)
-        monkeypatch.setattr(fetcher, "_SHEET_CACHE_MAX_BYTES", 2500)
-
-        fetcher._evict_sheet_cache()
-
-        assert not list(cache_dir.glob("a" * 64 + "*"))
-        assert len(list(cache_dir.glob("b" * 64 + "*"))) == 3
-
-    def test_image_cache_files_untouched(self, _isolate_cache, monkeypatch):
-        cache_dir = _isolate_cache
-        img = cache_dir / "img_deadbeef.bin"
-        img.write_bytes(b"i" * 5000)
-        old = time.time() - 99999
-        os.utime(img, (old, old))
-        _make_entry(cache_dir, "a" * 64, size=1000, age_s=10)
-        monkeypatch.setattr(fetcher, "_SHEET_CACHE_MAX_BYTES", 100)
-
-        fetcher._evict_sheet_cache()
-
-        assert img.exists()
-
-    def test_under_cap_is_noop(self, _isolate_cache, monkeypatch):
-        cache_dir = _isolate_cache
-        _make_entry(cache_dir, "a" * 64, size=10, age_s=100)
-        monkeypatch.setattr(fetcher, "_SHEET_CACHE_MAX_BYTES", 10_000_000)
-
-        fetcher._evict_sheet_cache()
-
-        assert len(list(cache_dir.glob("a" * 64 + "*"))) == 3
-
     def test_set_cache_triggers_throttled_eviction(self, _isolate_cache, monkeypatch):
         cache_dir = _isolate_cache
         _make_entry(cache_dir, "a" * 64, size=5000, age_s=5000)

@@ -2249,6 +2249,24 @@ The upstream is a real `httpx.Response` over a stream that yields its chunks and
 
 `KNOWN_DIFFERENCES` and `KNOWN_URL_DIFFERENCES` record the links and URLs on which the Swift resolver and normalizer still answer differently from the Python rules, with the Swift answer pinned by hand; Swift may only be the stricter side. A change on either side fails a test until the entry is re-recorded, or the difference is closed and the case moves into the shared vectors.
 
+## tests/property/ — when a property replaces an example test
+
+A property covers an input only when it draws it. Three example tests looked redundant under mutation
+testing, yet their mutants survived some random runs (the one-hop client IP, where a cell's link run
+ends, the image-proxy ceiling), because Hypothesis rarely draws that case. So delete an example only if
+its mutants die in every one of several runs with `database=None` (the example database replays earlier
+failures and hides the flakiness), and under `HYPOTHESIS_PROFILE=ci`, whose fixed seed misses cases too.
+Otherwise keep the example or pin its input with `@example`. The pinned pair on
+`test_limiter_admits_exactly_the_budget_per_bucket` also catches `/image-proxy` sharing the `/sheet`
+budget, which neither the old example nor the fixed seed did.
+
+mutmut does not mutate module constants, or functions with a decorator other than `@staticmethod` and
+`@classmethod`, so its score says nothing about them. A property or model that reads a constant follows any
+value of it: the host-health model takes its waits from `_SOFT_WINDOW_S`, and only the literal 121 in
+`test_old_soft_failures_expire` holds the window at 120 s. So also keep an example whose literal pins such a
+constant. The 4000 px cover pinned on `test_the_stored_cover_is_never_narrower_than_the_widest_seen` keeps
+`_IMAGE_MAX_DECODE_PIXELS` from shrinking below 16 million.
+
 ## tests/property/test_parser_bug_properties.py::_chain — what the link strategies model
 
 `_chain` builds 1-4 wrappers around one target, each level raw or percent-encoded. The raw levels cannot hold "&" or "#" (the tail would end the `q=` value), so a target with either is always encoded. In `_cell_urls` a plain URL after a wrapper splits only at raw whitespace: an encoded or glued separator there is the wrapper's own tail by design, and a glued URL the next one extends is an abandoned paste, dropped by design.

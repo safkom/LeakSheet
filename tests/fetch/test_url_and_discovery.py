@@ -10,7 +10,6 @@ from leaksheet.fetcher import (
     _decode_js_string,
     _discover_gids,
     _discover_named_tabs,
-    _extract_gid_from_url,
     _get_art_tab_gid,
     _get_content_tabs,
     _get_unreleased_tab_gid,
@@ -72,11 +71,6 @@ class TestSheetIdAndGid:
         assert _sheet_page_path("https://docs.google.com/spreadsheets/u/2/d/XYZ789/edit") == "/spreadsheets/d/XYZ789/htmlview"
         assert _sheet_page_path("https://docs.google.com/spreadsheets/d/e/2PACX-1v/pubhtml") == "/spreadsheets/d/e/2PACX-1v/pubhtml"
         assert _sheet_page_path("https://yetracker.net/") is None
-
-    def test_extract_gid_from_url(self):
-        assert _extract_gid_from_url("https://x/htmlview#gid=123") == "123"
-        assert _extract_gid_from_url("https://x/htmlview?gid=456") == "456"
-        assert _extract_gid_from_url("https://x/htmlview") is None
 
 
 class TestBuildSheetHtmlUrl:

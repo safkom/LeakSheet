@@ -52,12 +52,6 @@ class TestExtractVersionTag:
     def test_simple_v1(self):
         assert extract_version_tag("Afta U [V1]") == ("V1", "Afta U")
 
-    def test_v_range(self):
-        assert extract_version_tag("Something [V2-V25]") == ("V2-V25", "Something")
-
-    def test_alt_tag(self):
-        assert extract_version_tag("Song [Alt.]") == ("Alt.", "Song")
-
     def test_no_tag(self):
         assert extract_version_tag("About Time") == (None, "About Time")
 
@@ -925,10 +919,6 @@ class TestLinkSplitting:
         from leaksheet.parser import _split_links
         assert _split_links(f"  {self.A} \n {self.B}\n") == [self.A, self.B]
 
-    def test_a_single_url_is_untouched(self):
-        from leaksheet.parser import _split_links
-        assert _split_links(self.A) == [self.A]
-
     def test_space_inside_a_url_without_a_second_url_stays(self):
         from leaksheet.parser import _split_links
         url = "https://genius.com/search?q=Some Artist Some Song"
@@ -991,11 +981,6 @@ class TestLinkSplitting:
     def test_text_between_urls_stays_with_the_earlier_link(self):
         from leaksheet.parser import _split_links
         assert _split_links(f"{self.A} (mirror) {self.B}") == [f"{self.A} (mirror)", self.B]
-
-    def test_a_repeated_url_is_listed_once(self):
-        from leaksheet.parser import _split_links
-        assert _split_links(self.A + self.A) == [self.A]
-        assert _split_links(f"{self.A}\n{self.A}") == [self.A]
 
     def test_a_restarted_paste_keeps_the_complete_url(self):
         from leaksheet.parser import _split_links

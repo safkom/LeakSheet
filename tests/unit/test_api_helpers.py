@@ -108,14 +108,6 @@ def test_parse_if_none_match(header_value: str, expected: str) -> None:
     assert _parse_if_none_match(header_value) == expected
 
 
-def test_parse_if_none_match_weak_strong_compare() -> None:
-    issued_strong = "deadbeef"
-    client_sends_weak = f'W/"{issued_strong}"'
-    client_sends_strong = f'"{issued_strong}"'
-    assert _parse_if_none_match(client_sends_weak) == issued_strong
-    assert _parse_if_none_match(client_sends_strong) == issued_strong
-
-
 async def _chunks(*parts: bytes):
     for p in parts:
         yield p
@@ -208,12 +200,6 @@ class TestKrakenResolution:
 
         assert is_kraken_view_url("https://krakenfiles.com/view/FJmpAhYHMp/file.html")
         assert not is_kraken_view_url("https://krakenfiles.com/somewhere/else")
-
-    def test_resolve_stream_url_passthrough(self):
-        from leaksheet.streaming import resolve_stream_url
-
-        link = "https://krakenfiles.com/view/FJmpAhYHMp/file.html"
-        assert resolve_stream_url(link) == link
 
 
 @pytest.mark.parametrize(

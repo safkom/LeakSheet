@@ -11,10 +11,6 @@ def test_unqualified_tab_beats_qualified_regardless_of_order():
     assert _get_art_tab_gid({"1": "Art (old)", "2": "🎨 Art"}) == "2"
 
 
-def test_qualified_tab_still_used_when_alone():
-    assert _get_unreleased_tab_gid({"1": "Unreleased (WIP)"}) == "1"
-
-
 def test_gid_fetch_slot_survives_a_second_event_loop():
     import asyncio
 
@@ -61,12 +57,6 @@ def test_stale_tab_still_used_when_alone():
 def test_new_must_be_the_whole_qualifier():
     assert _get_unreleased_tab_gid({"1": "Unreleased", "2": "Unreleased (New Leaks)"}) == "1"
     assert _get_unreleased_tab_gid({"1": "Unreleased", "2": "Unreleased (NEW!)"}) == "2"
-
-
-def test_version_one_is_not_newer_than_plain():
-    assert _get_unreleased_tab_gid({"1": "Unreleased (1.0)", "2": "Unreleased"}) == "2"
-    assert _get_unreleased_tab_gid({"1": "Unreleased (v1)", "2": "Unreleased"}) == "2"
-    assert _get_unreleased_tab_gid({"1": "Unreleased", "2": "Unreleased (v2)"}) == "2"
 
 
 def test_unspaced_slash_name_counts_as_plain():

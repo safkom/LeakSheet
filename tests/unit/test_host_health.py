@@ -37,25 +37,11 @@ def test_a_connect_failure_marks_the_provider_down_at_once(clock):
     assert down["host"] == "pillows.su"
 
 
-def test_soft_failures_need_three_across_two_links(clock):
-    for _ in range(3):
-        host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
-    assert host_health.down("pillows") is None
-    host_health.record_failure("pillows", PILLOWS_2, hard=False, error="HTTP 500")
-    assert host_health.down("pillows") is not None
-
-
 def test_old_soft_failures_expire(clock):
     host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
     host_health.record_failure("pillows", PILLOWS_2, hard=False, error="HTTP 500")
     clock[0] += 121
     host_health.record_failure("pillows", PILLOWS, hard=False, error="HTTP 500")
-    assert host_health.down("pillows") is None
-
-
-def test_a_success_marks_it_up(clock):
-    host_health.record_failure("pillows", PILLOWS, hard=True, error="ConnectError")
-    host_health.record_success("pillows")
     assert host_health.down("pillows") is None
 
 
