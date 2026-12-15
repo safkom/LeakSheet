@@ -1730,7 +1730,9 @@ slot fill in `/image-proxy`) are the only copy of a cover once its Google token 
 minutes after a parse. Evicting one for a tracker nobody re-parses loses the cover for good. They
 were evicted oldest-first with every resized variant under 200 MB, and since full-size storage 354 of
 them took 142 MB of that. Variants stay under `_IMAGE_CACHE_MAX_BYTES`; originals are only evicted,
-oldest first, past `_IMAGE_ORIGINALS_MAX_BYTES` (600 MB, so the cache directory is bounded at 800 MB).
+oldest first, past `_IMAGE_ORIGINALS_MAX_BYTES` (2 GB, so images are bounded at 2.2 GB). The limit was
+600 MB until `prewarm.py::claim_due`: 150 trackers hold about 1.2 GB of originals (7.7 MB each over a
+sample of 8), and a smaller budget would evict the covers of the trackers in use.
 Originals are capped to 1600 px and 3 MB (`_IMAGE_ORIGINAL_MAX_BYTES`); larger images are not stored and the
 cover already cached stays. 1600 px is the widest bucket the app requests (Now Playing), before they are
 stored, so a sheet of huge images cannot fill the budget; the cap is applied before the re-warm
@@ -1904,6 +1906,31 @@ or whose result the cache refused, is not retried for `_REVALIDATE_BACKOFF_S`. T
 map is per worker, like `_parses`, keyed by `request_key`. A source that is gone or
 signed-out drops the cached copy so a stale tracker cannot outlive it
 (`serve-stale-window`); a plain 403 may be a challenge page or a blip, so it keeps the copy.
+
+## prewarm.py::claim_due — popular trackers are refreshed daily, one at a time
+
+An entry is served for 7 days (`api.py::serve-stale-window`), so a tracker refreshed once a day
+never costs a user a cold open. Every 5 minutes one worker claims the popular tracker whose
+last refresh or attempt is oldest, and refreshes it like a stale hit. `prewarm.json`, written
+under a lock shared by the workers, holds the attempts: it spaces the claims, and it makes a
+tracker that never loads wait a whole round instead of being picked every time.
+
+`popular` takes at most 150 of the roughly 600 listed trackers, an owner decision (2026-12-15):
+the registry's `best` ones, then those someone opened here, then the seed list. Opened means a
+cached entry exists for a tracker outside the seed list; prewarm keeps such an entry alive, so it
+stays on the list until the registry drops it. A round costs about 1,200 page requests to Google
+plus the covers. The whole catalogue would cost four times that and need about 5 GB of covers.
+
+One at a time needs no request cap: it is far under the Sheets API quota, and parses and cover
+downloads never pile up beside a user's. An hourly refresh would need change detection first.
+Google refuses our key for the Drive API, and the bytes of a page differ on every download.
+
+The refresh age is 20 hours, not 24, so a refresh lands inside the collapse guard
+(`fetcher.py::cache-collapse-guard`): a suspiciously small parse is refused the first day and
+accepted the next day if it is still small.
+
+Prewarm is opt-in (`LEAKSHEET_PREWARM=1`), or every laptop running the API would download 150
+trackers a day.
 
 ## api.py::_parse_if_none_match — only the first entry is read
 

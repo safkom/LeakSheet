@@ -648,7 +648,7 @@ def _is_sheet_entry_file(path: Path) -> bool:
         path.is_file()
         and not path.name.startswith(("img_", "imgalias_", "imgsrc_"))
         and not path.name.endswith(".lock")
-        and path.name != "host_health.json"
+        and path.name not in ("host_health.json", "prewarm.json")
     )
 
 

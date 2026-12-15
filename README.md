@@ -132,6 +132,7 @@ POST /api/cache/clear        → Clear URL fetch cache (admin — requires X-Adm
 | `LEAKSHEET_GOOGLE_API_KEY` | *(unset)* | Google API key with the Sheets API enabled. Set ⇒ a docs.google.com workbook's content tabs (Misc, Released, Best Of, …) come from one Sheets API v4 call instead of one htmlview page each; main and Art tabs stay on htmlview for their images. Any API failure falls back to htmlview, and a 429 pauses API use for that worker. Unset ⇒ htmlview only |
 | `LEAKSHEET_HUB_LOAD_CONCURRENCY` | `3` | Concurrent hub-workbook tab loads — fetched *and* parsed, so tighter than the above |
 | `LEAKSHEET_IMAGE_RESIZE_CONCURRENCY` | `3` | Concurrent Pillow decodes in `/image-proxy`; each can hold a 15 MB input plus a 20 MP decode |
+| `LEAKSHEET_PREWARM` | *(unset)* | `1` ⇒ refresh up to 150 popular catalogue trackers about once a day, one every 5 minutes, so opens find a cached copy. Leave unset on a laptop |
 | `LEAKSHEET_LOG_LEVEL` | `INFO` | Root log level for the API's own loggers |
 | `SENTRY_DSN` | *(unset)* | GlitchTip (Sentry protocol) project DSN for errors and INFO+ log lines; unset ⇒ off |
 

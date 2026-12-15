@@ -52,6 +52,7 @@ as a Hypothesis test in the offline gate. Model checks read `LEAKSHEET_MODEL_DEP
 |---|---|---|---|---|
 | 15 | Soft down = 3 failures in 120 s over 2 links; hard down at once; half-open after 300 s; one admitted probe per 30 s lease across workers | `host_health.py` | bounded (spec vs real code over every event sequence to depth 4: 7,381 states; 6 nightly: 597,871) | `tests/proofs/test_host_health_model.py` |
 | 16 | At most one prober per round; the lock is released on exit | `host_health.py::probe_once` | by construction (`LOCK_NB` flock inside `with`) | `tests/unit/test_host_health.py` |
+| 16a | One prewarm claim per 5 minutes across workers; a tracker that never loads cannot starve the others | `prewarm.py::claim_due` | by construction (state read and written under one flock) | `tests/unit/test_prewarm.py` |
 | 17 | Only the key or the quota pauses the Sheets API, never one document | `sheets_api.py::_exact_titles` | **fixed**: an Office-file sheet answered 400 `FAILED_PRECONDITION`, and the title lookup then paused the API for every tracker in the worker for 60 s. Now only a range 400 triggers the lookup; five document errors are checked | `tests/proofs/test_sheets_api_invariants.py` |
 
 ## Wire format and parser

@@ -34,7 +34,7 @@ from leaksheet.config import (
     _image_host_allowed,
     _is_allowed_domain,
 )
-from leaksheet import host_health
+from leaksheet import host_health, prewarm
 from leaksheet.models import Artist, TrackerEntry, slugify
 from leaksheet.tracker_seed import SEED_TRACKERS
 from leaksheet.fetcher import (
@@ -310,9 +310,12 @@ class _StreamSafeGZipMiddleware(GZipMiddleware):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    prober = asyncio.create_task(host_health.probe_forever())
+    loops = [asyncio.create_task(host_health.probe_forever())]
+    if os.environ.get("LEAKSHEET_PREWARM") == "1":
+        loops.append(asyncio.create_task(_prewarm_forever()))
     yield
-    prober.cancel()
+    for loop in loops:
+        loop.cancel()
     if _proxy_client is not None:
         await _proxy_client.aclose()
     await close_shared_client()
@@ -496,6 +499,22 @@ async def _background_revalidate(url: str) -> None:
                 await asyncio.to_thread(drop_cached_entry, url)
             except OSError:
                 logger.exception("Could not drop the cached entry for %s", url[:80])
+
+
+async def _prewarm_once() -> None:
+    listed = [TrackerEntry(**entry) for entry in json.loads((await list_trackers()).body)]
+    url = await asyncio.to_thread(lambda: prewarm.claim_due(prewarm.popular(listed)))
+    if url is not None:
+        await _background_revalidate(url)
+
+
+async def _prewarm_forever() -> None:
+    while True:
+        await asyncio.sleep(prewarm.TICK_S)
+        try:
+            await _prewarm_once()
+        except Exception as e:
+            logger.warning("prewarm round failed: %r", e)
 
 
 # See docs/decisions.md::api.py::_background_revalidate
@@ -795,7 +814,7 @@ _IMAGE_SIZE_BUCKETS = (128, 320, 640, 1280, 1600)
 _IMAGE_CACHE_TTL = 7 * 86400
 _IMAGE_ALIAS_TTL = 30 * 86400
 _IMAGE_CACHE_MAX_BYTES = 200 * 1024 * 1024
-_IMAGE_ORIGINALS_MAX_BYTES = 600 * 1024 * 1024
+_IMAGE_ORIGINALS_MAX_BYTES = 2 * 1024 * 1024 * 1024
 _IMAGE_ORIGINAL_MAX_BYTES = 3 * 1024 * 1024
 _IMAGE_RESIZE_INPUT_CAP = 15 * 1024 * 1024
 _IMAGE_RESIZE_CONCURRENCY = max(1, int(os.environ.get("LEAKSHEET_IMAGE_RESIZE_CONCURRENCY") or 3))

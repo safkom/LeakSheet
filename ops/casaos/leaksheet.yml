@@ -17,6 +17,7 @@ services:
       LEAKSHEET_RATE_LIMIT_PER_MIN: "${LEAKSHEET_RATE_LIMIT_PER_MIN}"
       SENTRY_DSN: "${SENTRY_DSN}"
       LEAKSHEET_GOOGLE_API_KEY: "${LEAKSHEET_GOOGLE_API_KEY}"
+      LEAKSHEET_PREWARM: "1"
     volumes:
       - type: bind
         source: /DATA/AppData/leaksheet/cache
