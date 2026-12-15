@@ -468,6 +468,20 @@ The fast path returns the cached JSON bytes as-is: no pydantic validation, no
 re-serialization, no content re-hash. Those steps cost ~400ms on a 6.5MB artist
 payload and were the bulk of warm-request latency.
 
+## fetcher.py::packed-sidecar — a hit serves a body compressed once
+
+Gzipping the largest trackers took 0.08-0.10 s of CPU on every hit. The first hit that accepts
+gzip stores its compressed body as `<key>.packed`; later hits send those bytes and never open
+`.parsed.json`. The file starts with the display ETag it was built for (16 characters, then the
+gzip stream), so one rename publishes tag and body together. New content or another
+`artist_name` gives another ETag, and the next hit packs again. There is one file per tracker:
+the catalogue gives each tracker one name, so a second name only costs the compression every
+hit used to pay. `store_packed` checks `content_hash` under the entry lock, so a hit that
+overlaps a drop cannot leave a withdrawn tracker's body on disk.
+
+Two gzip members (renamed head, unchanged rest) would make a rename cheaper, but many HTTP
+clients, httpx among them, stop after the first member.
+
 ## api.py::serve-stale-window — a cached tracker is served for 7 days
 
 `/sheet` answers a 304 or serves the stored bytes while the entry is younger than

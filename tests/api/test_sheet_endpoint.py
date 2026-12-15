@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import gzip
 import json
 import time
 
 import pytest
 
 import leaksheet.api as api
+import leaksheet.fetcher as fetcher
 from leaksheet.fetcher import (
     AccessDeniedError,
     InvalidURLError,
@@ -35,14 +37,16 @@ def _populate_cache(url: str, artist, *, age_seconds: float = 0.0) -> str:
     _set_cache(un, "<html></html>", "SynthWave Tracker")
     _set_cached_parsed(un, artist)
     if age_seconds:
-        meta_path = api.CACHE_DIR / f"{_cache_key(un)}.meta.json"
-        meta = json.loads(meta_path.read_text())
-        aged = time.time() - age_seconds
-        meta["timestamp"] = aged
-        meta["parsed_timestamp"] = aged
-        meta_path.write_text(json.dumps(meta))
+        _age_entry(url, age_seconds)
     from leaksheet.fetcher import cached_state
     return cached_state(url)[0]
+
+
+def _age_entry(url: str, age_seconds: float) -> None:
+    meta_path = api.CACHE_DIR / f"{_cache_key(_normalize_url(url))}.meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["timestamp"] = meta["parsed_timestamp"] = time.time() - age_seconds
+    meta_path.write_text(json.dumps(meta))
 
 
 def _caching_fetch(artist):
@@ -660,6 +664,80 @@ class TestDisplayName:
         )
         assert r.status_code == 200
         assert r.json()["name"] == "Renamed"
+
+
+class TestPackedHit:
+    GZIP = {"Accept-Encoding": "gzip"}
+
+    @pytest.fixture
+    def packs(self, monkeypatch):
+        calls: list[int] = []
+
+        def counting(body: bytes) -> bytes:
+            calls.append(len(body))
+            return gzip.compress(body)
+
+        monkeypatch.setattr(api, "_pack", counting)
+        return calls
+
+    @pytest.mark.parametrize("name", [None, "Other Name"])
+    def test_a_repeated_hit_reuses_the_compressed_body(self, api_client, artist, packs, name):
+        _populate_cache(URL, artist)
+        body = {"url": URL, "artist_name": name}
+        plain = api_client.post("/sheet", json=body, headers={"Accept-Encoding": "identity"})
+        assert "Content-Encoding" not in plain.headers
+        assert packs == []
+        for _ in range(2):
+            r = api_client.post("/sheet", json=body, headers=self.GZIP)
+            assert r.headers["Content-Encoding"] == "gzip"
+            assert r.headers["Vary"] == "Accept, Accept-Encoding"
+            assert r.headers["X-Cache-Status"] == "hit"
+            assert r.headers["ETag"] == plain.headers["ETag"]
+            assert r.content == plain.content
+        assert packs == [len(plain.content)]
+
+    def test_a_stale_packed_hit_still_revalidates(self, api_client, artist, packs, monkeypatch):
+        _populate_cache(URL, artist)
+        api_client.post("/sheet", json={"url": URL}, headers=self.GZIP)
+        calls: list[str] = []
+
+        async def fake_fetch(url, **kwargs):
+            calls.append(url)
+            return artist
+
+        monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
+        _age_entry(URL, 2 * 3600)
+        r = api_client.post("/sheet", json={"url": URL}, headers=self.GZIP)
+        assert r.headers["X-Cache-Status"] == "stale"
+        assert calls == [URL]
+        assert len(packs) == 1
+
+    def test_a_packed_body_is_not_served_past_the_stale_window(self, api_client, artist, packs, monkeypatch):
+        _populate_cache(URL, artist)
+        api_client.post("/sheet", json={"url": URL}, headers=self.GZIP)
+        _age_entry(URL, 8 * 86400)
+        monkeypatch.setattr(api, "async_fetch_and_parse", _caching_fetch(artist))
+        r = api_client.post("/sheet", json={"url": URL}, headers=self.GZIP)
+        assert r.headers["X-Cache-Status"] == "miss"
+
+    def test_new_content_and_new_names_never_get_an_old_body(self, api_client, artist, packs):
+        _populate_cache(URL, artist)
+        for name in ("First", "Second", "First"):
+            r = api_client.post("/sheet", json={"url": URL, "artist_name": name}, headers=self.GZIP)
+            assert r.json()["name"] == name
+        changed = artist.model_copy(update={"name": "Changed"})
+        _set_cached_parsed(_normalize_url(URL), changed)
+        assert api_client.post("/sheet", json={"url": URL}, headers=self.GZIP).json()["name"] == "Changed"
+
+    def test_a_failed_write_still_serves_the_body(self, api_client, artist, packs, monkeypatch):
+        def full_disk(*_args):
+            raise OSError("disk full")
+
+        _populate_cache(URL, artist)
+        monkeypatch.setattr(fetcher, "_atomic_write_bytes", full_disk)
+        for _ in range(2):
+            assert api_client.post("/sheet", json={"url": URL}, headers=self.GZIP).json()["total_songs"] == 4
+        assert len(packs) == 2
 
 
 class TestRevalidationBackoff:

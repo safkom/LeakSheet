@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import bisect
+import gzip
 import hashlib
 import hmac
 import io
@@ -53,6 +54,8 @@ from leaksheet.fetcher import (
     drop_cached_entry,
     fetch_artistgrid_entries,
     get_cached_parsed_bytes,
+    read_packed,
+    store_packed,
     serialize_artist,
     content_hash,
     DEFAULT_CACHE_TTL,
@@ -324,7 +327,9 @@ app = FastAPI(
     openapi_url=None,
 )
 
-app.add_middleware(_StreamSafeGZipMiddleware, minimum_size=1000, compresslevel=6)
+_GZIP_LEVEL = 6
+
+app.add_middleware(_StreamSafeGZipMiddleware, minimum_size=1000, compresslevel=_GZIP_LEVEL)
 
 
 _RATE_LIMIT_PATHS = ("/sheet", "/stream", "/metadata")
@@ -542,23 +547,50 @@ async def _validated_304(req: SheetRequest, request: Request, bg: BackgroundTask
     return Response(status_code=304, headers=_sheet_headers(if_none_match, "validated"))
 
 
+def _pack(body: bytes) -> bytes:
+    return gzip.compress(body, _GZIP_LEVEL)
+
+
+def _packed_hit(req: SheetRequest) -> tuple[bytes, str, float] | None:
+    source_hash, age = cached_state(req.url)
+    if source_hash is None or age is None or age > SERVE_STALE_TTL:
+        return None
+    etag = _display_etag(source_hash, req.artist_name)
+    packed = read_packed(req.url, etag)
+    return None if packed is None else (packed, etag, age)
+
+
+def _pack_and_store(req: SheetRequest, raw: bytes, source_hash: str, etag: str) -> bytes:
+    packed = _pack(raw)
+    store_packed(req.url, source_hash, etag, packed)
+    return packed
+
+
 # See docs/decisions.md::api.py::swr-fast-path
-async def _cached_sheet(req: SheetRequest, bg: BackgroundTasks) -> Response | None:
+async def _cached_sheet(req: SheetRequest, request: Request, bg: BackgroundTasks) -> Response | None:
     timer = PhaseTimer()
+    wants_gzip = "gzip" in request.headers.get("accept-encoding", "")
     with timer.phase("cache_read"):
-        cached = await asyncio.to_thread(get_cached_parsed_bytes, req.url, SERVE_STALE_TTL)
+        hit = await asyncio.to_thread(_packed_hit, req) if wants_gzip else None
+        cached = hit or await asyncio.to_thread(get_cached_parsed_bytes, req.url, SERVE_STALE_TTL)
     if cached is None:
         return None
-    raw, etag, age = cached
-    if req.artist_name:
-        with timer.phase("rename"):
-            raw, etag = await asyncio.to_thread(_with_display_name, raw, etag, req.artist_name)
+    body, etag, age = cached
+    if hit is None:
+        source_hash = etag
+        if req.artist_name:
+            with timer.phase("rename"):
+                body, etag = await asyncio.to_thread(_with_display_name, body, etag, req.artist_name)
+        if wants_gzip:
+            with timer.phase("pack"):
+                body = await asyncio.to_thread(_pack_and_store, req, body, source_hash, etag)
     is_stale = age > DEFAULT_CACHE_TTL
     if is_stale:
         bg.add_task(_background_revalidate, req.url)
-    return Response(
-        content=raw, media_type=_MIME_JSON, headers=_sheet_headers(etag, "stale" if is_stale else "hit", timer),
-    )
+    headers = _sheet_headers(etag, "stale" if is_stale else "hit", timer)
+    if wants_gzip:
+        headers |= {"Content-Encoding": "gzip", "Vary": "Accept, Accept-Encoding"}
+    return Response(content=body, media_type=_MIME_JSON, headers=headers)
 
 
 @app.post("/sheet", responses={
@@ -578,7 +610,7 @@ async def parse_sheet(
     except InvalidURLError as e:
         raise HTTPException(status_code=400, detail=f"Invalid URL: {e}") from e
     if use_cache:
-        cached = await _validated_304(req, request, bg) or await _cached_sheet(req, bg)
+        cached = await _validated_304(req, request, bg) or await _cached_sheet(req, request, bg)
         if cached is not None:
             return cached
 

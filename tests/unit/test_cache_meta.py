@@ -190,7 +190,8 @@ class TestDropCachedEntry:
     def test_drops_the_html_parse_and_meta(self, tmp_path):
         _set_cache(URL, "<html></html>", "T")
         _set_cached_parsed(URL, _artist())
-        assert len(self._files(tmp_path, URL)) == 3
+        fetcher.store_packed(URL, fetcher.cached_state(URL)[0], "e" * 16, b"packed")
+        assert len(self._files(tmp_path, URL)) == 4
 
         fetcher.drop_cached_entry(URL)
 
@@ -198,6 +199,13 @@ class TestDropCachedEntry:
         assert fetcher.get_cached_parsed_bytes(URL) is None
         assert fetcher.cached_state(URL)[0] is None
         assert fetcher.cached_state(URL)[1] is None
+
+    def test_a_body_packed_before_the_drop_is_not_stored_after_it(self, tmp_path):
+        _set_cached_parsed(URL, _artist())
+        source_hash = fetcher.cached_state(URL)[0]
+        fetcher.drop_cached_entry(URL)
+        fetcher.store_packed(URL, source_hash, "e" * 16, b"packed")
+        assert self._files(tmp_path, URL) == []
 
     def test_leaves_other_trackers_and_tolerates_a_missing_entry(self, tmp_path):
         _set_cached_parsed(self.OTHER, _artist("Other"))

@@ -978,13 +978,32 @@ def get_cached_parsed_bytes(
         return None
 
 
+def read_packed(url: str, etag: str) -> bytes | None:
+    try:
+        stored = (CACHE_DIR / f"{_cache_key(_entry_url(url))}.packed").read_bytes()
+    except OSError:
+        return None
+    tag = etag.encode()
+    return stored[len(tag):] if stored.startswith(tag) else None
+
+
+def store_packed(url: str, source_hash: str, etag: str, packed: bytes) -> None:
+    key = _cache_key(_entry_url(url))
+    try:
+        with _entry_lock(key):
+            if _read_meta(key).get("content_hash") == source_hash:
+                _atomic_write_bytes(CACHE_DIR / f"{key}.packed", etag.encode() + packed)
+    except OSError as e:
+        logger.warning("Packed body not stored for %s: %s", url[:80], e)
+
+
 def drop_cached_entry(url: str) -> None:
     _unlink_entry(_cache_key(_entry_url(url)))
 
 
 def _unlink_entry(key: str) -> None:
     with _entry_lock(key):
-        for suffix in (".meta.json", ".parsed.json", ".html"):
+        for suffix in (".meta.json", ".parsed.json", ".packed", ".html"):
             (CACHE_DIR / f"{key}{suffix}").unlink(missing_ok=True)
 
 
