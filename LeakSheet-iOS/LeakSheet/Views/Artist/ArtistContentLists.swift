@@ -124,7 +124,9 @@ struct FilterMenu: View {
             .frame(minWidth: Metrics.hitTarget, minHeight: Metrics.hitTarget)
             .contentShape(Rectangle())
         }
+        #if os(iOS)
         .menuActionDismissBehavior(.disabled)
+        #endif
         .accessibilityLabel("Filters")
         .accessibilityValue(activeCount == 0 ? "None" : "\(activeCount) on")
     }

@@ -9,7 +9,7 @@ struct SongFilterBar: View {
     ]
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Self.labels, id: \.filter) { filter, text in
@@ -51,7 +51,7 @@ private struct SongFilterChip: View {
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 11)
                 .frame(minHeight: 32)
                 .foregroundStyle(isOn ? Color.preferredText(on: .lsAccent, in: colorScheme) : Color.secondary)
                 .background(isOn ? Color.lsAccent : Color.lsCard, in: Capsule())

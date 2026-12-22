@@ -5,7 +5,7 @@ extension NowPlayingView {
     @ViewBuilder
     var trackInfo: some View {
         VStack(spacing: 4) {
-            Text(player.currentTrack?.name ?? "Not Playing")
+            Text("\(player.currentTrack?.name ?? "Not Playing")\(versionTag)")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(2)
@@ -15,6 +15,8 @@ extension NowPlayingView {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+
+            qualityRow
 
             if !player.error.isEmpty {
                 Text(player.error)
@@ -29,6 +31,30 @@ extension NowPlayingView {
             }
         }
         .padding(.horizontal, 24)
+    }
+
+    private var versionTag: Text {
+        guard let tag = player.currentTrack?.versionTag else { return Text(verbatim: "") }
+        return Text(verbatim: " [\(tag)]").foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var qualityRow: some View {
+        if let track = player.currentTrack {
+            HStack(spacing: 4) {
+                BadgeRowView(version: track)
+                if let format = player.streamFormat?.badge(for: track.id) {
+                    Text(format)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .overlay { Capsule().stroke(Color.lsBorder, lineWidth: 1) }
+                        .accessibilityLabel("Audio format: \(format)")
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -210,7 +236,7 @@ extension NowPlayingView {
                                 )
                             }
                         }
-                        if let link = player.currentTrack?.links?.first {
+                        if let link = player.currentTrack?.shareLink {
                             Button {
                                 Pasteboard.copy(link)
                             } label: {

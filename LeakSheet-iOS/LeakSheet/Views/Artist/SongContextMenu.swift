@@ -111,7 +111,7 @@ struct SongContextMenu: View {
         } label: {
             Label("Details", systemImage: "info.circle")
         }
-        if let link = version.links?.first {
+        if let link = version.shareLink {
             Button {
                 Pasteboard.copy(link)
             } label: {

@@ -16,12 +16,14 @@ struct QueueSheet: View {
         #endif
     }()
 
+    private var totalCount: Int { player.queue.count + player.upNext.count }
+
     var body: some View {
         Group {
             if embedded {
                 VStack(spacing: 0) {
                     HStack {
-                        Text("Queue (\(player.queue.count))")
+                        Text("Queue (\(totalCount))")
                             .font(.subheadline.weight(.semibold))
                         Spacer()
                         if !player.queue.isEmpty {
@@ -42,7 +44,7 @@ struct QueueSheet: View {
             } else {
                 NavigationStack {
                     content
-                        .navigationTitle("Queue (\(player.queue.count))")
+                        .navigationTitle("Queue (\(totalCount))")
                         #if os(iOS)
                         .toolbarTitleDisplayMode(.inline)
                         #endif
@@ -103,9 +105,8 @@ struct QueueSheet: View {
                     .font(.caption)
                     .accessibilityLabel(badge.label)
             }
-            Text(item.version.name)
+            TrackTitle(version: item.version)
                 .font(.subheadline)
-                .lineLimit(1)
         }
         Text(item.eraName.isEmpty ? item.artistName : "\(item.artistName) · \(item.eraName)")
             .font(.caption2)
@@ -179,9 +180,8 @@ struct QueueSheet: View {
                         .foregroundStyle(Color.lsAccent)
                         .accessibilityHidden(true)
                 }
-                Text(item.version.name)
+                TrackTitle(version: item.version)
                     .font(.subheadline)
-                    .lineLimit(1)
             }
             Text(item.eraName.isEmpty ? item.artistName : "\(item.artistName) · \(item.eraName)")
                 .font(.caption2)
