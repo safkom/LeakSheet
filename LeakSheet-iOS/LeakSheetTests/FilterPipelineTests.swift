@@ -112,6 +112,13 @@ struct FilterPipelineTests: FilterPipelineFixture {
         #expect(content.recentResults.first?.version.name == "Preview Only")
     }
 
+    @Test func `a version has a different row id in recents than in search`() throws {
+        let recent = try #require(compute(FilterState(recents: true)).recentResults.first { $0.song.baseName == "Plain Song" })
+        let found = try #require(compute(FilterState(query: "plain song")).searchResults.first)
+        #expect(found.version.id == recent.version.id)
+        #expect(found.id != recent.id)
+    }
+
     @Test func `recents respect bestOf`() {
         let content = compute(FilterState(bestOf: true, recents: true))
         #expect(content.recentResults.count == 1)

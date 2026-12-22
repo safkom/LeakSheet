@@ -242,6 +242,12 @@ Content branches follow the COMPUTED state (`content.state`), not the live chip
 flags — the chips flip instantly while the previous content stays up until the new
 one lands, so a branch never renders data computed for another mode.
 
+## FilterPipeline.swift::row-ids — search and recents never share a row id
+
+Both lists sit in the same `LazyVStack`, in different branches. When a version had the same id
+in both, typing a search while Recent was on kept the old row: the result carried the recents
+date and era header. The ids start with the list's name.
+
 ## ArtistView.swift::refresh-handle — nothing big reachable from pull-to-refresh
 
 SwiftUI keeps the `.refreshable` action of a tracker screen alive after the screen is popped

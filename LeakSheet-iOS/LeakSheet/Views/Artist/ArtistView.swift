@@ -135,8 +135,13 @@ private struct ArtistContentView: View {
                     .accessibilityHidden(viewModel.loadNotice == nil && lastUpdated == nil)
                 }
 
+                let showsFilterBar = viewModel.selectedTabKey == nil && !viewModel.isSearching
                 ContentTabsView(viewModel: viewModel)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, showsFilterBar ? 0 : 8)
+                if showsFilterBar {
+                    SongFilterBar(viewModel: viewModel)
+                        .padding(.top, -6)
+                }
 
                 let contentState = viewModel.content.state
                 if contentState.tabKey != nil {
