@@ -44,7 +44,7 @@ struct SongRowView: View {
         favourites.isFavourited(song: song, artistSlug: artistSlug, eraName: eraName)
     }
 
-    private var standsFor: SongVersion? { showVersionBadge ? version : nil }
+    private var standsFor: SongVersion? { showVersionBadge ? version : song.onlyShownVersion }
 
     private var title: String { song.title(standingFor: standsFor) }
 
@@ -67,7 +67,7 @@ struct SongRowView: View {
                 SongTitleLine(
                     title: title,
                     badge: badge,
-                    versionTag: showVersionBadge ? version?.versionTag : nil,
+                    versionTag: standsFor?.versionTag,
                     isPlaying: isPlaying,
                     isHeard: heard
                 )
@@ -175,7 +175,7 @@ struct SongRowView: View {
         var parts: [String] = []
         if let badge { parts.append(badge.label) }
         parts.append(title)
-        if let tag = showVersionBadge ? version?.versionTag : nil { parts.append(tag) }
+        if let tag = standsFor?.versionTag { parts.append(tag) }
         if heard { parts.append("played") }
         if let aka = akaTitle { parts.append("also known as \(aka)") }
         let shown = isSummary ? song.bestPlayableVersion : version

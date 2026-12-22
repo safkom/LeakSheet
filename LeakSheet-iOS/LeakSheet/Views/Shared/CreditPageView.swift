@@ -186,7 +186,7 @@ struct CreditPageView: View {
             }
             .buttonStyle(.plain)
             .padding(8)
-            .accessibilityLabel("Play \(credited.song.baseName)")
+            .accessibilityLabel("Play \(credited.song.title(standingFor: credited.version))")
         }
     }
     }
@@ -195,7 +195,7 @@ struct CreditPageView: View {
         let badge = credited.version.badge.flatMap(Badge.init(rawValue:))
         return VStack(alignment: .leading, spacing: 6) {
             bestCardArt(credited, profile, badge: badge)
-            Text(credited.song.baseName)
+            Text(credited.song.title(standingFor: credited.version))
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(2)
             Text([credited.version.versionTag, credited.eraName].compactMap { $0 }.joined(separator: " · "))
@@ -207,7 +207,7 @@ struct CreditPageView: View {
         .contentShape(Rectangle())
         .onTapGesture { description = payload(credited) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(credited.song.baseName), \(badge.map { "\($0.rawValue), " } ?? "")\(credited.eraName)")
+        .accessibilityLabel("\(credited.song.title(standingFor: credited.version)), \(badge.map { "\($0.rawValue), " } ?? "")\(credited.eraName)")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows details")
     }

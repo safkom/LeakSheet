@@ -69,4 +69,18 @@ struct SongFilterTests: FilterPipelineFixture {
         defaults.set("retired", forKey: SongFilter.storageKey)
         #expect(SongFilter.remembered(in: defaults) == .all)
     }
+
+    @Test(arguments: [SongFilter.bestOf, .recentBest]) @MainActor
+    func `search looks past the chips it hides, and gives them back`(filter: SongFilter) async {
+        let vm = await ArtistViewModel.make(artist: starredTracker, openingOn: filter)
+        vm.debouncedQuery = "plain a"
+        vm.applyFilters()
+        await vm.filterTask?.value
+        #expect(vm.content.searchResults.map(\.version.name) == ["Plain A"])
+        vm.debouncedQuery = ""
+        vm.applyFilters()
+        await vm.filterTask?.value
+        #expect(vm.songFilter == filter)
+        #expect(vm.shownCount == 2)
+    }
 }

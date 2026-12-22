@@ -23,6 +23,7 @@ struct MacSongList<Header: View>: View {
     let artistName: String
     let artistSlug: String
     let sourceUrl: String?
+    var rowsAreVersions = false
     var onToggleExpansion: ((String, Int) -> Void)?
     let onPlay: (SongVersion, String) -> Void
     let onShowDescription: (DescriptionSheet.Payload) -> Void
@@ -104,6 +105,7 @@ struct MacSongList<Header: View>: View {
                 song: song, version: version,
                 artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl,
                 eraName: eraName, eraArt: eraArt,
+                showVersionBadge: rowsAreVersions,
                 onPlay: { onPlay($0, eraName) },
                 onShowDescription: onShowDescription
             )

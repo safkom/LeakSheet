@@ -68,6 +68,7 @@ extension MacArtistView {
             artistName: artist.name,
             artistSlug: artist.slug,
             sourceUrl: artist.sourceUrl,
+            rowsAreVersions: viewModel.isSearching || viewModel.recents,
             onToggleExpansion: openEra == nil ? nil : { eraName, ordinal in
                 viewModel.toggleSongExpansion(eraName: eraName, ordinal: ordinal)
             },

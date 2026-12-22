@@ -34,7 +34,7 @@ struct MacSongRow: View {
     }
     private var hasMultiple: Bool { song.hasMultipleVersions }
 
-    private var standsFor: SongVersion? { showVersionBadge ? version : nil }
+    private var standsFor: SongVersion? { showVersionBadge ? version : song.onlyShownVersion }
 
     private var title: String { song.title(standingFor: standsFor) }
 
@@ -54,7 +54,7 @@ struct MacSongRow: View {
                     if isHeard {
                         HeardDot()
                     }
-                    if showVersionBadge, let tag = version?.versionTag {
+                    if let tag = standsFor?.versionTag {
                         Text("[\(tag)]")
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(.secondary)

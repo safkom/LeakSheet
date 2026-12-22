@@ -1,6 +1,10 @@
 import Foundation
 
 nonisolated extension Song {
+    var onlyShownVersion: SongVersion? {
+        versions.count == 1 && allVersions.count > 1 ? versions.first : nil
+    }
+
     func title(standingFor version: SongVersion?) -> String {
         version?.name ?? baseName
     }

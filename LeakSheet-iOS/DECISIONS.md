@@ -474,9 +474,8 @@ overlay and clipped, bounds it.
 
 ## MacArtistView.swift::flat-modes — badge filters skip the grid
 
-`isEraExpanded` returns true for EVERY era while a badge filter is active and
-`toggleEra` is a no-op, so an era grid would be a dead end there. Search, the
-badge filters and recents all render one flat cross-era list instead. Content
+A badge filter leaves a few songs per era, so a grid would cost a click for each handful.
+Search, the badge filters and recents all render one flat cross-era list instead. Content
 tabs carry `MiscEntry` values rather than songs, so they still render through the
 shared `MiscListView` accordion.
 
@@ -1317,11 +1316,16 @@ a tracker that opened on them would look half empty, with no chip on to say why.
 no Best Of songs or no leak dates opens on All, but the stored choice stays, so the next
 tracker still opens on the filter the listener uses.
 
+On iOS a search ignores Best Of. The chip row hides while searching, so a filter remembered
+from an earlier visit would report songs as missing with nothing on screen to explain it.
+macOS and tvOS keep their filters in view, so there Best Of still narrows a search.
+
 ## SongTitles.swift::own-title — a version shows the title it had in its era
 
 The owner's rule: songs change name as they evolve, and each version shows the name it had
-then. The app never swaps in the released title. A version whose name is the song's own name
-shows no second title.
+then. The app never swaps in the released title. A row that a filter cuts to one version
+stands for that version, so it shows that version's title and tag. A version whose name is
+the song's own name shows no second title.
 
 ## PlaybackTypes.swift::badge — the badge describes the file, not its history
 

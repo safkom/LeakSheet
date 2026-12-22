@@ -116,7 +116,10 @@ extension ArtistViewModel {
     // MARK: - Filter pipeline
 
     var currentFilterState: FilterState {
-        FilterState(
+        #if os(iOS)
+        let bestOf = self.bestOf && !isSearching
+        #endif
+        return FilterState(
             query: debouncedQuery.lowercased(),
             bestOf: bestOf,
             worstOf: worstOf,
