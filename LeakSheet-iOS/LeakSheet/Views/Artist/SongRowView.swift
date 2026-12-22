@@ -44,17 +44,11 @@ struct SongRowView: View {
         favourites.isFavourited(song: song, artistSlug: artistSlug, eraName: eraName)
     }
 
-    private var akaTitle: String? {
-        let ordered = version.map { [$0] + song.versions } ?? song.versions
-        for version in ordered {
-            if let alt = version.altTitles?.first(where: {
-                !$0.isEmpty && $0.caseInsensitiveCompare(song.baseName) != .orderedSame
-            }) {
-                return alt
-            }
-        }
-        return nil
-    }
+    private var standsFor: SongVersion? { showVersionBadge ? version : nil }
+
+    private var title: String { song.title(standingFor: standsFor) }
+
+    private var akaTitle: String? { song.altTitle(standingFor: standsFor, preferring: version) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -63,7 +57,7 @@ struct SongRowView: View {
                 isLoading: player.loading,
                 isPlaying: player.isPlaying,
                 canStream: canStream,
-                title: song.baseName,
+                title: title,
                 link: version?.streamableLink,
                 noPlayableLink: version?.hasOnlyUnplayableLinks ?? false,
                 play: play
@@ -71,7 +65,7 @@ struct SongRowView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 SongTitleLine(
-                    title: song.baseName,
+                    title: title,
                     badge: badge,
                     versionTag: showVersionBadge ? version?.versionTag : nil,
                     isPlaying: isPlaying,
@@ -139,7 +133,7 @@ struct SongRowView: View {
             }
             .tint(Color.lsFavourite)
             .accessibilityLabel(
-                isFavourite ? "Remove \(song.baseName) from favourites" : "Add \(song.baseName) to favourites"
+                isFavourite ? "Remove \(title) from favourites" : "Add \(title) to favourites"
             )
 
             if canStream {
@@ -147,7 +141,7 @@ struct SongRowView: View {
                     Image(systemName: "text.append")
                 }
                 .tint(.lsAccent)
-                .accessibilityLabel("Add \(song.baseName) to queue")
+                .accessibilityLabel("Add \(title) to queue")
             }
         }
         .swipeActions(edge: .leading) {
@@ -156,13 +150,13 @@ struct SongRowView: View {
                     Image(systemName: "play.fill")
                 }
                 .tint(.green)
-                .accessibilityLabel("Play \(song.baseName)")
+                .accessibilityLabel("Play \(title)")
 
                 Button(action: playNext) {
                     Image(systemName: "text.insert")
                 }
                 .tint(.orange)
-                .accessibilityLabel("Play \(song.baseName) next")
+                .accessibilityLabel("Play \(title) next")
             }
         }
         .contextMenu {
@@ -180,7 +174,7 @@ struct SongRowView: View {
     private var accessibilitySummary: String {
         var parts: [String] = []
         if let badge { parts.append(badge.label) }
-        parts.append(song.baseName)
+        parts.append(title)
         if let tag = showVersionBadge ? version?.versionTag : nil { parts.append(tag) }
         if heard { parts.append("played") }
         if let aka = akaTitle { parts.append("also known as \(aka)") }

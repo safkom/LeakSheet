@@ -34,16 +34,11 @@ struct MacSongRow: View {
     }
     private var hasMultiple: Bool { song.hasMultipleVersions }
 
-    private var akaTitle: String? {
-        for version in song.versions {
-            if let alt = version.altTitles?.first(where: {
-                !$0.isEmpty && $0.caseInsensitiveCompare(song.baseName) != .orderedSame
-            }) {
-                return alt
-            }
-        }
-        return nil
-    }
+    private var standsFor: SongVersion? { showVersionBadge ? version : nil }
+
+    private var title: String { song.title(standingFor: standsFor) }
+
+    private var akaTitle: String? { song.altTitle(standingFor: standsFor) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -52,7 +47,7 @@ struct MacSongRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(song.baseName)
+                    Text(title)
                         .font(.subheadline)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -151,13 +146,13 @@ struct MacSongRow: View {
                 }
                 .buttonStyle(.plain)
                 .help(downHost.map { "\($0) is down right now" } ?? "Play")
-                .accessibilityLabel(downHost.map { "Play \(song.baseName). \($0) is down" } ?? "Play \(song.baseName)")
+                .accessibilityLabel(downHost.map { "Play \(title). \($0) is down" } ?? "Play \(title)")
             } else if version?.hasOnlyUnplayableLinks == true {
                 Image(systemName: "play.slash")
                     .font(.caption)
                     .frame(width: Metrics.hitTarget, height: Metrics.hitTarget)
                     .help("No playable link")
-                    .accessibilityLabel("No playable link for \(song.baseName)")
+                    .accessibilityLabel("No playable link for \(title)")
             }
 
             if version != nil {
