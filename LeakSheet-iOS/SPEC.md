@@ -152,10 +152,13 @@ ContentView (NavigationStack root)
   ├── NoticeBanner         — alert/info banners (not dismissible)
   ├── ArtistStatsBar       — total / available / snippets / full HQ
   ├── .searchable()        — debounced search with filter toggles (Liquid Glass)
-  ├── FilterChips          — Best Of / Worst Of / Grails / Recents / No Snippets
   ├── Content tabs         — Released / Stems / Misc / Music Videos / Fakes …
   │                          (chips → pages; each page is EraCard accordions,
   │                          the same card the main era list uses)
+  ├── SongFilterBar        — All / Best Of / Recent / Recent + Best, and the eras grid
+  │                          (EraGridSheet). The last chip tapped is remembered
+  ├── FilterMenu           — Worst Of / Grails & Wanted / Hide Snippets, beside the
+  │                          content tabs. macOS has one chip bar for all filters
   └── ScrollView
        └── LazyVStack of EraRows (flattened: card → section → song → version)
             ├── Cover art + gradient (dominant color)

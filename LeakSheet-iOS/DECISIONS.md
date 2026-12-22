@@ -1309,3 +1309,23 @@ spell it `SwiftUI.Tab`.
 from its own serializer, resolver and grouping code. A field or rule the two sides read
 differently fails on both. `stream_links.json` lists the known differences, and a test
 pins them both ways, so closing one also fails until it is moved out of the list.
+
+## SongFilter.swift::remembered — what the app remembers about filters
+
+Only the four chips are stored. Worst Of, Grails & Wanted and Hide Snippets are for one visit:
+a tracker that opened on them would look half empty, with no chip on to say why. A tracker with
+no Best Of songs or no leak dates opens on All, but the stored choice stays, so the next
+tracker still opens on the filter the listener uses.
+
+## SongTitles.swift::own-title — a version shows the title it had in its era
+
+The owner's rule: songs change name as they evolve, and each version shows the name it had
+then. The app never swaps in the released title. A version whose name is the song's own name
+shows no second title.
+
+## PlaybackTypes.swift::badge — the badge describes the file, not its history
+
+"Lossless" means that the file that plays is FLAC, ALAC or PCM. A lossless file made from an
+MP3 gets the badge too, which is why the tracker's own quality label stands next to it. Hi-Res
+starts above 48 kHz, as in Apple Music. The badge is hidden while the format belongs to
+another track.
