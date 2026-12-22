@@ -88,7 +88,7 @@ struct MacArtistView: View {
         if let openEra, let era = viewModel.filteredEra(named: openEra) {
             return "\(Format.count(era.allSongs.count, "song")) · \(artist.name)"
         }
-        return "\(viewModel.artistStats.total.formatted()) tracks"
+        return viewModel.shownCountLabel
     }
 }
 

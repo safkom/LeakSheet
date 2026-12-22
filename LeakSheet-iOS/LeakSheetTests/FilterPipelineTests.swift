@@ -119,6 +119,25 @@ struct FilterPipelineTests: FilterPipelineFixture {
         #expect(found.id != recent.id)
     }
 
+    @Test @MainActor func `the shown count follows the filter, the search and the tab`() async {
+        let vm = ArtistViewModel(artist: starredTracker)
+        #expect(vm.shownCount == vm.artistStats.total)
+        vm.show(.bestOf)
+        await vm.filterTask?.value
+        #expect(vm.shownCount == 2)
+        vm.show(.recent)
+        await vm.filterTask?.value
+        #expect(vm.shownCount == vm.content.recentResults.count)
+        vm.debouncedQuery = "no such song"
+        vm.applyFilters()
+        await vm.filterTask?.value
+        #expect(vm.shownCount == 0)
+        vm.debouncedQuery = ""
+        vm.selectTab("gone::Tab")
+        await vm.filterTask?.value
+        #expect(vm.shownCount == vm.content.miscResults.count)
+    }
+
     @Test func `recents respect bestOf`() {
         let content = compute(FilterState(bestOf: true, recents: true))
         #expect(content.recentResults.count == 1)

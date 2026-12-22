@@ -246,9 +246,7 @@ private struct ArtistContentView: View {
         }
         .swipeActionsContainer()
         .navigationTitle(artist.name)
-        .navigationSubtitle(
-            "\(viewModel.visibleStats.total.formatted()) \(viewModel.isShowingTabEntries ? "entries" : "tracks")"
-        )
+        .navigationSubtitle(viewModel.shownCountLabel)
         #if os(iOS)
         .toolbarTitleDisplayMode(.large)
         #endif
