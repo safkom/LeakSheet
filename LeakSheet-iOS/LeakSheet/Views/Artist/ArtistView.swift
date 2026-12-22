@@ -32,7 +32,7 @@ struct ArtistView: View {
                 if let preparedVM {
                     viewModel = preparedVM
                 } else {
-                    viewModel = await ArtistViewModel.make(artist: artist)
+                    viewModel = await ArtistViewModel.make(artist: artist, openingOn: .remembered())
                 }
                 if let url = artist.sourceUrl {
                     lastUpdated = await CacheService.shared.getCachedMeta(for: url)?.timestamp

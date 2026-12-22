@@ -7,11 +7,12 @@ extension ArtistViewModel {
 
     static let coldStartArtCount = 8
 
-    static func make(artist: Artist) async -> ArtistViewModel {
+    static func make(artist: Artist, openingOn filter: SongFilter = .all) async -> ArtistViewModel {
         let precomputed = await Task.detached(priority: .userInitiated) {
             Precomputed(artist: artist)
         }.value
         let viewModel = ArtistViewModel(artist: artist, precomputed: precomputed)
+        await viewModel.open(on: filter)
         await viewModel.warmEraArt(limit: coldStartArtCount)
         return viewModel
     }

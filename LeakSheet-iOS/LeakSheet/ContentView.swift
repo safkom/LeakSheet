@@ -30,7 +30,7 @@ struct ContentView: View {
         NavigationStack(path: $path) {
             LandingView(
                 onArtistLoaded: { artist, notice in
-                    let viewModel = await ArtistViewModel.make(artist: artist)
+                    let viewModel = await ArtistViewModel.make(artist: artist, openingOn: .remembered())
                     viewModel.loadNotice = notice
                     preparedBox.value = (artist.slug, viewModel)
                     withAnimation { path.append(artist) }

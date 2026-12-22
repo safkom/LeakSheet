@@ -19,7 +19,10 @@ extension MacArtistView {
                     icon: "star.fill",
                     isActive: viewModel.bestOf,
                     tint: .filterBestOf
-                ) { viewModel.toggleBestOf() }
+                ) {
+                    viewModel.toggleBestOf()
+                    viewModel.songFilter?.remember()
+                }
                 MacFilterChip(
                     label: "Worst Of",
                     icon: "hand.thumbsdown",
@@ -37,7 +40,10 @@ extension MacArtistView {
                     icon: "clock",
                     isActive: viewModel.recents,
                     tint: .filterRecent
-                ) { viewModel.toggleRecents() }
+                ) {
+                    viewModel.toggleRecents()
+                    viewModel.songFilter?.remember()
+                }
                 MacFilterChip(
                     label: "No Snippets",
                     icon: "waveform.slash",
