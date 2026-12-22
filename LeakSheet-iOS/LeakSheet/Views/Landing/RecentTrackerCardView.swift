@@ -54,9 +54,9 @@ struct RecentTrackerCardView: View {
     }
 
     private var statLine: String {
-        var parts = ["\(entry.totalVersions.formatted()) tracks"]
+        var parts = [Format.count(entry.totalVersions, "track")]
         if entry.availableCount > 0 { parts.append("\(entry.availableCount.formatted()) available") }
-        if entry.snippetCount > 0 { parts.append("\(entry.snippetCount.formatted()) snippets") }
+        if entry.snippetCount > 0 { parts.append(Format.count(entry.snippetCount, "snippet")) }
         return parts.joined(separator: " · ")
     }
 

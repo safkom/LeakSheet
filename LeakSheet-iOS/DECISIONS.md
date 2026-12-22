@@ -157,9 +157,11 @@ wasted work.
 
 ## ArtistViewModel.swift::no-sync-rebuild — no synchronous rebuildEraRows() on toggle
 
-`isEraExpanded` treats a badge filter as "every era expanded", so rebuilding against
-the still-stale (unfiltered) `content` would briefly render every song in every era.
-`applyFilters()`'s completion rebuilds once `content` actually matches the new state.
+A toggle closes the open era at once but leaves `eraRows` alone: `content` still belongs to
+the old state, so a rebuild would flash old songs under the new filter. `applyFilters()`
+rebuilds when the new content lands, or at once when the content already matches the wanted
+state (a filter switched on and off before its list landed). When a badge filter leaves one
+matching era, that era opens by itself.
 
 ## FavouritesManager.swift::tracker-key — favourites are keyed by tracker URL
 
@@ -239,6 +241,12 @@ switching between `.clear` and a color changed the effect identity and tripped t
 Content branches follow the COMPUTED state (`content.state`), not the live chip
 flags — the chips flip instantly while the previous content stays up until the new
 one lands, so a branch never renders data computed for another mode.
+
+## FilterPipeline.swift::row-ids — search and recents never share a row id
+
+Both lists sit in the same `LazyVStack`, in different branches. When a version had the same id
+in both, typing a search while Recent was on kept the old row: the result carried the recents
+date and era header. The ids start with the list's name.
 
 ## ArtistView.swift::refresh-handle — nothing big reachable from pull-to-refresh
 
@@ -466,9 +474,8 @@ overlay and clipped, bounds it.
 
 ## MacArtistView.swift::flat-modes — badge filters skip the grid
 
-`isEraExpanded` returns true for EVERY era while a badge filter is active and
-`toggleEra` is a no-op, so an era grid would be a dead end there. Search, the
-badge filters and recents all render one flat cross-era list instead. Content
+A badge filter leaves a few songs per era, so a grid would cost a click for each handful.
+Search, the badge filters and recents all render one flat cross-era list instead. Content
 tabs carry `MiscEntry` values rather than songs, so they still render through the
 shared `MiscListView` accordion.
 
@@ -1301,3 +1308,28 @@ spell it `SwiftUI.Tab`.
 from its own serializer, resolver and grouping code. A field or rule the two sides read
 differently fails on both. `stream_links.json` lists the known differences, and a test
 pins them both ways, so closing one also fails until it is moved out of the list.
+
+## SongFilter.swift::remembered — what the app remembers about filters
+
+Only the four chips are stored. Worst Of, Grails & Wanted and Hide Snippets are for one visit:
+a tracker that opened on them would look half empty, with no chip on to say why. A tracker with
+no Best Of songs or no leak dates opens on All, but the stored choice stays, so the next
+tracker still opens on the filter the listener uses.
+
+On iOS a search ignores Best Of. The chip row hides while searching, so a filter remembered
+from an earlier visit would report songs as missing with nothing on screen to explain it.
+macOS and tvOS keep their filters in view, so there Best Of still narrows a search.
+
+## SongTitles.swift::own-title — a version shows the title it had in its era
+
+The owner's rule: songs change name as they evolve, and each version shows the name it had
+then. The app never swaps in the released title. A row that a filter cuts to one version
+stands for that version, so it shows that version's title and tag. A version whose name is
+the song's own name shows no second title.
+
+## PlaybackTypes.swift::badge — the badge describes the file, not its history
+
+"Lossless" means that the file that plays is FLAC, ALAC or PCM. A lossless file made from an
+MP3 gets the badge too, which is why the tracker's own quality label stands next to it. Hi-Res
+starts above 48 kHz, as in Apple Music. The badge is hidden while the format belongs to
+another track.

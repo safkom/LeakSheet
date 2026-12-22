@@ -45,7 +45,7 @@ extension CreditPageView {
 
     func trackTitle(_ credited: CreditProfile.Credited, isCurrent: Bool, heard: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(credited.song.baseName)
+            Text(credited.song.title(standingFor: credited.version))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isCurrent ? Color.lsAccent : .primary)
                 .lineLimit(1)

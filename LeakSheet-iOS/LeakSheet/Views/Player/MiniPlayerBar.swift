@@ -45,10 +45,8 @@ struct MiniPlayerBar: View {
                             }
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(track.name)
+                                TrackTitle(version: track)
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
                                 if !player.error.isEmpty {
                                     Text(player.error)
                                         .font(.caption2)

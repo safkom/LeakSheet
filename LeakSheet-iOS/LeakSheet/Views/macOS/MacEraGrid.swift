@@ -82,7 +82,7 @@ private struct MacEraTile: View {
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }
-                    Text("\(songCount) song\(songCount == 1 ? "" : "s")")
+                    Text(Format.count(songCount, "song"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -93,7 +93,7 @@ private struct MacEraTile: View {
         .buttonStyle(.plain)
         .animation(.easeOut(duration: 0.12), value: hovering)
         .onHover { hovering = $0 }
-        .accessibilityLabel("\(era.name), \(songCount) songs")
+        .accessibilityLabel("\(era.name), \(Format.count(songCount, "song"))")
         .accessibilityHint("Show this era's songs")
         .accessibilityActions {
             ForEach(actions) { action in Button(action.id, action: action.run) }

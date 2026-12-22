@@ -20,6 +20,22 @@ final class ArtistViewModel {
         return stats
     }
 
+    var shownCount: Int {
+        let state = content.state
+        if state.tabKey != nil { return content.miscResults.count }
+        if !state.query.isEmpty { return content.searchResults.count }
+        if state.recents { return content.recentResults.count }
+        if state == FilterState() { return artistStats.total }
+        return content.eras.reduce(0) { total, era in
+            total + era.allSongs.reduce(0) { $0 + $1.versions.count }
+        }
+    }
+
+    var shownCountLabel: String {
+        guard content.state.tabKey != nil else { return Format.count(shownCount, "track") }
+        return "\(shownCount.formatted()) \(shownCount == 1 ? "entry" : "entries")"
+    }
+
     var isShowingTabEntries: Bool {
         selectedTabKey != nil && tabStatsByKey[selectedTabKey ?? ""] != nil
     }

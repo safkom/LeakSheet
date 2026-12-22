@@ -7,11 +7,12 @@ extension ArtistViewModel {
 
     static let coldStartArtCount = 8
 
-    static func make(artist: Artist) async -> ArtistViewModel {
+    static func make(artist: Artist, openingOn filter: SongFilter = .all) async -> ArtistViewModel {
         let precomputed = await Task.detached(priority: .userInitiated) {
             Precomputed(artist: artist)
         }.value
         let viewModel = ArtistViewModel(artist: artist, precomputed: precomputed)
+        await viewModel.open(on: filter)
         await viewModel.warmEraArt(limit: coldStartArtCount)
         return viewModel
     }
@@ -114,8 +115,11 @@ extension ArtistViewModel {
 
     // MARK: - Filter pipeline
 
-    private var currentFilterState: FilterState {
-        FilterState(
+    var currentFilterState: FilterState {
+        #if os(iOS)
+        let bestOf = self.bestOf && !isSearching
+        #endif
+        return FilterState(
             query: debouncedQuery.lowercased(),
             bestOf: bestOf,
             worstOf: worstOf,
@@ -152,6 +156,7 @@ extension ArtistViewModel {
         let state = currentFilterState
         guard state != content.state else {
             isFiltering = false
+            rebuildEraRows()
             return
         }
         isFiltering = true
@@ -181,9 +186,15 @@ extension ArtistViewModel {
                 }
                 self.expandedSongs.removeAll()
                 self.resetRecentsWindow()
+                self.openOnlyMatchingEra()
                 self.rebuildEraRows()
             }
         }
+    }
+
+    private func openOnlyMatchingEra() {
+        guard expandedEra == nil, isBadgeFilterActive, content.eras.count == 1 else { return }
+        expandedEra = content.eras.first?.era.name
     }
 
     nonisolated static func filteredEraContexts(

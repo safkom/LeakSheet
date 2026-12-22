@@ -9,6 +9,15 @@ nonisolated struct StreamFormatInfo: Equatable, Sendable {
     let channels: Int?
     let indicatedBitrateBps: Double?
     let trackKey: String
+
+    func badge(for trackKey: String?) -> String? {
+        guard trackKey == self.trackKey, let codec else { return nil }
+        if ["FLAC", "ALAC", "PCM"].contains(codec) {
+            return (sampleRateHz ?? 0) > 48_000 ? "Hi-Res Lossless" : "Lossless"
+        }
+        guard let bitrate = indicatedBitrateBps, bitrate >= 1000 else { return codec }
+        return "\(codec) \(Int((bitrate / 1000).rounded()))"
+    }
 }
 
 struct QueueItem: Identifiable, Equatable, Sendable {

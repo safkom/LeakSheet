@@ -200,7 +200,15 @@ struct MacRootView: View {
             return
         }
         let notice = loader.staleNotice
-        let viewModel = await loader.preparing { await ArtistViewModel.make(artist: artist) }
+        let refreshed = forceRefresh ? uiState.tracker(artist.slug)?.viewModel : nil
+        let viewModel = await loader.preparing {
+            guard let refreshed else {
+                return await ArtistViewModel.make(artist: artist, openingOn: .remembered())
+            }
+            let fresh = await ArtistViewModel.make(artist: artist)
+            await fresh.adoptUserState(from: refreshed)
+            return fresh
+        }
         viewModel.loadNotice = notice
         uiState.store(LoadedTracker(artist: artist, viewModel: viewModel))
         if select && token == selectToken {

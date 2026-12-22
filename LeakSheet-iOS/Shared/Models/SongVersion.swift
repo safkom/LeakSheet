@@ -154,6 +154,8 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return links.first { StreamResolver.isStreamableURL($0) }
     }
 
+    var shareLink: String? { streamableLink ?? links?.first }
+
     nonisolated static let descriptiveTags = [
         "Music Video", "Tour Version", "Tour Mix", "Rehearsal", "Promotional Demo", "Sample Clearance Version",
         "EDM Remix", "Jersey Club", "Rock Style", "Deep Voice", "Freestyle"

@@ -50,7 +50,7 @@ extension SongDescriptionSheet {
             )
             Label(isFav ? "Remove from Favourites" : "Favourite", systemImage: isFav ? "heart.slash" : "heart")
         }
-        if let link = active.version.links?.first {
+        if let link = active.version.shareLink {
             Button {
                 Pasteboard.copy(link)
             } label: {

@@ -126,7 +126,7 @@ extension ArtistViewModel {
         let score: Int
         let songOrdinal: Int
 
-        var id: String { "\(era.name)::\(songOrdinal)::\(song.baseName)::\(version.id)" }
+        var id: String { "search::\(era.name)::\(songOrdinal)::\(song.baseName)::\(version.id)" }
     }
 
     nonisolated static let maxSearchResults = 500
@@ -174,7 +174,7 @@ extension ArtistViewModel {
         let timestamp: TimeInterval
         let songOrdinal: Int
 
-        var id: String { "\(era.name)::\(songOrdinal)::\(song.baseName)::\(version.id)" }
+        var id: String { "recent::\(era.name)::\(songOrdinal)::\(song.baseName)::\(version.id)" }
     }
 
     nonisolated static func computeRecentResults(artist: Artist, state: FilterState) -> [RecentResult] {

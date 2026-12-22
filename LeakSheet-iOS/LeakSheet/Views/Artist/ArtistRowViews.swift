@@ -27,6 +27,7 @@ struct EraRowView: View {
                     era: filtered.era,
                     expanded: expanded,
                     displayColors: displayColors,
+                    subtitle: Format.count(filtered.allSongs.count, "song"),
                     actions: actions,
                     onInfo: showInfo,
                     onTap: { onCardTap(filtered.era.name) },

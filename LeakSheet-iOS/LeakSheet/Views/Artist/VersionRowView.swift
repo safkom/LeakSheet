@@ -32,6 +32,8 @@ struct VersionRowView: View {
         return nil
     }
 
+    private var ownTitle: String? { song.ownTitle(of: version) }
+
     private var detail: String? {
         let parts = [version.trackLength, version.leakDate].compactMap(DisplayValue.line)
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -63,6 +65,14 @@ struct VersionRowView: View {
                         Text(label)
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(isPlaying ? Color.lsAccent : .secondary)
+                            .fixedSize()
+                    }
+                    if let ownTitle {
+                        Text(ownTitle)
+                            .font(.subheadline)
+                            .foregroundStyle(isPlaying ? Color.lsAccent : .primary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                     if let rawBadge = version.badge, let badge = Badge(rawValue: rawBadge) {
                         Text(badge.emoji)
@@ -140,6 +150,7 @@ struct VersionRowView: View {
 
     private var accessibilitySummary: String {
         var parts = ["Version \(versionLabel ?? "")"]
+        if let ownTitle { parts.append(ownTitle) }
         if let rawBadge = version.badge, let badge = Badge(rawValue: rawBadge) { parts.append(badge.label) }
         if let quality = version.quality, !quality.isEmpty { parts.append(quality) }
         if let availability = version.availableLength, !availability.isEmpty { parts.append(availability) }

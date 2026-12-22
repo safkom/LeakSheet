@@ -87,13 +87,7 @@ struct FilterMenu: View {
 
     private var activeCount: Int {
         onSongTree
-            ? [
-                viewModel.bestOf,
-                viewModel.worstOf,
-                viewModel.grails,
-                viewModel.recents,
-                viewModel.noSnippets
-            ].filter { $0 }.count
+            ? [viewModel.worstOf, viewModel.grails, viewModel.noSnippets].filter { $0 }.count
             : (viewModel.noSnippets ? 1 : 0)
     }
 
@@ -101,23 +95,15 @@ struct FilterMenu: View {
         Menu {
             if onSongTree {
                 SwiftUI.Section("Show only") {
-                    Toggle(isOn: binding(
-                        viewModel.bestOf,
-                        viewModel.toggleBestOf
-                    )) { Label("Best Of", systemImage: "star.fill") }
-                    Toggle(isOn: binding(viewModel.worstOf, viewModel.toggleWorstOf)) { Label(
+                    Toggle(isOn: binding(viewModel.worstOf, viewModel.toggleOnlyWorstOf)) { Label(
                         "Worst Of",
                         systemImage: "hand.thumbsdown"
                     ) }
-                    Toggle(isOn: binding(viewModel.grails, viewModel.toggleGrails)) { Label(
+                    Toggle(isOn: binding(viewModel.grails, viewModel.toggleOnlyGrails)) { Label(
                         "Grails & Wanted",
                         systemImage: "trophy.fill"
                     ) }
                 }
-                Toggle(isOn: binding(
-                    viewModel.recents,
-                    viewModel.toggleRecents
-                )) { Label("Recently Leaked", systemImage: "clock") }
             }
             Toggle(isOn: binding(viewModel.noSnippets, viewModel.toggleNoSnippets)) { Label(
                 "Hide Snippets",
@@ -138,6 +124,9 @@ struct FilterMenu: View {
             .frame(minWidth: Metrics.hitTarget, minHeight: Metrics.hitTarget)
             .contentShape(Rectangle())
         }
+        #if os(iOS)
+        .menuActionDismissBehavior(.disabled)
+        #endif
         .accessibilityLabel("Filters")
         .accessibilityValue(activeCount == 0 ? "None" : "\(activeCount) on")
     }
@@ -164,7 +153,7 @@ struct SearchResultsListView: View {
             ContentUnavailableView.search(text: viewModel.content.state.query)
                 .padding(.top, 40)
         } else {
-            Text("\(results.count) result\(results.count == 1 ? "" : "s")")
+            Text(Format.count(results.count, "result"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

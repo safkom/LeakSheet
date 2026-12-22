@@ -32,7 +32,7 @@ struct ArtistView: View {
                 if let preparedVM {
                     viewModel = preparedVM
                 } else {
-                    viewModel = await ArtistViewModel.make(artist: artist)
+                    viewModel = await ArtistViewModel.make(artist: artist, openingOn: .remembered())
                 }
                 if let url = artist.sourceUrl {
                     lastUpdated = await CacheService.shared.getCachedMeta(for: url)?.timestamp
@@ -71,6 +71,8 @@ private struct ArtistContentView: View {
     @State private var showStats = false
     @State private var showTimeline = false
     @State private var showLegend = false
+    @State private var showEras = false
+    @State private var scrollTarget: String?
     @State private var activeEraColor: Color?
     @State private var safariItem: SafariItem?
     @State private var embedItem: EmbedItem?
@@ -107,7 +109,27 @@ private struct ArtistContentView: View {
         }
     }
 
+    private func jump(to eraName: String) {
+        Task {
+            await viewModel.jumpToEra(eraName)
+            scrollTarget = eraName
+        }
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                .onChange(of: scrollTarget) { _, eraName in
+                    guard let eraName else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                        proxy.scrollTo(EraRow.cardID(eraName), anchor: .top)
+                    }
+                    scrollTarget = nil
+                }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 if let notices = artist.notices, !notices.isEmpty {
@@ -135,8 +157,13 @@ private struct ArtistContentView: View {
                     .accessibilityHidden(viewModel.loadNotice == nil && lastUpdated == nil)
                 }
 
+                let showsFilterBar = viewModel.selectedTabKey == nil && !viewModel.isSearching
                 ContentTabsView(viewModel: viewModel)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, showsFilterBar ? 0 : 8)
+                if showsFilterBar {
+                    SongFilterBar(viewModel: viewModel) { showEras = true }
+                        .padding(.top, -6)
+                }
 
                 let contentState = viewModel.content.state
                 if contentState.tabKey != nil {
@@ -219,9 +246,7 @@ private struct ArtistContentView: View {
         }
         .swipeActionsContainer()
         .navigationTitle(artist.name)
-        .navigationSubtitle(
-            "\(viewModel.visibleStats.total.formatted()) \(viewModel.isShowingTabEntries ? "entries" : "tracks")"
-        )
+        .navigationSubtitle(viewModel.shownCountLabel)
         #if os(iOS)
         .toolbarTitleDisplayMode(.large)
         #endif
@@ -283,6 +308,9 @@ private struct ArtistContentView: View {
         }
         .sheet(isPresented: $showLegend) {
             BadgeLegendSheet()
+        }
+        .sheet(isPresented: $showEras) {
+            EraGridSheet(viewModel: viewModel, onPick: jump)
         }
         .webSheet(item: $safariItem)
         .sheet(item: $embedItem) { item in

@@ -40,7 +40,7 @@ struct EraCardView: View {
                     era.name,
                     era.altNames?.joined(separator: ", "),
                     subtitle
-                ].compactMap { $0 }.joined(separator: ", "))
+                ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 .accessibilityActions {
                     ForEach(actions) { action in Button(action.id, action: action.run) }
