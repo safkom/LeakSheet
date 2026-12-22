@@ -55,9 +55,11 @@ nonisolated enum EraRow: Identifiable, Equatable, Sendable {
     case version(SongVersion, index: Int, song: Song, eraName: String, eraArt: String?, isLast: Bool, songOrdinal: Int)
     case eraGap(eraName: String)
 
+    static func cardID(_ eraName: String) -> String { "card::\(eraName)" }
+
     var id: String {
         switch self {
-        case .card(let filtered, _): return "card::\(filtered.era.name)"
+        case .card(let filtered, _): return Self.cardID(filtered.era.name)
         case .divider(let era): return "div::\(era)"
         case .groupHeader(let text, let era, let nth): return "grp::\(era)::\(text)::\(nth)"
         case .sectionHeader(let name, let era, let group, let nth, _):

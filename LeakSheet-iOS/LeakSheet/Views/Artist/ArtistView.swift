@@ -71,6 +71,8 @@ private struct ArtistContentView: View {
     @State private var showStats = false
     @State private var showTimeline = false
     @State private var showLegend = false
+    @State private var showEras = false
+    @State private var scrollTarget: String?
     @State private var activeEraColor: Color?
     @State private var safariItem: SafariItem?
     @State private var embedItem: EmbedItem?
@@ -107,7 +109,27 @@ private struct ArtistContentView: View {
         }
     }
 
+    private func jump(to eraName: String) {
+        Task {
+            await viewModel.jumpToEra(eraName)
+            scrollTarget = eraName
+        }
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                .onChange(of: scrollTarget) { _, eraName in
+                    guard let eraName else { return }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                        proxy.scrollTo(EraRow.cardID(eraName), anchor: .top)
+                    }
+                    scrollTarget = nil
+                }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 if let notices = artist.notices, !notices.isEmpty {
@@ -139,7 +161,7 @@ private struct ArtistContentView: View {
                 ContentTabsView(viewModel: viewModel)
                     .padding(.bottom, showsFilterBar ? 0 : 8)
                 if showsFilterBar {
-                    SongFilterBar(viewModel: viewModel)
+                    SongFilterBar(viewModel: viewModel) { showEras = true }
                         .padding(.top, -6)
                 }
 
@@ -288,6 +310,9 @@ private struct ArtistContentView: View {
         }
         .sheet(isPresented: $showLegend) {
             BadgeLegendSheet()
+        }
+        .sheet(isPresented: $showEras) {
+            EraGridSheet(viewModel: viewModel, onPick: jump)
         }
         .webSheet(item: $safariItem)
         .sheet(item: $embedItem) { item in

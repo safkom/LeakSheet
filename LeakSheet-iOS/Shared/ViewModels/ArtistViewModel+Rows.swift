@@ -16,6 +16,25 @@ extension ArtistViewModel {
         rebuildEraRows()
     }
 
+    func eraChoices() async -> [FilteredEra] {
+        var state = currentFilterState
+        state.recents = false
+        state.query = ""
+        if state == content.state { return content.eras }
+        let artist = self.artist
+        let eraStats = self.eraStatsByName
+        return await Task.detached(priority: .userInitiated) { [state] in
+            ArtistViewModel.computeContent(artist: artist, state: state, eraStats: eraStats).eras
+        }.value
+    }
+
+    func jumpToEra(_ name: String) async {
+        recents = false
+        expandedEra = name
+        applyFilters()
+        await filterTask?.value
+    }
+
     func isEraExpanded(_ name: String) -> Bool {
         expandedEra == name
     }

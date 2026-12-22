@@ -115,7 +115,7 @@ extension ArtistViewModel {
 
     // MARK: - Filter pipeline
 
-    private var currentFilterState: FilterState {
+    var currentFilterState: FilterState {
         FilterState(
             query: debouncedQuery.lowercased(),
             bestOf: bestOf,
