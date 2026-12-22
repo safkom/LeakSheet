@@ -157,9 +157,11 @@ wasted work.
 
 ## ArtistViewModel.swift::no-sync-rebuild — no synchronous rebuildEraRows() on toggle
 
-`isEraExpanded` treats a badge filter as "every era expanded", so rebuilding against
-the still-stale (unfiltered) `content` would briefly render every song in every era.
-`applyFilters()`'s completion rebuilds once `content` actually matches the new state.
+A toggle closes the open era at once but leaves `eraRows` alone: `content` still belongs to
+the old state, so a rebuild would flash old songs under the new filter. `applyFilters()`
+rebuilds when the new content lands, or at once when the content already matches the wanted
+state (a filter switched on and off before its list landed). When a badge filter leaves one
+matching era, that era opens by itself.
 
 ## FavouritesManager.swift::tracker-key — favourites are keyed by tracker URL
 

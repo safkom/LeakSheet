@@ -230,7 +230,7 @@ private struct MacEraHeaderRow: View {
                 Text(era.name)
                     .font(.title3.weight(.semibold))
                     .lineLimit(1)
-                Text("\(songCount) song\(songCount == 1 ? "" : "s")")
+                Text(Format.count(songCount, "song"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

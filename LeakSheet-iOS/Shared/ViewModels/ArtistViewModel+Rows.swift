@@ -6,20 +6,18 @@ extension ArtistViewModel {
     // MARK: - Era expand/collapse
 
     func toggleEra(_ name: String) {
-        if isBadgeFilterActive { return }
         expandedEra = expandedEra == name ? nil : name
         rebuildEraRows()
     }
 
     func openEra(_ name: String?) {
-        guard !isBadgeFilterActive, expandedEra != name else { return }
+        guard expandedEra != name else { return }
         expandedEra = name
         rebuildEraRows()
     }
 
     func isEraExpanded(_ name: String) -> Bool {
-        if isBadgeFilterActive { return true }
-        return expandedEra == name
+        expandedEra == name
     }
 
     func isSongExpanded(eraName: String, ordinal: Int) -> Bool {
@@ -43,30 +41,27 @@ extension ArtistViewModel {
     func toggleBestOf() {
         bestOf.toggle()
         if bestOf { worstOf = false; grails = false }
-        if !isBadgeFilterActive && !recents { expandedEra = nil }
+        expandedEra = nil
         applyFilters()
     }
 
     func toggleWorstOf() {
         worstOf.toggle()
         if worstOf { bestOf = false; grails = false }
-        if !isBadgeFilterActive && !recents { expandedEra = nil }
+        expandedEra = nil
         applyFilters()
     }
 
     func toggleGrails() {
         grails.toggle()
         if grails { bestOf = false; worstOf = false }
-        if !isBadgeFilterActive && !recents { expandedEra = nil }
+        expandedEra = nil
         applyFilters()
     }
 
     func toggleRecents() {
         recents.toggle()
-        if !recents {
-            if !isBadgeFilterActive { expandedEra = nil }
-            rebuildEraRows()
-        }
+        expandedEra = nil
         applyFilters()
     }
 

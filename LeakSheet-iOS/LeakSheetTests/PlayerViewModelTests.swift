@@ -17,6 +17,12 @@ struct PlayerViewModelTests {
         #expect(Format.time(.infinity) == "0:00")
         #expect(Format.time(.nan) == "0:00")
     }
+
+    @Test func `counts agree with their noun`() {
+        #expect(Format.count(1, "snippet") == "1 snippet")
+        #expect(Format.count(0, "song") == "0 songs")
+        #expect(Format.count(1204, "song") == "\(1204.formatted()) songs")
+    }
 }
 
 struct PlaybackQualityDefaultTests {

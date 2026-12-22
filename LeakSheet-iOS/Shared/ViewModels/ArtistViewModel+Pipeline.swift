@@ -152,6 +152,7 @@ extension ArtistViewModel {
         let state = currentFilterState
         guard state != content.state else {
             isFiltering = false
+            rebuildEraRows()
             return
         }
         isFiltering = true
@@ -181,9 +182,15 @@ extension ArtistViewModel {
                 }
                 self.expandedSongs.removeAll()
                 self.resetRecentsWindow()
+                self.openOnlyMatchingEra()
                 self.rebuildEraRows()
             }
         }
+    }
+
+    private func openOnlyMatchingEra() {
+        guard expandedEra == nil, isBadgeFilterActive, content.eras.count == 1 else { return }
+        expandedEra = content.eras.first?.era.name
     }
 
     nonisolated static func filteredEraContexts(

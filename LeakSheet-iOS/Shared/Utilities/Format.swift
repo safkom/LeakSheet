@@ -8,6 +8,10 @@ nonisolated enum Format {
         return "\(mins):\(String(format: "%02d", secs))"
     }
 
+    static func count(_ value: Int, _ singular: String) -> String {
+        "\(value.formatted()) \(singular)\(value == 1 ? "" : "s")"
+    }
+
     static func shortHost(_ urlString: String) -> String {
         guard let url = URL(string: urlString), let host = url.host else { return urlString }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host

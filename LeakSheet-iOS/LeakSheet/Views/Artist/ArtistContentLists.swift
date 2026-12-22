@@ -164,7 +164,7 @@ struct SearchResultsListView: View {
             ContentUnavailableView.search(text: viewModel.content.state.query)
                 .padding(.top, 40)
         } else {
-            Text("\(results.count) result\(results.count == 1 ? "" : "s")")
+            Text(Format.count(results.count, "result"))
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

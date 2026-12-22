@@ -62,6 +62,29 @@ extension FilterPipelineFixture {
         )
     }
 
+    func tracker(_ eras: [Era]) -> Artist {
+        Artist(
+            name: "Test Artist", slug: "test-artist", sourceUrl: nil, eras: eras, trackerStats: nil,
+            notices: nil, totalSongs: nil, totalVersions: nil, tabs: nil
+        )
+    }
+
+    var starredTracker: Artist {
+        func one(_ name: String, badge: String? = nil, available: String = "Full", leaked: String) -> Song {
+            song(name, versions: [version(name, badge: badge, available: available, leakDate: leaked)])
+        }
+        return tracker([
+            era("Era A", songs: [
+                one("Bright A", badge: "best", leaked: "01/10/2024"), one("Plain A", leaked: "02/10/2024")
+            ]),
+            era("Era B", songs: [
+                one("Bright B", badge: "best", leaked: "03/10/2024"),
+                one("Plain B", available: "Snippet", leaked: "04/10/2024")
+            ]),
+            era("Era C", songs: [one("Plain C", leaked: "05/10/2024")])
+        ])
+    }
+
     func compute(_ state: FilterState) -> FilteredContent {
         var stats: [String: ArtistViewModel.Stats] = [:]
         for era in artist.eras {
