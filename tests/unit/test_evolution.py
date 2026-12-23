@@ -99,9 +99,14 @@ class TestGrouping:
         found = groups([song(v(PAPER, first))], [song(v(GLASS, second, alt_titles=[PAPER]))])
         assert len(found) == joined
 
-    @pytest.mark.parametrize("tag,joined", [("V3", True), ("V4", False)])
-    def test_the_smaller_side_may_only_add_the_next_number(self, tag, joined):
-        found = groups([song(v(PAPER, "V1"), v(PAPER, "V2"))], [song(v(GLASS, tag, alt_titles=[PAPER]))])
+    @pytest.mark.parametrize("tags,joined", [
+        (["V4"], True), (["V4", "V5"], True), (["V5"], False), (["V5", "V6"], False), (["V4", "V6"], False),
+    ])
+    def test_the_smaller_side_may_continue_without_a_gap(self, tags, joined):
+        found = groups(
+            [song(v(PAPER, "V1"), v(PAPER, "V2"), v(PAPER, "V3"))],
+            [song(*(v(GLASS, tag, alt_titles=[PAPER]) for tag in tags))],
+        )
         assert len(found) == joined
 
     def test_one_title_may_skip_numbers(self):
@@ -144,6 +149,7 @@ class TestGrouping:
 
     def test_only_the_first_part_of_a_title_is_the_artist(self):
         assert len(groups([song(v("Duo - Moon - Side A", "V1"))], [song(v("Moon - Side A", "V2"))])) == 1
+        assert groups([song(v("Duo - Moon - Side A", "V1"))], [song(v("Side A", "V2"))]) == []
 
     def test_an_artist_prefix_is_the_same_title(self):
         assert groups([song(v("Duo - Paper Lantern", "V1"))], [song(v(PAPER, "V2"))]) == [

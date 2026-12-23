@@ -91,11 +91,8 @@ class _Group:
         )
 
     def continues_or_fills(self, other: _Group) -> bool:
-        if len(self.numbers) == len(other.numbers):
-            low, high = sorted((self.numbers, other.numbers), key=min)
-            return min(high) <= max(low) + 1
-        small, big = sorted((self, other), key=lambda g: len(g.numbers))
-        return max(small.numbers) <= max(big.numbers) + 1
+        big, small = sorted((self.numbers, other.numbers), key=lambda numbers: (-len(numbers), min(numbers)))
+        return small.issuperset(range(max(big) + 1, max(small)))
 
     def absorb(self, other: _Group) -> None:
         self.members += other.members

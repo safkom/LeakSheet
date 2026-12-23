@@ -2889,7 +2889,7 @@ two songs that share a title or an alt title are one song when their numbers do 
 different songs when they do. On 12 trackers (14,969 songs) this joined none of 349 pairs of different
 tracks from one album. Titles alone cannot do that: alt titles often name a song that was merged in later.
 
-A one-sided link (only one song lists the other) must also fill a gap or continue the numbers. A wrong
+A one-sided link (only one song lists the other) must also fill a gap or continue the numbers without leaving one. A wrong
 join shows two songs as one, a missed link leaves the song under "Related", so a doubtful link is refused.
 For the same reason a note that disowns a song "of the same name" blocks the match. A note that names
 another song does not: such notes are often about samples or files.
