@@ -192,8 +192,8 @@ class Song(BaseModel):
     versions: list[SongVersion] = Field(default_factory=list)
     evolution: int | None = Field(
         None,
-        description="Same number on every song that is one song under different titles or eras. "
-                    "Only valid inside one response",
+        description="Same number on every song that is one song under different titles or eras, and on "
+                    "the tab entries that belong to it. Only valid inside one response",
     )
     evolution_order: list[int] = Field(
         default_factory=list,
@@ -423,6 +423,10 @@ class MiscEntry(BaseModel):
             "Tab kind the entry came from: 'misc', 'music_videos', "
             "'released', 'best_of', 'worst_of', 'stems', or 'other'"
         ),
+    )
+    evolution: int | None = Field(
+        None,
+        description="The `evolution` of the song this entry belongs to. Only valid inside one response",
     )
 
 
