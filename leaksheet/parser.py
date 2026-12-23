@@ -807,8 +807,8 @@ def _is_collab_stub_match(stub_name: str, other_name: str) -> bool:
 
 
 def _era_names_are_related(name_a: str, name_b: str) -> bool:
-    key_a = _era_match_key(name_a)
-    key_b = _era_match_key(name_b)
+    key_a = era_match_key(name_a)
+    key_b = era_match_key(name_b)
     if not key_a or not key_b:
         return False
     if key_a == key_b:
@@ -866,9 +866,9 @@ def _merge_tagged_stubs(eras: list[Era]) -> list[Era]:
     with_songs: dict[str, Era] = {}
     for era in eras:
         if _era_song_count(era) > 0:
-            with_songs.setdefault(_era_match_key(era.name), era)
+            with_songs.setdefault(era_match_key(era.name), era)
     for empty_era in [e for e in eras if _era_song_count(e) == 0]:
-        base_key = _era_match_key(empty_era.name)
+        base_key = era_match_key(empty_era.name)
         target = with_songs.get(base_key) if base_key else None
         if target is not None:
             _transfer_era_metadata(empty_era, target)
@@ -968,7 +968,7 @@ def _normalize_unicode(text: str) -> str:
     return "".join(out)
 
 
-def _era_match_key(full_era_name: str, *, keep_discriminators: bool = False) -> str:
+def era_match_key(full_era_name: str, *, keep_discriminators: bool = False) -> str:
     key = full_era_name
     if not keep_discriminators:
         paren_idx = key.find("(")
@@ -992,7 +992,7 @@ def _era_match_key(full_era_name: str, *, keep_discriminators: bool = False) -> 
 def _era_tag_key(era_name: str) -> str:
     first = era_name.split("\n")[0]
     tags = VERSION_TAG_PATTERN.findall(first)
-    key = _era_match_key(first) if tags else ""
+    key = era_match_key(first) if tags else ""
     return " ".join([key, *(f"[{t.lower()}]" for t in tags)]) if key else ""
 
 
@@ -1295,7 +1295,7 @@ def _cell_links(cell: _Cell) -> list[str]:
 
 def _set_part_keys(parts: Iterable[str], era: Era, target: dict[str, Era]) -> None:
     for part in parts:
-        part_key = _era_match_key(part)
+        part_key = era_match_key(part)
         if part_key:
             target.setdefault(part_key, era)
 
@@ -1311,7 +1311,7 @@ def _register_era_keys(
     era_by_key: dict[str, Era],
     fallback_keys: dict[str, Era] | None = None,
 ) -> None:
-    primary = _era_match_key(era_name)
+    primary = era_match_key(era_name)
     if primary:
         era_by_key.setdefault(primary, era)
     full = _normalize_unicode(era_name).lower().strip()
@@ -1344,15 +1344,15 @@ def _exact_name_key(name: str) -> str:
 
 
 def _era_own_keys(era: Era) -> set[str]:
-    keys = {_era_match_key(era.name), _normalize_unicode(era.name).lower().strip(), _era_tag_key(era.name)}
+    keys = {era_match_key(era.name), _normalize_unicode(era.name).lower().strip(), _era_tag_key(era.name)}
     for alt in era.alt_names:
-        keys.add(_era_match_key(alt))
-        keys.update(_era_match_key(part) for part in _era_alias_parts(alt))
+        keys.add(era_match_key(alt))
+        keys.update(era_match_key(part) for part in _era_alias_parts(alt))
     for credit in era._credit_names:
-        keys.update((_era_match_key(credit), _normalize_unicode(credit).lower().strip()))
+        keys.update((era_match_key(credit), _normalize_unicode(credit).lower().strip()))
     if " / " in era.name:
         for part in era.name.split(" / "):
-            keys.update((_era_match_key(part), _era_tag_key(part)))
+            keys.update((era_match_key(part), _era_tag_key(part)))
     keys.discard("")
     return keys
 
@@ -1559,7 +1559,7 @@ def _fuzzy_row_era(
     norm: str, stripped: str, current_era: Era | None,
     era_by_key: dict[str, Era], era_by_key_fallback: dict[str, Era],
 ) -> tuple[Era | None, bool, bool]:
-    cur_key = _era_match_key(current_era.name) if current_era is not None and current_era.name else ""
+    cur_key = era_match_key(current_era.name) if current_era is not None and current_era.name else ""
     if cur_key and _fuzzy_era_match(norm, {cur_key: current_era}):
         era_by_key_fallback.setdefault(stripped, current_era)
         logger.debug("Positional fuzzy match: %r → current era %r", norm, current_era.name)
@@ -1581,7 +1581,7 @@ def _resolve_row_era(
 ) -> tuple[Era | None, bool, bool]:
     own_keys = _cached_own_keys(own_keys_cache)
     norm = _normalize_unicode(row_era).lower()
-    stripped = _era_match_key(row_era)
+    stripped = era_match_key(row_era)
     tag_key = _era_tag_key(row_era)
     own = own_keys(current_era) if current_era is not None else set()
     if norm in own or tag_key in own:
@@ -1630,7 +1630,7 @@ def _heads_tagged_era(
     own = _era_own_keys(current_era)
     if tag_key in own or tag_key in declared_keys:
         return False
-    if not _era_tag_key(current_era.name) and _era_match_key(label) in own:
+    if not _era_tag_key(current_era.name) and era_match_key(label) in own:
         return False
     return _lookahead_era_tag(rows, row_idx, col_map.get("era", 0)) == tag_key
 
@@ -1828,9 +1828,9 @@ class _SheetWalk:
         return _looks_like_era_name(row_era) or (row_era.isdigit() and self.era_value_counts[row_era] > 1)
 
     def _unknown_era_under_current(self, row: list[_Cell], row_era: str, current: Era) -> None:
-        current_key = _era_match_key(current.name) if current.name else ""
+        current_key = era_match_key(current.name) if current.name else ""
         version = _parse_song_row(row, self.col_map)
-        if current_key and _era_match_key(row_era) == current_key:
+        if current_key and era_match_key(row_era) == current_key:
             if version:
                 self._add(current, version)
             elif sum(1 for c in row if c.text.strip()) <= 3:
@@ -1848,7 +1848,7 @@ class _SheetWalk:
         stripped = row_era.strip()
         if _has_song_data(version) and not self.flat_era_mode:
             self._add(current, version)
-            self.era_by_key_fallback.setdefault(_era_match_key(row_era), current)
+            self.era_by_key_fallback.setdefault(era_match_key(row_era), current)
         elif len(stripped) <= 1 and self.era_value_counts[stripped] <= 1 and not self.flat_era_mode:
             current.sections.append(Section(name=version.name, notes=version.notes))
         else:
@@ -2130,11 +2130,11 @@ def _derived_era_name(era: Era) -> str | None:
 
 
 def _derived_era_names(eras: list[Era]) -> list[str | None]:
-    real = {_era_match_key(e.name) for e in eras if (e.name or "").strip()}
+    real = {era_match_key(e.name) for e in eras if (e.name or "").strip()}
     derived = [None if (e.name or "").strip() else _derived_era_name(e) for e in eras]
-    last = {_era_match_key(d): i for i, d in enumerate(derived) if d}
+    last = {era_match_key(d): i for i, d in enumerate(derived) if d}
     return [
-        d if d and _era_match_key(d) not in real and last[_era_match_key(d)] == i else None
+        d if d and era_match_key(d) not in real and last[era_match_key(d)] == i else None
         for i, d in enumerate(derived)
     ]
 
@@ -2628,7 +2628,7 @@ def _badge_song_index(artist: Artist) -> tuple[dict[tuple[str, str], Song], dict
     by_era_and_name: dict[tuple[str, str], Song] = {}
     by_name: dict[str, list[Song]] = {}
     for era in artist.eras:
-        era_key = _era_match_key(era.name)
+        era_key = era_match_key(era.name)
         for song in (song for section in era.sections for song in section.songs):
             _, song_name = extract_badge(song.base_name)
             song_key = song_match_key(song_name)
@@ -2649,7 +2649,7 @@ def _badge_entry_target(
     song_key = song_match_key(_identity_name(base_name, entry_tag))
     if not song_key:
         return None
-    song = by_era_and_name.get((_era_match_key(entry.era_name), song_key))
+    song = by_era_and_name.get((era_match_key(entry.era_name), song_key))
     candidates = by_name.get(song_key, [])
     if song is None and len(candidates) == 1:
         song = candidates[0]
@@ -2789,13 +2789,13 @@ def _misc_cell_text(row: list[_Cell], col_map: dict[str, int], field: str) -> st
 def _misc_known_eras(
     rows: list[list[_Cell]], header_idx: int, col_map: dict[str, int], artist_eras: Iterable[str]
 ) -> set[str]:
-    known: set[str] = {k for k in map(_era_match_key, artist_eras) if k}
+    known: set[str] = {k for k in map(era_match_key, artist_eras) if k}
     era_col = col_map.get("era", -1)
     if era_col < 0:
         return known
     for row in rows[header_idx + 1:]:
         if era_col < len(row):
-            key = _era_match_key(row[era_col].text.split("\n")[0].strip())
+            key = era_match_key(row[era_col].text.split("\n")[0].strip())
             if key:
                 known.add(key)
     return known
@@ -2882,8 +2882,8 @@ class _MiscWalk:
 
     def _named_row(self, row: list[_Cell], era_text: str, name: str) -> None:
         first_line = name.split("\n")[0].strip()
-        name_key = _era_match_key(first_line)
-        era_key = _era_match_key(era_text.split("\n")[0].strip()) if era_text else ""
+        name_key = era_match_key(first_line)
+        era_key = era_match_key(era_text.split("\n")[0].strip()) if era_text else ""
         if era_text:
             self._set_era(era_text.split("\n")[0].strip())
         entry = self._entry(row, first_line)
@@ -3008,10 +3008,10 @@ class _ArtCollector:
         if not era_name:
             return
         self.last_era_name = era_name
-        key = _era_match_key(era_name, keep_discriminators=True)
+        key = era_match_key(era_name, keep_discriminators=True)
         if not key:
             return
-        self.base_keys.setdefault(_era_match_key(era_name), key)
+        self.base_keys.setdefault(era_match_key(era_name), key)
         info = self.era_info.setdefault(key, {"cover": None, "first": None})
         if info["first"] is None:
             info["first"] = img_url
@@ -3061,10 +3061,10 @@ def art_tab_candidates(artist: Artist, art_map: dict[str, str]) -> dict[str, str
 def _era_art_candidate(era: Era, art_map: dict[str, str]) -> str | None:
     synthetic = getattr(art_map, "synthetic", frozenset())
     for name in (era.name, *era.alt_names):
-        exact = _era_match_key(name, keep_discriminators=True)
+        exact = era_match_key(name, keep_discriminators=True)
         if exact and exact in art_map:
             return art_map[exact]
-        stripped = _era_match_key(name)
+        stripped = era_match_key(name)
         if not stripped or stripped not in art_map:
             continue
         if stripped in synthetic and VERSION_TAG_PATTERN.search(name):

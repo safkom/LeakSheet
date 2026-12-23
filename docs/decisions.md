@@ -1087,7 +1087,7 @@ shape — the title names an era that OTHER rows in this tab put in their era co
 while this row does not carry that era itself.
 
 The extra safety condition: "Purple Swag (Chopped Not Slopped)" keys to its own era
-once `_era_match_key` drops the parenthetical, so it needs either no track data at
+once `era_match_key` drops the parenthetical, so it needs either no track data at
 all, or an era cell that is visibly a stats block rather than an era name — otherwise
 a real song could be misread as a header. Header rows sometimes spill their prose
 into a mapped column (Baby Keem's lands in Leak Date), which is why the stats shape
@@ -1275,7 +1275,7 @@ listed first. Found 2026-08-26 by comparing rendered era art against the tab.
 
 ## parser.py::art-version-keys — art keys keep [V1] and (2018)
 
-`_era_match_key(..., keep_discriminators=True)` preserves a version tag and a
+`era_match_key(..., keep_discriminators=True)` preserves a version tag and a
 parenthetical; the default still strips both, because song rows reference their
 era without them.
 
@@ -2786,7 +2786,7 @@ A stub's name replaces the target's when it is longer, except when the two name 
 NFKD splits `ë` into `e` plus a combining mark, and only marks on Latin bases are dropped. Marks carry meaning
 outside Latin (か/が, и/й), so those scripts keep them.
 
-## parser.py::_era_match_key — what the key drops
+## parser.py::era_match_key — what the key drops
 
 The key cuts at the first `(` glued to the previous word, drops `[V1]` tags, a trailing `*` (Travis Scott's
 features sub-section: `Rodeo*` is `Rodeo`), diacritics and punctuation (`Meet The Woo, Vol. 2` equals
