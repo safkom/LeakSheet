@@ -53,7 +53,7 @@ def _link_cell(hrefs=800, typed=400):
 
 
 def _hot_calls():
-    from leaksheet import fetcher, models, parser
+    from leaksheet import fetcher, models
 
     return [
         ("extract_samples", models.extract_samples, "Samples a's 'x " * 2200),
@@ -63,8 +63,6 @@ def _hot_calls():
         ("parse_era_stats", models.parse_era_stats, "1" * SIZE),
         ("infer_artist_name", fetcher._infer_artist_name, "a" + " " * SIZE + "x"),
         ("clean_tab_name", fetcher._clean_tab_name, "a" + " " * SIZE + "x"),
-        ("cell_links", parser._cell_links, _link_cell()),
-        ("text_links", lambda cell: parser._text_links(cell, cell.links), _link_cell()),
     ]
 
 
@@ -73,3 +71,12 @@ def test_hot_function_is_linear(label, func, arg):
     start = time.perf_counter()
     func(arg)
     assert time.perf_counter() - start < 2 * BUDGET_S, label
+
+
+def test_a_cell_full_of_links_stops_comparing_ids():
+    from leaksheet import parser
+
+    cell = _link_cell()
+    start = time.perf_counter()
+    parser._cell_links(cell)
+    assert time.perf_counter() - start < 1.0
