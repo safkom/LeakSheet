@@ -100,15 +100,14 @@ struct SongRelatedSection: View {
     }
 
     private func linkedRow(_ entry: SongPage.Entry) -> some View {
-        let count = entry.song?.allVersions.count ?? 1
-        return Button {
+        Button {
             open(entry.version, song: entry.song, eraName: entry.eraName, entry: nil)
         } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.song?.baseName ?? entry.version.titleWithoutTag)
                         .font(.subheadline)
-                    Text(count == 1 ? entry.eraName : "\(entry.eraName) · \(count) versions")
+                    Text(entry.eraName)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -119,6 +118,7 @@ struct SongRelatedSection: View {
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 8)
+            .padding(.vertical, 6)
             .frame(minHeight: Metrics.hitTarget)
             .contentShape(Rectangle())
         }

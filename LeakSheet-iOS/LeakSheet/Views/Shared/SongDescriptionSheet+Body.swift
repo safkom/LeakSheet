@@ -82,18 +82,21 @@ extension SongDescriptionSheet {
                 Button {
                     playFromBar(page)
                 } label: {
-                    Label(label, systemImage: "play.fill")
-                        .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .padding(.horizontal, 12)
-                        .foregroundStyle(Color.preferredText(on: accentColor ?? .lsAccent, in: colorScheme))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(accentColor ?? Color.lsAccent)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                    ViewThatFits(in: .horizontal) {
+                        Label(label, systemImage: "play.fill").font(.headline)
+                        Label(label, systemImage: "play.fill").font(.footnote.weight(.semibold))
+                        Label("Play evolution", systemImage: "play.fill").font(.headline)
+                    }
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .foregroundStyle(Color.preferredText(on: accentColor ?? .lsAccent, in: colorScheme))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(accentColor ?? Color.lsAccent)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(label)
             }
 
             favouriteButton

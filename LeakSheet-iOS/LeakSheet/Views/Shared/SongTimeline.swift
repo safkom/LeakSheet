@@ -117,7 +117,13 @@ private struct SongTimelineRow<Details: View>: View {
             }
             .padding(.bottom, 14)
         }
-        .background(isPlaying ? Color.lsAccent.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+        .background {
+            if isPlaying {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.lsAccent.opacity(0.08))
+                    .padding(.horizontal, -8)
+            }
+        }
     }
 
     private var marker: some View {
