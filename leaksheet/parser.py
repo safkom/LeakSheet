@@ -1086,7 +1086,7 @@ def _clean_link(url: str) -> str:
 
 
 _URL_START_RE = re.compile(r"https?://", re.I | re.A)
-_LOWER_SCHEMES = ("https://", "http://")
+_LOWER_SCHEMES = ("https://", "http://")  # NOSONAR(S5332)
 _ENCODED_WS = frozenset({"%20", "%09", "%0a", "%0d"})
 _PAYLOAD_PREV = frozenset("/=?#:&@%+")
 _ENCODED_PAYLOAD_PREV = frozenset({"%3d", "%2f", "%3f", "%26", "%3a", "%23"})
