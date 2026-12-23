@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator
+from itertools import accumulate
+from typing import Iterable, Iterator, NamedTuple
 
 from leaksheet.models import Artist, Song
 from leaksheet.parser import is_placeholder_name, song_match_key
 
-MAX_VERSION_NUMBER = 999
+type Date = tuple[int, int, int]
+
 MAX_SONGS_PER_TITLE = 100
 
 _NUMBER_RE = re.compile(r"V(\d{1,3})(?!\d)(?:\s?-\s?V?(\d{1,3})(?!\d))?")
@@ -18,6 +21,42 @@ _NOT_THE_SAME_SONG_RE = re.compile(
 )
 _UNKNOWN_TITLE_RE = re.compile(r"\W{0,3}unknown\b", re.IGNORECASE)
 _COLLABORATION_RE = re.compile(r"\sx\s", re.IGNORECASE)
+
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_NUMERIC_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)")
+_WORDED_DATE_RE = re.compile(
+    rf"\b({'|'.join(_MONTHS)})[a-z]{{0,6}}\.?,?\s{{0,3}}(?:(\d{{1,2}})(?:st|nd|rd|th)?,?\s{{1,3}})?(\d{{4}})(?!\d)",
+    re.IGNORECASE,
+)
+_YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+
+
+class _Slot(NamedTuple):
+    number: int | None
+    era: int
+    position: tuple[int, int]
+    file_date: Date | None
+    leak_date: Date | None
+
+    def order_in_era(self) -> tuple:
+        return self.era, *_dated_first(self.file_date), *_dated_first(self.leak_date), self.position
+
+
+def _dated_first(date: Date | None) -> tuple[bool, Date]:
+    return date is None, date or (0, 0, 0)
+
+
+def read_date(text: str | None) -> Date | None:
+    text = text or ""
+    if numeric := _NUMERIC_DATE_RE.search(text):
+        month, day, year = map(int, numeric.groups())
+        return (year, month, day) if 1 <= month <= 12 and 1 <= day <= 31 else (year, 0, 0)
+    if worded := _WORDED_DATE_RE.search(text):
+        name, day, year = worded.groups()
+        return int(year), _MONTHS.index(name.lower()) + 1, int(day or 0)
+    if year_only := _YEAR_RE.search(text):
+        return int(year_only[1]), 0, 0
+    return None
 
 
 @dataclass(eq=False)
@@ -77,11 +116,55 @@ def link_evolutions(artist: Artist) -> None:
         for song in era.songs:
             song.evolution, song.evolution_order = None, []
     for number, group in enumerate(evolutions):
-        place = 0
-        for entry in sorted(group.members, key=lambda e: e.position):
+        places = {slot.position: place for place, slot in enumerate(_in_order(group))}
+        for entry in group.members:
             entry.song.evolution = number
-            entry.song.evolution_order = list(range(place, place + len(entry.song.versions)))
-            place += len(entry.song.versions)
+            entry.song.evolution_order = [places[entry.position, i] for i in range(len(entry.song.versions))]
+
+
+def _in_order(group: _Group) -> list[_Slot]:
+    slots = sorted(
+        (
+            _Slot(
+                min(_numbers(v.version_tag), default=None), entry.era, (entry.position, i),
+                read_date(v.file_date), read_date(v.leak_date),
+            )
+            for entry in group.members
+            for i, v in enumerate(entry.song.versions)
+        ),
+        key=lambda s: s.position,
+    )
+    placed = sorted((s for s in slots if s.number is not None), key=lambda s: s.number)
+    rest = [s for s in slots if s.number is None]
+    if not placed or any(s.file_date for s in placed):
+        dated = sorted((s for s in rest if s.file_date), key=lambda s: s.file_date)
+        rest = [s for s in rest if not s.file_date]
+        placed = _placed_by_file_date(placed, dated)
+    return _placed_by_era(placed, sorted(rest, key=_Slot.order_in_era))
+
+
+def _placed_by_file_date(placed: list[_Slot], dated: list[_Slot]) -> list[_Slot]:
+    latest_so_far = list(accumulate((s.file_date or (0, 0, 0) for s in placed), max))
+    after_the_dated = max((i for i, s in enumerate(placed, 1) if s.file_date), default=0)
+    return _inserted(placed, [(min(bisect_right(latest_so_far, s.file_date), after_the_dated), s) for s in dated])
+
+
+def _placed_by_era(placed: list[_Slot], rest: list[_Slot]) -> list[_Slot]:
+    end_of_era = {s.era: i for i, s in enumerate(placed, 1)}
+    eras = sorted(end_of_era)
+
+    def place(slot: _Slot) -> int:
+        earlier = bisect_right(eras, slot.era)
+        return end_of_era[eras[earlier - 1]] if earlier else 0
+
+    return _inserted(placed, [(place(s), s) for s in rest])
+
+
+def _inserted(placed: list[_Slot], additions: list[tuple[int, _Slot]]) -> list[_Slot]:
+    added_before = defaultdict(list)
+    for index, slot in additions:
+        added_before[index].append(slot)
+    return [s for i in range(len(placed) + 1) for s in (*added_before[i], *placed[i:i + 1])]
 
 
 def _entries(artist: Artist) -> Iterator[_Entry]:

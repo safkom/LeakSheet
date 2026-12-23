@@ -6,7 +6,7 @@ from collections import defaultdict
 
 import pytest
 
-from leaksheet.evolution import link_evolutions
+from leaksheet.evolution import link_evolutions, read_date
 from leaksheet.models import Artist, Era, Section, Song, SongVersion
 from leaksheet.parser import song_match_key
 
@@ -216,3 +216,116 @@ class TestLimits:
         start = time.perf_counter()
         linked(songs)
         assert time.perf_counter() - start < 1.0
+
+
+def strip(*eras: list[Song]) -> list[str]:
+    placed = {}
+    for era in linked(*eras).eras:
+        for s in era.songs:
+            assert s.evolution == 0
+            for version, place in zip(s.versions, s.evolution_order, strict=True):
+                assert place not in placed
+                placed[place] = version.notes or f"{version.name} {version.version_tag}"
+    assert sorted(placed) == list(range(len(placed)))
+    return [placed[place] for place in sorted(placed)]
+
+
+def bare(label: str, **dates) -> SongVersion:
+    return v(PAPER, notes=label, **dates)
+
+
+V1, V2, V3 = "Paper Lantern V1", "Paper Lantern V2", "Paper Lantern V3"
+
+
+class TestOrder:
+    def test_songs_interleave_by_number(self):
+        assert strip([
+            song(v(PAPER, "V1", alt_titles=[TIN]), v(PAPER, "V3")), song(v(TIN, "V2", alt_titles=[PAPER])),
+        ]) == [V1, "Tin Roof V2", V3]
+
+    def test_a_range_sorts_by_its_first_number(self):
+        assert strip([song(v(PAPER, "V3"))], [song(v(PAPER, "V1-V2"))]) == ["Paper Lantern V1-V2", V3]
+
+    def test_equal_numbers_keep_sheet_order(self):
+        assert strip([song(v(PAPER, "V1", notes="first"), v(PAPER, "V1", notes="second"))], [song(v(PAPER, "V2"))]) == [
+            "first", "second", V2,
+        ]
+
+    def test_a_file_date_places_an_unnumbered_version(self):
+        assert strip(
+            [song(v(PAPER, "V1", file_date="1/1/2020"), v(PAPER, "V2", file_date="3/1/2020"))],
+            [song(bare("N", file_date="2/1/2020"))],
+        ) == [V1, "N", V2]
+
+    def test_the_newest_file_date_goes_after_the_last_dated_version(self):
+        assert strip(
+            [song(v(PAPER, "V1", file_date="1/1/2020"), bare("N", file_date="5/1/2020"))], [song(v(PAPER, "V2"))],
+        ) == [V1, "N", V2]
+
+    def test_several_dated_versions_go_in_oldest_first(self):
+        assert strip(
+            [song(v(PAPER, "V1", file_date="1/1/2020"))],
+            [song(bare("late", file_date="5/1/2020"), bare("early", file_date="2/1/2020"))],
+        ) == [V1, "early", "late"]
+
+    def test_a_late_leak_stays_in_its_era(self):
+        assert strip(
+            [song(v(PAPER, "V1"), bare("N", leak_date="1/1/2024"))], [song(v(PAPER, "V2", leak_date="1/1/2021"))],
+        ) == [V1, "N", V2]
+
+    def test_without_a_dated_number_the_era_decides(self):
+        assert strip([song(v(PAPER, "V1"), bare("N", file_date="1/1/2030"))], [song(v(PAPER, "V2"))]) == [V1, "N", V2]
+
+    def test_the_nearest_earlier_era_is_used(self):
+        assert strip(
+            [song(v(PAPER, "V1"))], [song(v(PAPER, "V2"))], [song(bare("N"))], [song(v(PAPER, "V3"))],
+        ) == [V1, V2, "N", V3]
+
+    def test_no_earlier_era_goes_first(self):
+        assert strip([song(bare("N"))], [song(v(PAPER, "V1"))]) == ["N", V1]
+
+    def test_one_era_orders_by_leak_date_then_position(self):
+        assert strip(
+            [song(
+                v(PAPER, "V1"), bare("undated"), bare("undated too"),
+                bare("March", leak_date="Mar 2021"), bare("January", leak_date="Jan 5, 2021"),
+            )],
+            [song(v(PAPER, "V2"))],
+        ) == [V1, "January", "March", "undated", "undated too", V2]
+
+    def test_one_era_puts_file_dates_before_leak_dates(self):
+        assert strip(
+            [song(v(PAPER, "V1"), bare("leaked", leak_date="2019"), bare("filed", file_date="2020"))],
+            [song(v(PAPER, "V2"))],
+        ) == [V1, "filed", "leaked", V2]
+
+    @pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="timed under mutmut")
+    def test_thousands_of_versions_stay_fast(self):
+        dates = [f"{n % 12 + 1}/{n % 28 + 1}/{2000 + n % 25}" for n in range(6000)]
+        eras = [
+            [song(*(v(PAPER, "V1", file_date=d) for d in dates))],
+            [song(*(v(PAPER, file_date=d) for d in dates), *(v(PAPER, leak_date=d) for d in dates))],
+        ]
+        start = time.perf_counter()
+        linked(*eras)
+        assert time.perf_counter() - start < 1.0
+
+    def test_only_unnumbered_versions_order_by_file_date(self):
+        assert strip(
+            [song(bare("newer", file_date="2022"))], [song(bare("older", file_date="2021"))],
+        ) == ["older", "newer"]
+
+    def test_only_unnumbered_versions_without_a_file_date_follow_their_era(self):
+        assert strip(
+            [song(bare("one", leak_date="2022"))], [song(bare("two", leak_date="2021"))], [song(bare("three"))],
+        ) == ["one", "two", "three"]
+
+
+@pytest.mark.parametrize("text,date", [
+    ("1/5/2020", (2020, 1, 5)), ("Jan 5, 2020", (2020, 1, 5)), ("January 5th, 2020", (2020, 1, 5)),
+    ("Jan 2020", (2020, 1, 0)), ("September, 2020", (2020, 9, 0)), ("2020", (2020, 0, 0)), ("25/12/2020", (2020, 0, 0)),
+    ("Sept. 9 2020", (2020, 9, 9)), ("Summer 2020", (2020, 0, 0)), ("4/2020", (2020, 0, 0)),
+    ("N/A", None), ("Info Needed", None), ("12345", None), ("", None), (None, None),
+])
+def test_read_date(text, date):
+    assert read_date(text) == date
