@@ -8,7 +8,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from leaksheet.models import Era, Section, SongVersion, extract_version_tag, version_sort_key
-from leaksheet.parser import _add_version_to_era, _Cell, _parse_song_row, _song_match_key
+from leaksheet.parser import _add_version_to_era, _Cell, _parse_song_row, song_match_key
 
 OLD_TAGS = ["V1", "v12", "V1-V3", "V2-25", "V1-V?", "V2-V??", "V5-??", "V?", "Alt", "Alt.", "Radio Mix", "Unfinished",
             "Master File", "MASTER", "CD VERSION", "Album", "Clean", "Song 2", "Demo", "Demo 7", "OG File", "Instrumental",
@@ -153,8 +153,8 @@ def test_different_descriptive_tags_are_different_songs():
 
 
 def test_the_song_key_drops_version_tags_but_keeps_descriptive_ones():
-    assert _song_match_key("Glass House [V2] [OG]") == "glass house"
-    assert _song_match_key("Glass House [Music Video] [V2]") == "glass house [music video]"
+    assert song_match_key("Glass House [V2] [OG]") == "glass house"
+    assert song_match_key("Glass House [Music Video] [V2]") == "glass house [music video]"
 
 
 def test_a_section_of_music_videos_keeps_its_rows():

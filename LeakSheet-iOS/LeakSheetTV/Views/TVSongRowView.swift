@@ -8,6 +8,7 @@ struct TVSongRowView: View {
     let eraSongs: [Song]
 
     @Environment(PlayerViewModel.self) private var player
+    @Environment(ArtistViewModel.self) private var viewModel
 
     private var primary: SongVersion? {
         song.versions.first(where: \.isStreamable) ?? song.versions.first
@@ -58,7 +59,7 @@ struct TVSongRowView: View {
             .disabled(!(primary?.isStreamable ?? false))
 
             if let payload = detailPayload {
-                NavigationLink(value: TVRoute.song(payload)) {
+                NavigationLink(value: TVRoute.song(payload, viewModel.versionStrip(for: payload))) {
                     Image(systemName: "info.circle")
                         .padding(18)
                         .contentShape(Rectangle())
@@ -103,6 +104,7 @@ struct TVVersionRowView: View {
     let artist: Artist
 
     @Environment(PlayerViewModel.self) private var player
+    @Environment(ArtistViewModel.self) private var viewModel
 
     var body: some View {
         HStack(spacing: 12) {
@@ -136,14 +138,7 @@ struct TVVersionRowView: View {
             .buttonStyle(TVRowButtonStyle())
             .disabled(!version.isStreamable)
 
-            NavigationLink(value: TVRoute.song(SongDetailPayload(
-                song: song,
-                version: version,
-                artistName: artist.name,
-                artistSlug: artist.slug,
-                eraName: eraName,
-                eraArt: eraArt
-            ))) {
+            NavigationLink(value: TVRoute.song(detailPayload, viewModel.versionStrip(for: detailPayload))) {
                 Image(systemName: "info.circle")
                     .padding(18)
                     .contentShape(Rectangle())
@@ -152,5 +147,16 @@ struct TVVersionRowView: View {
             .accessibilityLabel("Details for \(version.name)")
         }
         .padding(.horizontal, 36)
+    }
+
+    private var detailPayload: SongDetailPayload {
+        SongDetailPayload(
+            song: song,
+            version: version,
+            artistName: artist.name,
+            artistSlug: artist.slug,
+            eraName: eraName,
+            eraArt: eraArt
+        )
     }
 }

@@ -81,9 +81,8 @@ struct CrossEraIndexTests {
         )
         let refs = await MainActor.run { vm.crossEraRefs(for: payload) }
         #expect(refs.isEmpty)
-        let resolved = await MainActor.run { vm.resolvedSong(for: payload) }
-        #expect(resolved?.baseName == "???")
-        #expect(resolved?.versions.count == 1)
+        let strip = await MainActor.run { vm.versionStrip(for: payload) }
+        #expect(strip.entries.map(\.version.name) == ["???"])
     }
 
     @Test func `a payload with no song still refuses a placeholder name`() async {
@@ -134,9 +133,9 @@ struct CrossEraIndexTests {
             eraName: "War",
             eraArt: nil
         )
-        let resolved = await MainActor.run { vm.resolvedSong(for: payload) }
-        #expect(resolved?.versions.count == 2)
-        #expect(resolved?.versions.contains(where: { $0.id == filteredSong.versions[0].id }) == true)
+        let strip = await MainActor.run { vm.versionStrip(for: payload) }
+        #expect(strip.entries.count == 2)
+        #expect(strip.entries.contains { $0.version.id == filteredSong.versions[0].id })
     }
 
     @Test func `a payload without a song resolves through the version's base name`() async {
@@ -166,9 +165,8 @@ struct CrossEraIndexTests {
         let refs = await MainActor.run { vm.crossEraRefs(for: payload) }
         #expect(refs.map(\.eraName) == ["War"])
 
-        let resolved = await MainActor.run { vm.resolvedSong(for: payload) }
-        #expect(resolved?.allVersions.count == 3)
-        #expect(resolved?.baseName == "This One Here")
+        let strip = await MainActor.run { vm.versionStrip(for: payload) }
+        #expect(strip.entries.map(\.song?.baseName) == Array(repeating: "This One Here", count: 3))
     }
 
     @Test func `a badge filter narrows the row count and its expanded versions together`() async {
@@ -228,7 +226,7 @@ struct CrossEraIndexTests {
         )
         let refs = await MainActor.run { vm.crossEraRefs(for: payload) }
         #expect(refs.isEmpty)
-        let resolved = await MainActor.run { vm.resolvedSong(for: payload) }
-        #expect(resolved == nil)
+        let strip = await MainActor.run { vm.versionStrip(for: payload) }
+        #expect(strip.entries.map(\.version) == [orphan])
     }
 }

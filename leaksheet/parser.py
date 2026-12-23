@@ -1012,7 +1012,7 @@ def _folded_title(title: str) -> str:
     return " ".join(_INTRA_HYPHEN_RE.sub(" ", title.lower().translate(_PUNCT_TO_SPACE)).split())
 
 
-def _song_match_key(name: str) -> str:
+def song_match_key(name: str) -> str:
     if name.isascii() and "[" not in name:
         return _folded_title(name)
     tagless = _strip_version_tags(name)
@@ -2042,21 +2042,21 @@ def _title_index(songs: list[Song]) -> tuple[set[str], dict[str, set[str]]]:
     titles: set[str] = set()
     family_names: dict[str, set[str]] = {}
     for song in songs:
-        title_key = _song_match_key(song.base_name)
+        title_key = song_match_key(song.base_name)
         titles.add(title_key)
         names = family_names.setdefault(song.song_key or title_key, set())
         names.add(title_key)
         for version in song.versions:
-            names.update(_song_match_key(alt) for alt in version.alt_titles)
+            names.update(song_match_key(alt) for alt in version.alt_titles)
     titles.discard("")
     return titles, family_names
 
 
 def _undo_alias_collab(version: SongVersion, names: set[str]) -> None:
     parts = [p.strip() for p in (version.collaboration or "").split(", ") if p.strip()]
-    if not parts or _song_match_key(f"With {parts[0]}") not in names:
+    if not parts or song_match_key(f"With {parts[0]}") not in names:
         return
-    if not all(_song_match_key(p) in names or _song_match_key(f"With {p}") in names for p in parts[1:]):
+    if not all(song_match_key(p) in names or song_match_key(f"With {p}") in names for p in parts[1:]):
         return
     restored = [f"With {parts[0]}", *parts[1:]]
     version.alt_titles = version.alt_titles + [alt for alt in restored if alt not in version.alt_titles]
@@ -2066,10 +2066,10 @@ def _undo_alias_collab(version: SongVersion, names: set[str]) -> None:
 def _reconcile_title_misreads(eras: list[Era]) -> None:
     songs = [song for era in eras for section in era.sections for song in section.songs]
     titles, family_names = _title_index(songs)
-    titles |= {_song_match_key(n) for era in eras for n in (era.name, *(era.alt_names or []))}
+    titles |= {song_match_key(n) for era in eras for n in (era.name, *(era.alt_names or []))}
     titles.discard("")
     for song in songs:
-        names = family_names.get(song.song_key or _song_match_key(song.base_name), set())
+        names = family_names.get(song.song_key or song_match_key(song.base_name), set())
         names.discard("")
         for version in song.versions:
             if len(version.alt_titles) > 1:
@@ -2084,7 +2084,7 @@ def _rejoin_split_aliases(alts: list[str], titles: set[str]) -> list[str]:
     while i < len(alts):
         for j in range(len(alts), i + 1, -1):
             joined = ", ".join(alts[i:j])
-            if _song_match_key(joined) in titles:
+            if song_match_key(joined) in titles:
                 out.append(joined)
                 i = j
                 break
@@ -2421,7 +2421,7 @@ _PLACEHOLDER_BASE_NAMES = frozenset(
 _UNKNOWN_LABEL_RE = re.compile(r"unknown\s+\[[^\]]+\]", re.IGNORECASE)
 
 
-def _is_placeholder_name(name: str) -> bool:
+def is_placeholder_name(name: str) -> bool:
     named = strip_leading_symbols(name).strip()
     if named.endswith(" -"):
         return True
@@ -2455,8 +2455,8 @@ _ENGINEER_ALT_RE = re.compile(r"eng(?:ineer)?\b\.?\s", re.IGNORECASE)
 def _grouping_alts(version: SongVersion) -> list[str]:
     return [
         a for alt in version.alt_titles or []
-        if (a := alt.strip()) and len(_song_match_key(a)) >= 3
-        and not _CREDIT_PART_RE.match(a) and not _ENGINEER_ALT_RE.match(a) and not _is_placeholder_name(a)
+        if (a := alt.strip()) and len(song_match_key(a)) >= 3
+        and not _CREDIT_PART_RE.match(a) and not _ENGINEER_ALT_RE.match(a) and not is_placeholder_name(a)
     ]
 
 
@@ -2467,7 +2467,7 @@ def _add_placeholder_version(
     if not alts:
         era.sections[-1].songs.append(Song(base_name=base_key, versions=[version]))
         return
-    real_keys = [(id(era), _song_match_key(a)) for a in alts]
+    real_keys = [(id(era), song_match_key(a)) for a in alts]
     alt_keys = [(id(era), f"alt::{a.lower()}") for a in alts]
     song = next((song_index[k] for k in (*real_keys, *alt_keys) if k in song_index), None)
     if song is None:
@@ -2500,7 +2500,7 @@ def _join_prefixed_songs(era: Era) -> None:
         if _producer_names(song) & _producer_names(twin):
             twin.versions.extend(song.versions)
             song.versions = []
-            if _is_placeholder_name(twin.base_name):
+            if is_placeholder_name(twin.base_name):
                 twin.base_name = _PREFIX_SEP_RE.split(song.base_name.strip(), maxsplit=1)[-1]
     for sec in era.sections:
         sec.songs = [s for s in sec.songs if s.versions]
@@ -2517,25 +2517,25 @@ def _unprefixed(key: str) -> str:
 def _join_aliased_songs(era: Era) -> None:
     songs = [s for sec in era.sections for s in sec.songs]
     by_key = {s.song_key: s for s in songs if s.song_key}
-    by_alias = {_song_match_key(a): s for s in songs for v in s.versions for a in _grouping_alts(v)}
+    by_alias = {song_match_key(a): s for s in songs for v in s.versions for a in _grouping_alts(v)}
     found: dict[int, list[tuple[Song, Song, str, str]]] = {}
     for song in songs:
         base = song.base_name.strip()
         m = _PAREN_ALIAS_RE.search(base)
-        alias_key = _song_match_key(m.group(1)) if m else ""
+        alias_key = song_match_key(m.group(1)) if m else ""
         target = by_key.get(alias_key) or by_alias.get(alias_key)
         if not m or not alias_key or target is None or target is song or not song.versions or not target.versions:
             continue
         if extract_version_tag(f"[{m.group(1).strip()}]")[0] or _VARIANT_WORD_RE.search(m.group(1)):
             continue
         head = base[:m.start()].strip()
-        names = {target.song_key, *(_song_match_key(a) for v in target.versions for a in _grouping_alts(v))}
+        names = {target.song_key, *(song_match_key(a) for v in target.versions for a in _grouping_alts(v))}
         names |= {_unprefixed(n) for n in names}
-        if head and not _is_placeholder_name(head) and _unprefixed(_song_match_key(head)) not in names:
+        if head and not is_placeholder_name(head) and _unprefixed(song_match_key(head)) not in names:
             continue
         found.setdefault(id(target), []).append((song, target, head, m.group(1).strip()))
     for group in found.values():
-        heads = {_unprefixed(_song_match_key(head)) for _, _, head, _ in group}
+        heads = {_unprefixed(song_match_key(head)) for _, _, head, _ in group}
         if len(heads) > 1:
             continue
         for song, target, head, alias in group:
@@ -2558,16 +2558,16 @@ def _add_version_to_era(
         era.sections.append(Section())
     name_tag, base_name = extract_version_tag(version.name)
     base_key = base_name.strip()
-    if _is_placeholder_name(base_key):
+    if is_placeholder_name(base_key):
         _add_placeholder_version(era, version, base_key, song_index)
         return
     base_key = _identity_name(base_key, version.version_tag, name_tag)
-    song_key = _song_match_key(base_key)
+    song_key = song_match_key(base_key)
     key = (id(era), song_key or base_key)
     song = song_index.get(key)
     if song is not None:
         song.versions.append(version)
-        if _is_placeholder_name(song.base_name):
+        if is_placeholder_name(song.base_name):
             song.base_name = base_key
         return
     song = Song(base_name=base_key, song_key=song_key, versions=[version])
@@ -2610,7 +2610,7 @@ def _tag_parts(tag: str | None) -> frozenset[str]:
 
 def _version_key(version: SongVersion) -> str:
     name_tag, base = extract_version_tag(version.name)
-    return _song_match_key(_identity_name(base, version.version_tag, name_tag))
+    return song_match_key(_identity_name(base, version.version_tag, name_tag))
 
 
 def _badge_target(song: Song, entry_tag: str | None, entry_key: str = "") -> SongVersion:
@@ -2631,8 +2631,8 @@ def _badge_song_index(artist: Artist) -> tuple[dict[tuple[str, str], Song], dict
         era_key = _era_match_key(era.name)
         for song in (song for section in era.sections for song in section.songs):
             _, song_name = extract_badge(song.base_name)
-            song_key = _song_match_key(song_name)
-            if _is_placeholder_name(song_name) or not song_key:
+            song_key = song_match_key(song_name)
+            if is_placeholder_name(song_name) or not song_key:
                 continue
             for key in dict.fromkeys([song_key, *(_version_key(v) for v in song.versions)]):
                 if key:
@@ -2646,7 +2646,7 @@ def _badge_entry_target(
 ) -> tuple[Song, str | None, str] | None:
     _, entry_name = extract_badge(entry.name)
     entry_tag, base_name = extract_version_tag(entry_name)
-    song_key = _song_match_key(_identity_name(base_name, entry_tag))
+    song_key = song_match_key(_identity_name(base_name, entry_tag))
     if not song_key:
         return None
     song = by_era_and_name.get((_era_match_key(entry.era_name), song_key))

@@ -95,10 +95,10 @@ class TestCreditGroupRegexIsLinear:
 
 
 def test_match_keys_fold_typographic_quotes_and_dashes():
-    from leaksheet.parser import _era_match_key, _song_match_key
+    from leaksheet.parser import _era_match_key, song_match_key
 
-    assert _song_match_key("Don’t Stop") == _song_match_key("Don't Stop")
-    assert _song_match_key("A – B") == _song_match_key("A - B") == _song_match_key("A — B")
+    assert song_match_key("Don’t Stop") == song_match_key("Don't Stop")
+    assert song_match_key("A – B") == song_match_key("A - B") == song_match_key("A — B")
     assert _era_match_key("Don‘t Look") == _era_match_key("Don't Look")
 
 

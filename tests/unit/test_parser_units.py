@@ -1159,10 +1159,10 @@ class TestCommaAltTitles:
 class TestSongKey:
 
     def test_song_match_key_normalizes(self):
-        from leaksheet.parser import _song_match_key
-        assert _song_match_key("Café Flow!") == "cafe flow"
-        assert _song_match_key("THIS ONE HERE") == _song_match_key("This One Here")
-        assert _song_match_key("Meet The Woo, Vol. 2") == "meet the woo vol 2"
+        from leaksheet.parser import song_match_key
+        assert song_match_key("Café Flow!") == "cafe flow"
+        assert song_match_key("THIS ONE HERE") == song_match_key("This One Here")
+        assert song_match_key("Meet The Woo, Vol. 2") == "meet the woo vol 2"
 
     def test_songs_share_key_across_eras(self):
         from leaksheet.parser import parse_sheet
@@ -2925,8 +2925,8 @@ class TestNameColumnInference:
 
 
 def test_song_key_drops_the_version_tag():
-    from leaksheet.parser import _song_match_key
-    assert _song_match_key("Song [V2]") == "song"
+    from leaksheet.parser import song_match_key
+    assert song_match_key("Song [V2]") == "song"
 
 
 class TestBestWordOverlap:
@@ -3176,8 +3176,8 @@ class TestTitleMisreadRepair:
         assert real.collaboration == "Ann, ??"
 
     def test_split_aliases_rejoin_into_the_longest_known_title(self):
-        from leaksheet.parser import _rejoin_split_aliases, _song_match_key
-        titles = {_song_match_key("Alpha, Beta Gamma Delta")}
+        from leaksheet.parser import _rejoin_split_aliases, song_match_key
+        titles = {song_match_key("Alpha, Beta Gamma Delta")}
         assert _rejoin_split_aliases(["Alpha", "Beta Gamma Delta", "Extra"], titles) == [
             "Alpha, Beta Gamma Delta", "Extra",
         ]

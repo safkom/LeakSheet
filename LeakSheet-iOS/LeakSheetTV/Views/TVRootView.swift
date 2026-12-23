@@ -25,7 +25,7 @@ struct TVRootView: View {
 
 enum TVRoute: Hashable {
     case artist(Artist, notice: String? = nil)
-    case song(SongDetailPayload)
+    case song(SongDetailPayload, VersionStrip? = nil)
 
     @MainActor
     @ViewBuilder
@@ -33,8 +33,8 @@ enum TVRoute: Hashable {
         switch self {
         case .artist(let artist, let notice):
             TVArtistView(artist: artist, notice: notice)
-        case .song(let payload):
-            TVSongDetailView(payload: payload)
+        case .song(let payload, let strip):
+            TVSongDetailView(payload: payload, strip: strip ?? VersionStrip(ownVersionsOf: payload))
         }
     }
 }

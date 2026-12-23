@@ -190,6 +190,15 @@ class Song(BaseModel):
         ),
     )
     versions: list[SongVersion] = Field(default_factory=list)
+    evolution: int | None = Field(
+        None,
+        description="Same number on every song that is one song under different titles or eras. "
+                    "Only valid inside one response",
+    )
+    evolution_order: list[int] = Field(
+        default_factory=list,
+        description="Each version's place in the evolution, from 0, in the order of `versions`",
+    )
 
     @property
     def badge(self) -> Badge | None:

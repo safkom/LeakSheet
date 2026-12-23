@@ -651,7 +651,7 @@ Credit fields are split on `,` `&` `+` `/` `;` and on whole-word ` x `, case-ins
 
 ## Models.swift::placeholder-mirror — same set, same normalisation as the backend
 
-`Song.isPlaceholderName` mirrors `_is_placeholder_name` (leaksheet/parser.py): leading symbols and spaces go (a line break ends the run), a trailing ` -` is a placeholder, the text after the last ` - ` is the core, a trailing `*` and surrounding `[]` go, then the core is a name in `placeholderBaseNames`, all `?`, or `Unknown [Label]`. The set copy in `LeakSheetBatchEightTests` and the spelling table pin it; change both sides together.
+`Song.isPlaceholderName` mirrors `is_placeholder_name` (leaksheet/parser.py): leading symbols and spaces go (a line break ends the run), a trailing ` -` is a placeholder, the text after the last ` - ` is the core, a trailing `*` and surrounding `[]` go, then the core is a name in `placeholderBaseNames`, all `?`, or `Unknown [Label]`. The set copy in `LeakSheetBatchEightTests` and the spelling table pin it; change both sides together.
 
 ## FavouritesManager.swift::linkless-discriminator — telling link-less placeholders apart
 
@@ -1333,3 +1333,35 @@ the song's own name shows no second title.
 MP3 gets the badge too, which is why the tracker's own quality label stands next to it. Hi-Res
 starts above 48 kHz, as in Apple Music. The badge is hidden while the format belongs to
 another track.
+
+## ArtistViewModel+Lookup.swift::liveSong — the open tracker decides the evolution
+
+The API numbers evolutions afresh in every response. A song saved in Favourites, or a details
+page left open during a refresh, can carry an old number that now means another song. So the
+details page looks the song up in the open tracker by name, era and version, and reads the
+number there. A song kept apart from others of its name has a number of its own, which stops
+the same-title lookup from joining them again.
+
+When the saved era no longer exists, the version decides, and then the first song of that name.
+Showing every song of the name instead would mix songs that the tracker keeps apart.
+
+## ArtistViewModel+Lookup.swift::linkedRefs — namesakes lend their links
+
+A song kept apart from others of its name still shows the songs that those others link to.
+Before evolutions all of them shared one page, so without this their links would be gone from it.
+
+## VersionStrip.swift::init — an entry's id holds its place in the strip
+
+A tracker can list the same row twice, with no link and no number. Without the place both chips
+had one id, and SwiftUI drew the first one twice.
+
+## SongDescriptionSheet+Sections.swift::related — "Related" replaced "Also Known As"
+
+The second strip holds songs that the tracker links but that are not the same song: a song
+that was merged in, a sample, another song of the same name. "Also Known As" promised that
+they were one.
+
+## VersionStrip.swift::playback — Play stays with one song
+
+An evolution can hold 100 versions over many eras. Play on Apple TV lists only the versions of
+the chosen song in its era, as it did before the picker could reach other eras.

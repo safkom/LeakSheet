@@ -2,28 +2,31 @@ import SwiftUI
 
 struct TVSongDetailView: View {
     let payload: SongDetailPayload
+    let strip: VersionStrip
 
     @Environment(PlayerViewModel.self) private var player
     @Environment(FavouritesManager.self) private var favourites
 
-    @State private var selected: SongVersion
+    @State private var selected: VersionStrip.Entry
     @State private var qrItem: QRItem?
 
-    init(payload: SongDetailPayload) {
+    init(payload: SongDetailPayload, strip: VersionStrip) {
         self.payload = payload
-        _selected = State(initialValue: payload.version)
+        self.strip = strip
+        let opened = strip.entries.selected(id: nil, versionID: payload.version.id, eraName: payload.eraName)
+        _selected = State(initialValue: opened ?? VersionStrip.Entry(
+            version: payload.version, song: payload.song, eraName: payload.eraName, eraArt: payload.eraArt
+        ))
     }
 
-    private var versions: [SongVersion] {
-        payload.song?.allVersions ?? [payload.version]
-    }
+    private var version: SongVersion { selected.version }
 
     private var slug: String {
         payload.artistSlug ?? payload.artistName.slugified
     }
 
     private var isFavourite: Bool {
-        favourites.isFavouritedByVersion(selected, artistSlug: slug, eraName: payload.eraName)
+        favourites.isFavouritedByVersion(version, artistSlug: slug, eraName: selected.eraName)
     }
 
     var body: some View {
@@ -33,7 +36,7 @@ struct TVSongDetailView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     titleBlock
                     actions
-                    if versions.count > 1 { versionPicker }
+                    if strip.entries.count > 1 { versionPicker }
                     metadata
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -41,7 +44,7 @@ struct TVSongDetailView: View {
             .padding(60)
         }
         .background(Color.lsBackground)
-        .navigationTitle(payload.song?.baseName ?? payload.version.name)
+        .navigationTitle(selected.song?.baseName ?? version.name)
         .sheet(item: $qrItem) { QRCodeSheet(item: $0) }
     }
 
@@ -50,7 +53,7 @@ struct TVSongDetailView: View {
     @ViewBuilder
     private var artwork: some View {
         Group {
-            if let art = payload.eraArt,
+            if let art = selected.eraArt,
                let url = APIClient.shared.imageProxyURL(for: art, width: 640) {
                 CachedImage(url: url, maxPixelSize: 640) {
                     ArtworkPlaceholder(cornerRadius: 16)
@@ -66,54 +69,50 @@ struct TVSongDetailView: View {
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(selected.name)
+            Text(version.titleWithoutTag)
                 .font(.largeTitle.bold())
                 .lineLimit(3)
-            Text("\(payload.artistName) · \(payload.eraName)")
+            Text("\(payload.artistName) · \(selected.eraName)")
                 .font(.title3)
                 .foregroundStyle(.secondary)
-            BadgeRowView(version: selected)
-            CreditTagsView(version: selected)
+            BadgeRowView(version: version)
+            CreditTagsView(version: version)
         }
     }
 
     private var actions: some View {
         HStack(spacing: 16) {
             Button {
-                let streamable = versions.filter(\.isStreamable)
-                let items = streamable.map {
-                    PlaybackListItem(
-                        version: $0, artistName: payload.artistName, eraName: payload.eraName,
-                        artUrl: payload.eraArt ?? "", artistSlug: payload.artistSlug
-                    )
-                }
-                player.playInList(items, startAt: streamable.firstIndex(of: selected) ?? 0)
+                let playback = strip.playback(
+                    from: selected, artistName: payload.artistName, artistSlug: payload.artistSlug
+                )
+                player.playInList(playback.items, startAt: playback.start)
             } label: {
                 Label("Play", systemImage: "play.fill")
             }
-            .disabled(!selected.isStreamable)
+            .disabled(!version.isStreamable)
 
             Button {
                 player.addToQueue(
-                    selected,
+                    version,
                     artistName: payload.artistName,
-                    eraName: payload.eraName,
-                    artUrl: payload.eraArt ?? "",
+                    eraName: selected.eraName,
+                    artUrl: selected.eraArt ?? "",
                     artistSlug: payload.artistSlug ?? ""
                 )
             } label: {
                 Label("Queue", systemImage: "text.append")
             }
-            .disabled(!selected.isStreamable)
+            .disabled(!version.isStreamable)
 
             Button {
                 favourites.toggleFromVersion(
-                    version: selected,
+                    version: version,
                     artistSlug: slug,
                     artistName: payload.artistName,
                     sourceUrl: nil,
-                    eraName: payload.eraName,
-                    eraArt: payload.eraArt
+                    eraName: selected.eraName,
+                    eraArt: selected.eraArt
                 )
             } label: {
                 Label(
@@ -122,9 +121,9 @@ struct TVSongDetailView: View {
                 )
             }
 
-            if let link = selected.links?.first, let url = URL(string: link) {
+            if let link = version.links?.first, let url = URL(string: link) {
                 Button {
-                    qrItem = QRItem(url: url, title: selected.name)
+                    qrItem = QRItem(url: url, title: version.name)
                 } label: {
                     Label("Open on phone", systemImage: "qrcode")
                 }
@@ -134,52 +133,65 @@ struct TVSongDetailView: View {
     }
 
     private var versionPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Versions")
+        let showsTitles = strip.showsTitles
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(strip.heading)
                 .font(.headline)
                 .foregroundStyle(.secondary)
-            ScrollView(.horizontal) {
-                HStack(spacing: 14) {
-                    ForEach(Array(versions.enumerated()), id: \.offset) { _, version in
-                        Button {
-                            selected = version
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(version.versionTag ?? version.name)
-                                    .lineLimit(1)
-                                BadgeRowView(version: version)
-                            }
-                            .frame(width: 240, alignment: .leading)
-                            .padding(16)
-                            .background(version.id == selected.id ? Color.lsPrimary.opacity(0.25) : Color.lsCard)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .contentShape(Rectangle())
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 14) {
+                        ForEach(strip.entries) { entry in
+                            versionChip(entry, label: entry.label(showsTitle: showsTitles))
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.vertical, 6)
                 }
-                .padding(.vertical, 6)
+                .scrollClipDisabled()
+                .clipShape(Rectangle().inset(by: -24))
+                .onAppear { proxy.scrollTo(selected.id, anchor: .center) }
             }
-            .scrollClipDisabled()
             .focusSection()
         }
+    }
+
+    private func versionChip(_ entry: VersionStrip.Entry, label: VersionStrip.Entry.Label) -> some View {
+        Button {
+            selected = entry
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label.title)
+                    .lineLimit(1)
+                Text(label.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                BadgeRowView(version: entry.version)
+            }
+            .frame(width: 280, alignment: .leading)
+            .padding(16)
+            .background(entry.id == selected.id ? Color.lsPrimary.opacity(0.25) : Color.lsCard)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private var metadata: some View {
         let rows: [(String, String)] = [
-            ("Quality", selected.quality),
-            ("Available", selected.availableLength),
-            ("Length", selected.trackLength),
-            ("Leak date", selected.leakDate),
-            ("File date", selected.fileDate),
-            ("Type", selected.type)
+            ("Quality", version.quality),
+            ("Available", version.availableLength),
+            ("Length", version.trackLength),
+            ("Leak date", version.leakDate),
+            ("File date", version.fileDate),
+            ("Type", version.type)
         ].compactMap { label, value in
             guard let value = DisplayValue.known(value) else { return nil }
             return (label, value)
         }
 
-        if !rows.isEmpty || !(selected.notes ?? "").isEmpty {
+        if !rows.isEmpty || !(version.notes ?? "").isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(rows, id: \.0) { label, value in
                     HStack(alignment: .top, spacing: 20) {
@@ -191,7 +203,7 @@ struct TVSongDetailView: View {
                             .font(.callout)
                     }
                 }
-                if let notes = selected.notes, !notes.isEmpty {
+                if let notes = version.notes, !notes.isEmpty {
                     Text(notes)
                         .font(.callout)
                         .foregroundStyle(.secondary)

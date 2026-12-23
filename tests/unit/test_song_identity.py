@@ -8,7 +8,7 @@ from hypothesis import strategies as st
 
 from leaksheet import parser
 from leaksheet.models import EMOJI_TO_BADGE, Badge, Era, Section, SongVersion, extract_badge
-from leaksheet.parser import _add_version_to_era, _join_prefixed_songs, _song_match_key, parse_sheet
+from leaksheet.parser import _add_version_to_era, _join_prefixed_songs, song_match_key, parse_sheet
 from tests.conftest import read_synthetic
 
 RESIDUE = ["✨️", "⁉️", "🚮", "✂️", "💿", "🎺", "🔥", "🎵"]
@@ -19,7 +19,7 @@ BADGE_FORMS = [e for emoji in EMOJI_TO_BADGE for e in (emoji, emoji.rstrip("️"
 def test_leading_symbol_leaves_the_bare_title_and_key(symbol):
     badge, title = extract_badge(f"{symbol} Moon Tape")
     assert title == "Moon Tape"
-    assert _song_match_key(f"{symbol} Moon Tape") == _song_match_key("Moon Tape") == "moon tape"
+    assert song_match_key(f"{symbol} Moon Tape") == song_match_key("Moon Tape") == "moon tape"
     expected = {k.rstrip("️"): v for k, v in EMOJI_TO_BADGE.items()}.get(symbol.rstrip("️"))
     assert badge is expected
 
@@ -59,7 +59,7 @@ def test_placeholder_spellings_never_group_by_title(name):
 
 
 def test_a_titled_song_with_an_artist_prefix_is_not_a_placeholder():
-    assert not parser._is_placeholder_name("Nova Vale - Glass House")
+    assert not parser.is_placeholder_name("Nova Vale - Glass House")
 
 
 def test_placeholder_set_is_pinned():
@@ -101,8 +101,8 @@ def test_starred_title_stays_a_different_song():
 
 
 def test_intra_word_hyphen_folds_but_the_prefix_separator_stays():
-    assert _song_match_key("Sci-Fi") == _song_match_key("Sci Fi") == "sci fi"
-    assert _song_match_key("Nova Vale - Sci-Fi") == "nova vale - sci fi"
+    assert song_match_key("Sci-Fi") == song_match_key("Sci Fi") == "sci fi"
+    assert song_match_key("Nova Vale - Sci-Fi") == "nova vale - sci fi"
 
 
 class TestPrefixJoin:
@@ -143,7 +143,7 @@ def _assert_identity_invariants(eras):
             assert not key.endswith(" -")
             assert key.strip("\ufe0f\u200d ")
         for song in songs:
-            assert song.song_key or parser._is_placeholder_name(song.base_name) or not song.base_name.strip()
+            assert song.song_key or parser.is_placeholder_name(song.base_name) or not song.base_name.strip()
 
 
 def test_invariants_over_synthetic_fixtures():
@@ -189,8 +189,8 @@ def test_non_badge_symbol_alone_on_the_first_line_stays_the_title(symbol):
     "title,key", [("☤", "☤"), ("⁉️", "⁉"), ("😐✌️✌️", "😐✌✌"), ("★", "★"), ("👩\u200d🎤", "👩\u200d🎤")]
 )
 def test_symbol_only_title_keys_by_its_symbols_without_selectors(title, key):
-    assert _song_match_key(title) == key
-    assert _song_match_key(f"{title} [V2]") == key
+    assert song_match_key(title) == key
+    assert song_match_key(f"{title} [V2]") == key
 
 
 def test_symbol_only_versions_group_like_any_identical_title():
@@ -206,7 +206,7 @@ _SYMBOLS = st.characters(whitelist_categories=("So", "Sk"), min_codepoint=0x2000
 def test_any_leading_symbols_leave_the_bare_title(symbols, selector, title):
     lead = "".join(c + ("️" if selector else "") for c in symbols)
     assert extract_badge(f"{lead} {title}")[1] == title
-    assert _song_match_key(f"{lead} {title}") == _song_match_key(title)
+    assert song_match_key(f"{lead} {title}") == song_match_key(title)
 
 
 def test_two_placeholders_with_different_prefixes_and_one_alt_list_are_one_song():

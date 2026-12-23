@@ -23,6 +23,13 @@ nonisolated extension Song {
     }
 }
 
+nonisolated extension SongVersion {
+    var titleWithoutTag: String {
+        guard let versionTag, name.hasSuffix(" [\(versionTag)]") else { return name }
+        return String(name.dropLast(versionTag.count + 3))
+    }
+}
+
 nonisolated private extension String {
     func isSameTitle(as other: String) -> Bool {
         caseInsensitiveCompare(other) == .orderedSame

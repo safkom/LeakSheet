@@ -2550,7 +2550,7 @@ The map is separate so these tabs' quirks (`Media Length`, `Streaming`) never pe
 Carti's Released tab has both `Rel. Era` and `Rec. Era`: the first in header order (release era) wins.
 BPM, Key and Made By / Creator have no `MiscEntry` field and are dropped on purpose.
 
-## parser.py::_is_placeholder_name — unknown tracks never group by title
+## parser.py::is_placeholder_name — unknown tracks never group by title
 
 A title is a placeholder once decoration is gone: leading symbols, a trailing `*`, the
 surrounding `[]`, an `Artist - ` prefix, or a missing title (`Artist -`). The set is
@@ -2791,7 +2791,7 @@ outside Latin (か/が, и/й), so those scripts keep them.
 The key cuts at the first `(` glued to the previous word, drops `[V1]` tags, a trailing `*` (Travis Scott's
 features sub-section: `Rodeo*` is `Rodeo`), diacritics and punctuation (`Meet The Woo, Vol. 2` equals
 `Meet The Woo Vol 2`, `AT.LONG.LAST.A$AP` equals `AT LONG LAST A$AP`). A name that is only a parenthetical uses
-the text inside. `_song_match_key` runs the same recipe, except that a title of only symbols is keyed by
+the text inside. `song_match_key` runs the same recipe, except that a title of only symbols is keyed by
 them: NFKD would turn `⁉` into `!?`.
 
 ## parser.py::_fuzzy_era_match — shared credit prefix and the cache
@@ -2881,6 +2881,48 @@ client can show the era as still running; mid-text it stays dropped. A line made
 even run of four or more paren groups is split into `(date) (event)` pairs; an odd run keeps
 the old reading (the rest is one event). `parse_era_stats` maps `N Partials` and
 `N Partials / Cut` like the singular forms.
+
+## evolution.py::link_evolutions — version numbers decide, titles only suggest
+
+A tracker numbers the versions of a song from its first idea to its release, across titles and eras. So
+two songs that share a title or an alt title are one song when their numbers do not overlap, and
+different songs when they do. On 12 trackers (14,969 songs) this joined none of 349 pairs of different
+tracks from one album. Titles alone cannot do that: alt titles often name a song that was merged in later.
+
+A one-sided link (only one song lists the other) must also fill a gap or continue the numbers without leaving one. A wrong
+join shows two songs as one, a missed link leaves the song under "Related", so a doubtful link is refused.
+For the same reason a note that disowns a song "of the same name" blocks the match. A note that names
+another song does not: such notes are often about samples or files.
+
+A song that shares its title but was kept apart gets an id of its own. Without it the app would fall back
+to its same-title lookup and join the two again.
+
+Ids have meaning inside one response only. `WIRE_VERSION` did not change, because an added field is
+optional to every app and entries already in the cache are replaced at their next refresh.
+
+## evolution.py::_in_order — the leak date never moves a version out of its era
+
+A version without a number is placed by its file date, then its leak date, then its row. Compared with the
+version numbers of neighbouring versions, file dates are out of order 2% of the time and leak dates 34%:
+early demos often leak last. So the leak date only orders versions inside one era.
+
+## evolution.py::_with_demos_in_song_order — a demo's own number beats its date
+
+"Demo 1" and "Demo 2" have no version number, so dates place them. Trackers often date only some demos,
+which put them in an order like 4, 1, 3, 2. The dates still choose the places; the demos of one song fill
+those places in their own order.
+
+## evolution.py::MAX_SONGS_PER_TITLE — a title on every row links nothing
+
+Every pair of songs with one title is compared, so a sheet with one title on thousands of rows would cost
+millions of comparisons. The most songs that shared a title in 12 trackers was 18. `_NUMBER_RE` reads at
+most three digits for a similar reason: `V1-V999999999` must not build a set of a billion numbers. The
+highest real number was 395.
+
+## models.py::Song.evolution_order — the order is on the song, not on the version
+
+The apps compare whole versions to find the playing track again after a refresh. On the version, one new
+leak would shift the order of every later version and none of them would match.
 
 ## .gitlab-ci.yml::dependency-audit — one skipped CVE until Pillow 13.1.0
 
