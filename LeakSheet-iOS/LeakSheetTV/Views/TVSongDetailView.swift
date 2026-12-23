@@ -148,6 +148,7 @@ struct TVSongDetailView: View {
                     .padding(.vertical, 6)
                 }
                 .scrollClipDisabled()
+                .clipShape(Rectangle().inset(by: -24))
                 .onAppear { proxy.scrollTo(selected.id, anchor: .center) }
             }
             .focusSection()
