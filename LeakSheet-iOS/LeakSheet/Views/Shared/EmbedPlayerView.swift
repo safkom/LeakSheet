@@ -9,6 +9,14 @@ struct EmbedItem: Identifiable {
     var id: String { originalURL.absoluteString }
 }
 
+extension EmbedItem {
+    init?(_ link: MiscLink) {
+        guard link.kind == .embed, let url = URL(string: link.url),
+              let embedURL = MiscLinkClassifier.embedURL(for: link.url) else { return nil }
+        self.init(originalURL: url, embedURL: embedURL, title: link.label)
+    }
+}
+
 struct EmbedPlayerView: View {
     let item: EmbedItem
     @Environment(\.dismiss) private var dismiss

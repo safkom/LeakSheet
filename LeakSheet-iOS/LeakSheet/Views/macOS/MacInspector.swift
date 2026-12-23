@@ -23,7 +23,7 @@ struct MacInspector: View {
                 switch uiState.inspectorTab {
                 case .details:
                     if let payload = uiState.selectedSong {
-                        SongDescriptionSheet(payload: payload, embedded: true)
+                        SongDescriptionSheet(payload: payload, presentation: .inspector)
                             .environment(artistVM)
                             .id(payload.id)
                     } else {

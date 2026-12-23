@@ -156,8 +156,7 @@ struct SongEvolutionTests {
         )
         let viewModel = ArtistViewModel(artist: twins)
         let opened = payload("Paper Lantern", in: "Era A", of: twins)
-        let related = viewModel.relatedVersions(for: payload("Tin Roof", in: "Era B", of: twins))
-        for entries in [viewModel.versionStrip(for: opened).entries, VersionStrip(ownVersionsOf: opened).entries, related] {
+        for entries in [viewModel.versionStrip(for: opened).entries, VersionStrip(ownVersionsOf: opened).entries] {
             #expect(entries.count == 2)
             #expect(Set(entries.map(\.id)).count == 2)
             let versionID = opened.version.id

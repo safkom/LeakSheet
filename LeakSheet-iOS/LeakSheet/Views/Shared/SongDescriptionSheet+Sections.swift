@@ -1,93 +1,6 @@
 import SwiftUI
 
 extension SongDescriptionSheet {
-    // MARK: - Version picker
-
-    @ViewBuilder
-    var versionPicker: some View {
-        let strip = strip
-        let linked = linkedVersions
-        if strip.entries.count > 1 || !linked.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                if strip.entries.count > 1 {
-                    chipRow(title: strip.heading, entries: strip.entries, showsTitle: strip.showsTitles)
-                }
-                if !linked.isEmpty {
-                    chipRow(title: "Related", entries: linked, showsTitle: true)
-                }
-            }
-        }
-    }
-
-    private func chipRow(
-        title: String, entries: [ArtistViewModel.CrossEraVersion], showsTitle: Bool
-    ) -> some View {
-        let selected = entries.selected(id: active.entryID, versionID: activeBaseID, eraName: active.eraName)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(entries) { entry in
-                            versionChip(entry, showsTitle: showsTitle, isSelected: entry.id == selected?.id)
-                                .id(entry.id)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .onAppear {
-                    guard let selected else { return }
-                    proxy.scrollTo(selected.id, anchor: .center)
-                }
-            }
-        }
-    }
-
-    private func versionChip(
-        _ entry: ArtistViewModel.CrossEraVersion, showsTitle: Bool, isSelected: Bool
-    ) -> some View {
-        let label = entry.label(showsTitle: showsTitle)
-        return Button {
-            Haptics.light()
-            active = ActiveVersion(
-                version: entry.version, song: entry.song,
-                eraName: entry.eraName, eraArt: entry.eraArt, entryID: entry.id
-            )
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Text(label.title)
-                        .font(.caption.weight(.bold))
-                        .lineLimit(1)
-                    if let rawBadge = entry.version.badge, let badge = Badge(rawValue: rawBadge) {
-                        Text(badge.emoji)
-                            .font(.caption2)
-                            .accessibilityLabel(badge.label)
-                    }
-                }
-                Text(label.detail)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                BadgeRowView(version: entry.version)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(minWidth: 96, alignment: .leading)
-            .background(isSelected ? (accentColor ?? .lsAccent).opacity(0.22) : Color.lsCard)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(isSelected ? (accentColor ?? .lsAccent) : .clear, lineWidth: 1.5)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .rowHoverHighlight()
-    }
-
     // MARK: - Credits section
 
     @ViewBuilder
@@ -159,7 +72,7 @@ extension SongDescriptionSheet {
         ) {
             CreditNameLink(
                 ref: CreditRef(key: key, role: role), text: name,
-                spokenLabel: "\(name), open page", pushes: !embedded,
+                spokenLabel: "\(name), open page", pushes: presentation != .inspector,
                 onOpen: { creditSheet = $0 }
             )
         } else {
@@ -167,18 +80,15 @@ extension SongDescriptionSheet {
         }
     }
 
-    // MARK: - Detail grid
+    // MARK: - Dates
 
-    var detailGrid: some View {
+    var dates: some View {
         InfoGrid(items: [
-            ("Version", active.version.versionTag),
             ("Duration", active.version.trackLength),
             ("File Date", active.version.fileDate),
             ("Leak Date", active.version.leakDate),
             ("Preview Date", active.version.previewDate),
-            ("Type", active.version.type),
-            ("Recording", active.version.dateOfRecording),
-            ("Recorded At", active.version.recordingLocation)
+            ("Recording", active.version.dateOfRecording)
         ])
     }
 

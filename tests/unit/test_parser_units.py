@@ -18,7 +18,7 @@ from leaksheet.models import (
     extract_version_tag,
     parse_song_credits,
 )
-from leaksheet.parser import _Cell, _era_match_key, detect_columns, extract_table
+from leaksheet.parser import _Cell, era_match_key, detect_columns, extract_table
 from scripts.tools.local_trackers import parse_file
 from tests.conftest import table
 
@@ -122,26 +122,26 @@ class TestExtractVersionTag:
 
 class TestEraMatchKey:
     def test_strips_parenthetical(self):
-        assert _era_match_key("Before Baby Keem(as Hykeem Carter)") == "before baby keem"
+        assert era_match_key("Before Baby Keem(as Hykeem Carter)") == "before baby keem"
 
     def test_no_parens(self):
-        assert _era_match_key("THC: The High Chronical$") == "thc the high chronical$"
+        assert era_match_key("THC: The High Chronical$") == "thc the high chronical$"
 
     def test_parens_with_space(self):
-        assert "whole lotta red" in _era_match_key("Whole Lotta Red (Deluxe)")
+        assert "whole lotta red" in era_match_key("Whole Lotta Red (Deluxe)")
 
     def test_case_insensitive(self):
-        assert _era_match_key("Ca$ino(Child With Wolves)") == "ca$ino"
+        assert era_match_key("Ca$ino(Child With Wolves)") == "ca$ino"
 
     def test_strips_version_tag(self):
-        assert _era_match_key("Tu Pimp A Caterpillar [V1](early version)") == "tu pimp a caterpillar"
-        assert _era_match_key("To Pimp A Butterfly [V2](studio)") == "to pimp a butterfly"
+        assert era_match_key("Tu Pimp A Caterpillar [V1](early version)") == "tu pimp a caterpillar"
+        assert era_match_key("To Pimp A Butterfly [V2](studio)") == "to pimp a butterfly"
 
     def test_purely_parenthetical(self):
-        assert _era_match_key("(Mollyworld, Balaclava Era)") == "mollyworld balaclava era"
+        assert era_match_key("(Mollyworld, Balaclava Era)") == "mollyworld balaclava era"
 
     def test_empty_name(self):
-        assert _era_match_key("") == ""
+        assert era_match_key("") == ""
 
 
 class TestFetcherHelpers:
@@ -1612,8 +1612,8 @@ class TestNoSilentRowLossOnAutoCreate:
 class TestFuzzyEraMatch:
     def _eras(self, *names):
         from leaksheet.models import Era
-        from leaksheet.parser import _era_match_key
-        return {_era_match_key(n): Era(name=n) for n in names}
+        from leaksheet.parser import era_match_key
+        return {era_match_key(n): Era(name=n) for n in names}
 
     def test_collab_variant_matches(self):
         from leaksheet.parser import _fuzzy_era_match
@@ -2542,14 +2542,14 @@ def test_tagged_stub_merge_keys_each_era_once(monkeypatch):
 
     eras = [era for i in range(200) for era in (Era(name=f"Name{i} [V2]"), full(f"Name{i}"))]
     calls = 0
-    real = parser._era_match_key
+    real = parser.era_match_key
 
     def counting(name, **kwargs):
         nonlocal calls
         calls += 1
         return real(name, **kwargs)
 
-    monkeypatch.setattr(parser, "_era_match_key", counting)
+    monkeypatch.setattr(parser, "era_match_key", counting)
     merged = parser._merge_tagged_stubs(eras)
     assert len(merged) == 200 and all(e.sections for e in merged)
     assert calls <= 2 * len(eras)
@@ -2741,14 +2741,14 @@ class TestMiscHelpers:
         assert _misc_cell_text(row, {}, "notes") == ""
 
     def test_known_eras_come_from_the_era_column_of_the_rows_after_the_header(self):
-        from leaksheet.parser import _era_match_key, _misc_known_eras
+        from leaksheet.parser import era_match_key, _misc_known_eras
         rows = _misc_rows(["Era", "Name"], ["First Era\nsub", "a"], ["Second Era"], ["", "b"])
         known = _misc_known_eras(rows, 0, {"era": 0, "name": 1}, ["Main Era"])
-        assert known == {_era_match_key(n) for n in ("First Era", "Second Era", "Main Era")}
+        assert known == {era_match_key(n) for n in ("First Era", "Second Era", "Main Era")}
         assert _misc_known_eras(rows, 0, {"name": 1}, []) == set()
         assert _misc_known_eras(_misc_rows(["x", "Era"], ["short"], ["y", "Era One"]), 0, {"era": 1}, []) == {
-            _era_match_key("Era One")}
-        assert _misc_known_eras(_misc_rows(["Era", "x"], ["Era One"]), 0, {"era": 0}, []) == {_era_match_key("Era One")}
+            era_match_key("Era One")}
+        assert _misc_known_eras(_misc_rows(["Era", "x"], ["Era One"]), 0, {"era": 0}, []) == {era_match_key("Era One")}
 
     def test_links_come_from_the_links_column_only(self):
         from leaksheet.parser import _Cell, _misc_links
@@ -3583,7 +3583,7 @@ class TestEraMatchKeyEdges:
         ("Orchard X", "orchard x"),
     ])
     def test_the_key_cuts_at_the_first_parenthesis_and_drops_a_trailing_star(self, name, key):
-        assert _era_match_key(name) == key
+        assert era_match_key(name) == key
 
 
 class TestEraTagKey:

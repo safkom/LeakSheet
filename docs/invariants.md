@@ -64,6 +64,7 @@ as a Hypothesis test in the offline gate. Model checks read `LEAKSHEET_MODEL_DEP
 | 20 | Every regex in `leaksheet/` runs in linear time | all modules | bounded | `tests/unit/test_regex_linear.py`, `tests/property/test_models_bug_properties.py` |
 | 21 | Name and tag cleaners are idempotent | `fetcher.py::_clean_tab_name`, `_infer_artist_name`, `_strip_title_suffixes` | **fixed**: each stripped one qualifier per call (`"Moon Tape (WIP) (v2)"`, `"()[]"`); each now loops to a fixed point | `tests/property/test_url_and_tab_properties.py`, `test_models_bug_properties.py` |
 | 22 | No version number stands in two songs of one evolution, and every version has one place in it | `evolution.py::link_evolutions` | bounded | `tests/property/test_evolution_properties.py` |
+| 23 | The number on a tab entry always belongs to a song of the same response, and that song's versions have a complete order | `evolution.py::link_tab_entries` | bounded | `tests/property/test_evolution_properties.py` |
 
 ## Other counterexamples found by the bug-class properties
 

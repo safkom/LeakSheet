@@ -29,7 +29,7 @@ from leaksheet.config import (
     tracker_hosts_are_stale,
 )
 from leaksheet import sheets_api
-from leaksheet.evolution import link_evolutions
+from leaksheet.evolution import link_evolutions, link_tab_entries
 from leaksheet.models import Artist, Era, Section, Song, TabSection, TrackerEntry
 from leaksheet.streaming import PublicOnlyAsyncTransport
 from leaksheet.parser import (
@@ -41,7 +41,7 @@ from leaksheet.parser import (
     parse_sheet,
     _MAX_UNMATCHED_ROWS,
     _disambiguate_era_names,
-    _era_match_key,
+    era_match_key,
 )
 
 _HTTPS = "https://"
@@ -1354,11 +1354,11 @@ class _SecondaryTabs:
                 self.t.tabs[gid_val] = loaded
 
     def _tab_image(self, era: Era, content_tabs: list[tuple[str, str, str]]) -> str | None:
-        keys = {_era_match_key(name, keep_discriminators=True) for name in (era.name, *era.alt_names)} - {""}
+        keys = {era_match_key(name, keep_discriminators=True) for name in (era.name, *era.alt_names)} - {""}
         found = None
         for gid_val, _kind, _name in content_tabs:
             for header, url in self.tab_art.get(gid_val, {}).items():
-                if _era_match_key(header, keep_discriminators=True) not in keys:
+                if era_match_key(header, keep_discriminators=True) not in keys:
                     continue
                 if not url:
                     found = ""
@@ -1462,14 +1462,14 @@ def _add_tab_section(target: Era, tab_name: str, songs: list[Song]) -> None:
 
 
 def _merge_aggregated_eras(artist: Artist, tab_name: str, extra: Artist) -> int:
-    by_key = {_era_match_key(era.name): era for era in artist.eras}
+    by_key = {era_match_key(era.name): era for era in artist.eras}
     merged = 0
     for era in extra.eras:
         songs = [song for section in era.sections for song in section.songs]
-        target = by_key.get(_era_match_key(era.name)) if songs else None
+        target = by_key.get(era_match_key(era.name)) if songs else None
         if songs and target is None:
             artist.eras.append(era)
-            by_key[_era_match_key(era.name)] = era
+            by_key[era_match_key(era.name)] = era
         elif songs:
             _add_tab_section(target, tab_name, songs)
         merged += len(songs)
@@ -1480,7 +1480,7 @@ def _merge_aggregated_eras(artist: Artist, tab_name: str, extra: Artist) -> int:
 
 def _hub_song_keys(a: Artist) -> set[tuple[str, str]]:
     return {
-        (_era_match_key(era.name), song.song_key)
+        (era_match_key(era.name), song.song_key)
         for era in a.eras
         for section in era.sections
         for song in section.songs
@@ -1490,7 +1490,7 @@ def _hub_song_keys(a: Artist) -> set[tuple[str, str]]:
 
 def _drop_known_songs(extra: Artist, main_keys: set[tuple[str, str]]) -> None:
     for era in extra.eras:
-        era_key = _era_match_key(era.name)
+        era_key = era_match_key(era.name)
         for section in era.sections:
             section.songs = [s for s in section.songs if not s.song_key or (era_key, s.song_key) not in main_keys]
         era.sections = [sec for sec in era.sections if sec.songs]
@@ -1627,6 +1627,10 @@ def _finalize(artist: Artist, url_norm: str) -> None:
         link_evolutions(artist)
     except Exception:
         logger.exception("Song evolutions failed for %s", url_norm[:80])
+    try:
+        link_tab_entries(artist)
+    except Exception:
+        logger.exception("Matching tab entries failed for %s", url_norm[:80])
 
 
 def _title_era_cover(artist: Artist, era_name: str, slots: str, sources: dict[str, str]) -> str | None:

@@ -14,6 +14,7 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
     let links: [String]
     let sourceTab: String
     var section: String? = nil
+    var evolution: Int? = nil
 
     var id: String {
         guard let rowIndex else {
@@ -21,6 +22,8 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
         }
         return "\(sourceTab)::\(rowIndex)::\(eraName)::\(name)"
     }
+
+    var rowlessID: String { "\(sourceTab)::\(eraName)::\(name)" }
 
     var streamableLink: String? {
         links.first { StreamResolver.isStreamableURL($0) }
@@ -54,7 +57,7 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, notes, date, length, available, quality, streaming, links, section
+        case name, notes, date, length, available, quality, streaming, links, section, evolution
         case eraName = "era_name"
         case rowIndex = "row_index"
         case entryType = "entry_type"

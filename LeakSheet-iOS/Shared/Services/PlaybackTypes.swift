@@ -45,3 +45,19 @@ nonisolated struct PlaybackListItem: Equatable, Sendable {
     var artistSlug: String? = nil
     var isInserted: Bool = false
 }
+
+extension [MiscEntry] {
+    nonisolated func playback(
+        from entry: MiscEntry, artistName: String, artistSlug: String, eraArt: (String) -> String?
+    ) -> (items: [PlaybackListItem], start: Int)? {
+        let playable = filter(\.isStreamable)
+        guard let start = playable.firstIndex(where: { $0.id == entry.id }) else { return nil }
+        let items = playable.map {
+            PlaybackListItem(
+                version: $0.asSongVersion, artistName: artistName, eraName: $0.eraName,
+                artUrl: eraArt($0.eraName) ?? "", artistSlug: artistSlug
+            )
+        }
+        return (items, start)
+    }
+}

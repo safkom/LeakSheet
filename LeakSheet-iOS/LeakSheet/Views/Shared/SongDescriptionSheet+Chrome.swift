@@ -4,7 +4,7 @@ extension SongDescriptionSheet {
     // MARK: - Chrome
 
     @ToolbarContentBuilder
-    var chromeToolbar: some ToolbarContent {
+    var overflowToolbar: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Menu {
                 overflowItems
@@ -13,6 +13,11 @@ extension SongDescriptionSheet {
             }
             .accessibilityLabel("More options")
         }
+    }
+
+    @ToolbarContentBuilder
+    var chromeToolbar: some ToolbarContent {
+        overflowToolbar
         ToolbarItem(placement: .confirmationAction) {
             Button("Done") { dismiss() }
         }

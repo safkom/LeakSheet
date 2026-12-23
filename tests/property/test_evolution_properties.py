@@ -5,8 +5,8 @@ from collections import defaultdict
 from hypothesis import given
 from hypothesis import strategies as st
 
-from leaksheet.evolution import link_evolutions
-from leaksheet.models import Artist, Era, Section, Song, SongVersion
+from leaksheet.evolution import link_evolutions, link_tab_entries
+from leaksheet.models import Artist, Era, MiscEntry, Section, Song, SongVersion, TabSection
 from leaksheet.parser import song_match_key
 
 _TITLES = st.sampled_from(["Paper Lantern", "Glass Harbor", "Tin Roof", "Moss x Tin Roof"])
@@ -17,9 +17,19 @@ _VERSIONS = st.tuples(
 )
 _SONGS = st.tuples(st.integers(0, 3), _TITLES, st.lists(_VERSIONS, min_size=1, max_size=3))
 _TRACKERS = st.lists(_SONGS, max_size=12)
+_TAB_ENTRIES = st.tuples(st.sampled_from(["{}", "{} [Stems]", "Ada Fern - {}"]), _TITLES, st.integers(0, 4))
+_TABS = st.lists(st.tuples(st.sampled_from(["stems", "fakes", "other"]), st.lists(_TAB_ENTRIES, max_size=6)), max_size=3)
 
 
 def _linked(tracker, order_alts=list) -> list[Song]:
+    return _songs(_artist(tracker, order_alts))
+
+
+def _songs(artist: Artist) -> list[Song]:
+    return [s for era in artist.eras for s in era.songs]
+
+
+def _artist(tracker, order_alts=list) -> Artist:
     eras = [Era(name=f"Era {n}", sections=[Section()]) for n in range(4)]
     for era, title, versions in tracker:
         eras[era].sections[0].songs.append(Song(base_name=title, song_key=song_match_key(title), versions=[
@@ -31,7 +41,7 @@ def _linked(tracker, order_alts=list) -> list[Song]:
         ]))
     artist = Artist(name="A", slug="a", eras=eras)
     link_evolutions(artist)
-    return [s for era in artist.eras for s in era.songs]
+    return artist
 
 
 def _by_evolution(songs: list[Song]) -> list[list[Song]]:
@@ -70,3 +80,38 @@ def test_the_order_of_alt_titles_changes_nothing(tracker):
         return [(s.evolution, s.evolution_order) for s in songs]
 
     assert result(_linked(tracker)) == result(_linked(tracker, lambda alts: alts[::-1]))
+
+
+def _with_tabs(tracker, tabs) -> Artist:
+    artist = _artist(tracker)
+    artist.tabs = [
+        TabSection(kind=kind, name=kind, entries=[
+            MiscEntry(name=pattern.format(title), era_name=f"Era {era}", source_tab=kind) for pattern, title, era in entries
+        ])
+        for kind, entries in tabs
+    ]
+    link_tab_entries(artist)
+    return artist
+
+
+@given(_TRACKERS, _TABS)
+def test_an_entrys_number_belongs_to_a_song_with_a_complete_order(tracker, tabs):
+    artist = _with_tabs(tracker, tabs)
+    evolutions = _by_evolution(_songs(artist))
+    assert {e.evolution for t in artist.tabs for e in t.entries} - {None} <= {songs[0].evolution for songs in evolutions}
+    for songs in evolutions:
+        places = [place for s in songs for place in s.evolution_order]
+        assert sorted(places) == list(range(sum(len(s.versions) for s in songs)))
+
+
+@given(_TRACKERS, _TABS)
+def test_the_order_of_tabs_changes_no_entrys_song(tracker, tabs):
+    forwards, backwards = _with_tabs(tracker, tabs), _with_tabs(tracker, tabs[::-1])
+    assert forwards.tabs == backwards.tabs[::-1]
+
+
+@given(_TRACKERS, _TABS)
+def test_matching_tabs_changes_no_evolution(tracker, tabs):
+    before = _by_evolution(_linked(tracker))
+    after = _by_evolution(_songs(_with_tabs(tracker, tabs)))
+    assert all(songs in after for songs in before)

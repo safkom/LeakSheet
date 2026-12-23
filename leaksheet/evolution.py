@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 from itertools import accumulate
 from typing import Iterable, Iterator, NamedTuple
 
-from leaksheet.models import Artist, Song
-from leaksheet.parser import is_placeholder_name, song_match_key
+from leaksheet.models import Artist, MiscEntry, Song
+from leaksheet.parser import era_match_key, is_placeholder_name, song_match_key
 
 type Date = tuple[int, int, int]
 
@@ -22,6 +22,8 @@ _NOT_THE_SAME_SONG_RE = re.compile(
 )
 _UNKNOWN_TITLE_RE = re.compile(r"\W{0,3}unknown\b", re.IGNORECASE)
 _COLLABORATION_RE = re.compile(r"\sx\s", re.IGNORECASE)
+_BRACKETS_RE = re.compile(r"[(\[][^()\[\]]*[)\]]?")
+_AI_TAB_RE = re.compile(r"\bAI\b")
 
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _NUMERIC_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)")
@@ -118,10 +120,63 @@ def link_evolutions(artist: Artist) -> None:
         for song in era.songs:
             song.evolution, song.evolution_order = None, []
     for number, group in enumerate(evolutions):
-        places = {slot.position: place for place, slot in enumerate(_in_order(group))}
-        for entry in group.members:
-            entry.song.evolution = number
-            entry.song.evolution_order = [places[entry.position, i] for i in range(len(entry.song.versions))]
+        _give_number(group, number)
+
+
+def _give_number(group: _Group, number: int) -> None:
+    places = {slot.position: place for place, slot in enumerate(_in_order(group))}
+    for entry in group.members:
+        entry.song.evolution = number
+        entry.song.evolution_order = [places[entry.position, i] for i in range(len(entry.song.versions))]
+
+
+def link_tab_entries(artist: Artist) -> None:
+    songs = list(_entries(artist))
+    first_free = 1 + max((s.song.evolution for s in songs if s.song.evolution is not None), default=-1)
+    era_keys = [era_match_key(era.name) for era in artist.eras]
+    by_title: dict[str, set[int]] = defaultdict(set)
+    eras_of: dict[int, set[str]] = defaultdict(set)
+    lone: dict[int, _Entry] = {}
+    for song in songs:
+        number = song.song.evolution
+        if number is None:
+            number = first_free + song.position
+            lone[number] = song
+        for title in song.titles:
+            by_title[title].add(number)
+        eras_of[number].add(era_keys[song.era])
+    by_title_and_era: dict[tuple[str, str], set[int]] = defaultdict(set)
+    for title, found in by_title.items():
+        for number in found:
+            for era in eras_of[number]:
+                by_title_and_era[title, era].add(number)
+
+    def number_of(entry: MiscEntry) -> int | None:
+        for title, needs_era in _readings(entry.name):
+            if found := by_title.get(title):
+                if needs_era or len(found) > 1:
+                    found = by_title_and_era.get((title, era_match_key(entry.era_name)), set())
+                return next(iter(found)) if len(found) == 1 else None
+        return None
+
+    numbers = [
+        (entry, None if tab.kind == "fakes" or _AI_TAB_RE.search(tab.name) else number_of(entry))
+        for tab in artist.tabs for entry in tab.entries
+    ]
+    has_entries = {number for _, number in numbers}
+    for number, song in lone.items():
+        if len(song.song.versions) > 1 or number in has_entries:
+            _give_number(song.group, number)
+    for entry, number in numbers:
+        entry.evolution = number
+
+
+def _readings(name: str) -> Iterator[tuple[str, bool]]:
+    written = name.split("\n", 1)[0]
+    bare = _BRACKETS_RE.sub(" ", written)
+    for title, needs_era in ((written, False), (bare, False), (bare.partition(" - ")[2], True)):
+        if key := song_match_key(title):
+            yield key, needs_era
 
 
 def _in_order(group: _Group) -> list[_Slot]:
@@ -190,13 +245,14 @@ def _entries(artist: Artist) -> Iterator[_Entry]:
         if is_placeholder_name(name) or _UNKNOWN_TITLE_RE.match(name):
             continue
         titles = _keys([name, *(v.name for v in song.versions)])
+        titles |= {t.partition(" - ")[2] for t in titles if " - " in t}
         alts = [*(a for v in song.versions for a in v.alt_titles), *_COLLABORATION_RE.split(name)]
         yield _Entry(
             song=song,
             era=era_index,
             position=position,
             numbers=frozenset(n for v in song.versions for n in _numbers(v.version_tag)),
-            titles=titles | {t.partition(" - ")[2] for t in titles if " - " in t},
+            titles={t for t in titles if not _UNKNOWN_TITLE_RE.match(t)},
             alt_titles=_keys(a for a in alts if len(a) > 2),
             kinds=frozenset(k.lower() for k in _KIND_RE.findall(name)),
             disowned=any(_NOT_THE_SAME_SONG_RE.search(v.notes or "") for v in song.versions),

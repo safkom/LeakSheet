@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 from leaksheet.config import ROOT_DIR
-from leaksheet.evolution import link_evolutions
+from leaksheet.evolution import link_evolutions, link_tab_entries
 from leaksheet.fetcher import serialize_artist
 from leaksheet.models import Artist, Era, MiscEntry, Section, Song, TabSection
 from leaksheet.parser import parse_misc_tab, parse_sheet
@@ -33,6 +33,7 @@ STEMS = table([
     ["", "Contract Era", "", "", ""],
     ["", "Instrumentals", "", "", ""],
     ["Contract Era", "Beat 1", "demo", "1:44", '<a href="https://pillows.su/f/ccc">ccc</a>'],
+    ["Contract Era", "Second Song [Acapella]", "", "2:00", '<a href="https://pillows.su/f/eee">eee</a>'],
 ])
 
 
@@ -41,6 +42,7 @@ def contract_payload() -> dict:
     artist.tabs.append(TabSection(kind="stems", name="Stems", entries=parse_misc_tab(STEMS, "stems", ["Contract Era"])))
     artist.eras[0].title_art_url = f"leaksheet:art/v2/{'0' * 32}/{'1' * 32}?v=1"
     link_evolutions(artist)
+    link_tab_entries(artist)
     body, _etag = serialize_artist(artist)
     return json.loads(body)
 
@@ -68,8 +70,13 @@ def test_section_notes_and_groups_reach_the_wire():
 def test_a_renamed_song_reaches_the_wire_as_one_evolution():
     songs = [s for era in contract_payload()["eras"] for section in era["sections"] for s in section["songs"]]
     assert [(s["base_name"], s["evolution"], s["evolution_order"]) for s in songs] == [
-        ("First Song", 0, [0]), ("Second Song", None, []), ("Renamed Song", 0, [1]),
+        ("First Song", 0, [0]), ("Second Song", 2, [0]), ("Renamed Song", 0, [1]),
     ]
+
+
+def test_a_tab_entry_reaches_the_wire_with_the_number_of_its_song():
+    entries = contract_payload()["tabs"][0]["entries"]
+    assert [(e["name"], e["evolution"]) for e in entries] == [("Beat 1", None), ("Second Song [Acapella]", 2)]
 
 
 def test_the_payload_keeps_the_ios_hard_decode_contract():

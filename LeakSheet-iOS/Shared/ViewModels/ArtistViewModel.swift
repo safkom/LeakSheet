@@ -75,6 +75,8 @@ final class ArtistViewModel {
 
     let songKeyEras: [String: [CrossEraRef]]
     let evolutionSongs: [Int: [CrossEraRef]]
+    let evolutionEntries: [Int: [RelatedGroup]]
+    let tabEntries: [MiscEntry.ID: TabEntry]
     let baseNameEras: [String: [CrossEraRef]]
     let versionOwners: [String: String]
     let titleKeySongs: [String: [CrossEraRef]]
@@ -129,6 +131,8 @@ final class ArtistViewModel {
         self.content = precomputed.content
         self.songKeyEras = precomputed.songKeyEras
         self.evolutionSongs = precomputed.evolutionSongs
+        self.evolutionEntries = precomputed.evolutionEntries
+        self.tabEntries = precomputed.tabEntries
         self.baseNameEras = precomputed.baseNameEras
         self.versionOwners = precomputed.versionOwners
         self.titleKeySongs = precomputed.titleKeySongs

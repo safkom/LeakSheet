@@ -29,16 +29,14 @@ nonisolated struct VersionStrip: Hashable, Sendable {
     var showsTitles: Bool { Set(entries.map(\.version.titleWithoutTag)).count > 1 }
 
     func playback(
-        from entry: Entry, artistName: String, artistSlug: String?
+        from entry: Entry, artistName: String, artistSlug: String?,
+        version: (Entry) -> SongVersion = { $0.version }
     ) -> (items: [PlaybackListItem], start: Int) {
         let playable = entries.filter {
             $0.eraName == entry.eraName && $0.song == entry.song && $0.version.isStreamable
         }
         let items = playable.map {
-            PlaybackListItem(
-                version: $0.version, artistName: artistName, eraName: $0.eraName,
-                artUrl: $0.eraArt ?? "", artistSlug: artistSlug
-            )
+            $0.playbackItem(version: version($0), artistName: artistName, artistSlug: artistSlug)
         }
         return (items, playable.firstIndex { $0.id == entry.id } ?? 0)
     }
@@ -50,9 +48,30 @@ extension ArtistViewModel.CrossEraVersion {
         let detail: String
     }
 
+    nonisolated func playbackItem(
+        version: SongVersion, artistName: String, artistSlug: String?
+    ) -> PlaybackListItem {
+        PlaybackListItem(
+            version: version, artistName: artistName, eraName: eraName,
+            artUrl: eraArt ?? "", artistSlug: artistSlug
+        )
+    }
+
+    nonisolated var spokenSummary: String {
+        [
+            version.versionTag, version.titleWithoutTag,
+            version.badge.flatMap(Badge.init(rawValue:))?.label,
+            DisplayValue.line(version.trackLength), DisplayValue.line(version.quality),
+            DisplayValue.line(version.availableLength), version.isStreamable ? nil : "no audio",
+            DisplayValue.line(version.notes)
+        ].compactMap(\.self).joined(separator: ", ")
+    }
+
     nonisolated func label(showsTitle: Bool) -> Label {
         guard showsTitle, let tag = version.versionTag else {
-            return Label(title: showsTitle ? version.titleWithoutTag : version.versionTag ?? version.name, detail: eraName)
+            return Label(
+                title: showsTitle ? version.titleWithoutTag : version.versionTag ?? version.name, detail: eraName
+            )
         }
         return Label(title: version.titleWithoutTag, detail: "\(tag) · \(eraName)")
     }

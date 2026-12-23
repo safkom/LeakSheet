@@ -34,7 +34,11 @@ struct MiscEntryRowView: View {
         self.sourceUrl = sourceUrl
         self.eraArt = eraArt
         self.onPlay = onPlay
-        self.onShowDescription = onShowDescription
+        self.onShowDescription = { payload in
+            var payload = payload
+            payload.entry = entry
+            onShowDescription(payload)
+        }
         self.onSelectLink = onSelectLink
         self.version = entry.asSongVersion
         let links = entry.mediaLinks

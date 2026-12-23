@@ -21,8 +21,8 @@ struct WireContractTests {
     @Test func `a renamed song decodes as one evolution`() throws {
         let songs = try contractArtist().eras.flatMap(\.allSongs)
         #expect(songs.map(\.baseName) == ["First Song", "Second Song", "Renamed Song"])
-        #expect(songs.map(\.evolution) == [0, nil, 0])
-        #expect(songs.map(\.evolutionOrder) == [[0], [], [1]])
+        #expect(songs.map(\.evolution) == [0, 2, 0])
+        #expect(songs.map(\.evolutionOrder) == [[0], [0], [1]])
     }
 
     @Test func `version credits, rating, sources and links decode`() throws {
@@ -38,8 +38,9 @@ struct WireContractTests {
     @Test func `content tabs decode with their sections`() throws {
         let tab = try #require(try contractArtist().tabs?.first)
         #expect(tab.kind == "stems")
-        #expect(tab.entries.map(\.section) == ["Instrumentals"])
+        #expect(tab.entries.map(\.section) == ["Instrumentals", "Instrumentals"])
         #expect(tab.entries.first?.links == ["https://pillows.su/f/ccc"])
+        #expect(tab.entries.map(\.evolution) == [nil, 2])
     }
 
     @Test func `era stats decode, and an era without a stats block gives nil`() throws {

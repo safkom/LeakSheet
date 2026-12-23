@@ -21,6 +21,18 @@ extension ArtistViewModel {
         var id: String { "\(eraName)::\(version.id)::\(place)" }
     }
 
+    nonisolated struct RelatedGroup: Identifiable, Hashable, Sendable {
+        let tab: TabSection.ID
+        let name: String
+        let entries: [MiscEntry]
+        var id: TabSection.ID { tab }
+    }
+
+    nonisolated struct TabEntry: Sendable {
+        let evolution: Int?
+        let tabName: String
+    }
+
     nonisolated struct CreditHit: Hashable, Sendable {
         let era: Int
         let section: Int
@@ -37,6 +49,8 @@ extension ArtistViewModel {
         var spellings: [String: [String: Int]] = [:]
         var keyEras: [String: [CrossEraRef]] = [:]
         var byEvolution: [Int: [CrossEraRef]] = [:]
+        var entriesByEvolution: [Int: [RelatedGroup]] = [:]
+        var tabEntries: [MiscEntry.ID: TabEntry] = [:]
         var byBaseName: [String: [CrossEraRef]] = [:]
         var owners = Claims<String>()
         var byTitleKey: [String: [CrossEraRef]] = [:]
@@ -61,6 +75,20 @@ extension ArtistViewModel {
             }
         }
 
+        mutating func add(_ tab: TabSection) {
+            for entry in tab.entries {
+                for id in [entry.id, entry.rowlessID] where tabEntries[id] == nil {
+                    tabEntries[id] = TabEntry(evolution: entry.evolution, tabName: tab.name)
+                }
+            }
+            for (evolution, entries) in Dictionary(grouping: tab.entries, by: \.evolution) {
+                guard let evolution else { continue }
+                entriesByEvolution[evolution, default: []].append(
+                    RelatedGroup(tab: tab.id, name: tab.name, entries: entries)
+                )
+            }
+        }
+
         private mutating func add(_ song: Song, in era: Era) {
             let ref = CrossEraRef(eraName: era.name, eraArt: era.artUrl, song: song)
             for version in song.allVersions { owners.claim(version.ownerKey(era: era.name), song.baseName) }
@@ -81,6 +109,8 @@ extension ArtistViewModel {
         let content: FilteredContent
         let songKeyEras: [String: [CrossEraRef]]
         let evolutionSongs: [Int: [CrossEraRef]]
+        let evolutionEntries: [Int: [RelatedGroup]]
+        let tabEntries: [MiscEntry.ID: TabEntry]
         let baseNameEras: [String: [CrossEraRef]]
         let versionOwners: [String: String]
         let titleKeySongs: [String: [CrossEraRef]]
@@ -139,6 +169,7 @@ extension ArtistViewModel {
             var tabStats: [String: Stats] = [:]
             for tab in artist.tabs ?? [] {
                 tabStats[tab.id] = ArtistViewModel.computeTabStats(tab.entries)
+                index.add(tab)
             }
             self.tabStatsByKey = tabStats
             self.artistStats = Stats(
@@ -150,6 +181,8 @@ extension ArtistViewModel {
             )
             self.songKeyEras = index.keyEras.filter { $0.value.count > 1 }
             self.evolutionSongs = index.byEvolution
+            self.evolutionEntries = index.entriesByEvolution
+            self.tabEntries = index.tabEntries
             self.baseNameEras = index.byBaseName
             self.versionOwners = index.owners.resolved
             self.titleKeySongs = index.byTitleKey
@@ -175,6 +208,29 @@ extension ArtistViewModel {
     }
 
     // MARK: - Song lookup
+
+    func songPage(for payload: SongDetailPayload) -> SongPage {
+        guard let entry = payload.entry else {
+            return SongPage(strip: versionStrip(for: payload), payload: payload)
+        }
+        let isAlone = crossEraRefs(for: payload).isEmpty
+        return SongPage(
+            strip: isAlone ? VersionStrip(entries: [], isEvolution: false) : versionStrip(for: payload),
+            payload: payload, cardHeading: listed(entry)?.tabName
+        )
+    }
+
+    func relatedGroups(for payload: SongDetailPayload) -> [RelatedGroup] {
+        evolution(of: payload).flatMap { evolutionEntries[$0] } ?? []
+    }
+
+    private func evolution(of payload: SongDetailPayload) -> Int? {
+        payload.entry.flatMap { listed($0)?.evolution } ?? liveSong(for: payload)?.evolution
+    }
+
+    private func listed(_ entry: MiscEntry) -> TabEntry? {
+        tabEntries[entry.id] ?? tabEntries[entry.rowlessID]
+    }
 
     func versionStrip(for payload: SongDetailPayload) -> VersionStrip {
         let refs = crossEraRefs(for: payload)
@@ -209,7 +265,7 @@ extension ArtistViewModel {
     }
 
     func crossEraRefs(for payload: SongDetailPayload) -> [CrossEraRef] {
-        if let evolution = liveSong(for: payload)?.evolution, let refs = evolutionSongs[evolution] {
+        if let evolution = evolution(of: payload), let refs = evolutionSongs[evolution] {
             return refs
         }
         return sameTitleRefs(for: payload)
@@ -232,8 +288,14 @@ extension ArtistViewModel {
         versionOwners[payload.version.ownerKey(era: payload.eraName)] ?? payload.version.derivedBaseName
     }
 
-    func relatedVersions(for payload: SongDetailPayload) -> [CrossEraVersion] {
-        VersionStrip(entries: Self.versions(of: linkedRefs(for: payload)), isEvolution: false).entries
+    func linkedSongs(for payload: SongDetailPayload) -> [CrossEraVersion] {
+        var evolutions: Set<Int> = []
+        let songs = linkedRefs(for: payload).filter { ref in
+            ref.song.evolution.map { evolutions.insert($0).inserted } ?? true
+        }
+        return VersionStrip(
+            entries: songs.compactMap { Self.versions(of: [$0]).first }, isEvolution: false
+        ).entries
     }
 
     func linkedRefs(for payload: SongDetailPayload) -> [CrossEraRef] {
