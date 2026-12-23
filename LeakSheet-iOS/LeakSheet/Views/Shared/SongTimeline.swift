@@ -4,7 +4,7 @@ extension SongDescriptionSheet {
     func timeline(_ page: SongPage) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if let card = page.card {
-                SongTimelineHeading(text: page.cardHeading.map(ContentTabsView.labelText) ?? card.eraName)
+                SongTimelineHeading(text: page.cardHeading.map(SectionLabel.text) ?? card.eraName)
                 timelineRow(card, on: page, isFirst: true, isLast: true)
                     .padding(.bottom, page.rows.isEmpty ? 0 : 12)
             }

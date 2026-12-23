@@ -5,26 +5,6 @@ import SwiftUI
 struct ContentTabsView: View {
     let viewModel: ArtistViewModel
 
-    static func tabIcon(for kind: String) -> String {
-        switch kind {
-        case "misc": return "film.stack"
-        case "music_videos": return "video"
-        case "released": return "music.note.list"
-        case "stems": return "waveform.path"
-        default: return "square.grid.2x2"
-        }
-    }
-
-    static func labelText(for name: String) -> String {
-        let rest = name.unicodeScalars.drop { scalar in
-            scalar.properties.isWhitespace || (scalar.value > 0x7F && (
-                scalar.properties.isEmoji || scalar.properties.isEmojiModifier
-                    || scalar.value == 0xFE0F || scalar.value == 0x200D || scalar.value == 0x20E3))
-        }
-        let text = String(rest)
-        return text.isEmpty ? name : text
-    }
-
     var body: some View {
         HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -34,8 +14,8 @@ struct ContentTabsView: View {
                     }
                     ForEach(viewModel.availableTabs) { tab in
                         TabButton(
-                            label: Self.labelText(for: tab.name),
-                            icon: Self.tabIcon(for: tab.kind),
+                            label: SectionLabel.text(for: tab.name),
+                            icon: SectionLabel.icon(for: tab.kind),
                             isSelected: viewModel.selectedTabKey == tab.id
                         ) {
                             viewModel.selectTab(tab.id)

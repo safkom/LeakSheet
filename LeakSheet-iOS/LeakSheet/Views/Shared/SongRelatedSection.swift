@@ -23,7 +23,7 @@ struct SongRelatedSection: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 ForEach(groups) { group in
-                    disclosure(ContentTabsView.labelText(for: group.name), count: group.entries.count, id: group.id) {
+                    disclosure(SectionLabel.text(for: group.name), count: group.entries.count, id: group.id) {
                         ForEach(group.entries) { entryRow($0, in: group) }
                     }
                 }

@@ -59,8 +59,8 @@ extension MacArtistView {
                 }
                 ForEach(viewModel.availableTabs) { tab in
                     MacFilterChip(
-                        label: ContentTabsView.labelText(for: tab.name),
-                        icon: ContentTabsView.tabIcon(for: tab.kind),
+                        label: SectionLabel.text(for: tab.name),
+                        icon: SectionLabel.icon(for: tab.kind),
                         isActive: viewModel.selectedTabKey == tab.id,
                         tint: .filterMisc
                     ) { viewModel.selectTab(tab.id) }
