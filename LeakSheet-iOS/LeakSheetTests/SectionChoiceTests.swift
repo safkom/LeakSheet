@@ -49,6 +49,22 @@ struct SectionChoiceTests: SectionSearchFixture {
 
     // MARK: - During a search
 
+    @Test func `the numbers belong to the section on screen`() async {
+        let vm = model()
+        vm.choose(.tab(stems.id))
+        await settle(vm)
+        #expect(vm.visibleStats.total == stems.entries.count)
+        #expect(vm.isShowingTabEntries)
+        vm.searchQuery = "paper lantern"
+        await settle(vm)
+        #expect(vm.visibleStats.total == vm.artistStats.total)
+        #expect(!vm.isShowingTabEntries)
+        vm.choose(.tab(misc.id))
+        await settle(vm)
+        #expect(vm.visibleStats.total == misc.entries.count)
+        #expect(vm.isShowingTabEntries)
+    }
+
     @Test func `choosing a section during a search narrows it`() async {
         let vm = await searching("paper lantern")
         #expect(vm.currentSection == nil)

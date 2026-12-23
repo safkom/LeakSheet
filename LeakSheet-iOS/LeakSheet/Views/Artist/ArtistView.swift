@@ -220,6 +220,7 @@ private struct ArtistContentView: View {
             }
             .id(Self.topID)
         }
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { [refreshHandle] in await refreshHandle.run?() }
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .safeAreaPadding(.bottom, miniPlayerInset)

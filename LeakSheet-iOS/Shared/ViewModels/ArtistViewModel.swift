@@ -13,11 +13,11 @@ final class ArtistViewModel {
     let eraStatsByName: [String: Stats]
     private let tabStatsByKey: [String: Stats]
 
-    var visibleStats: Stats {
-        guard let key = selectedTabKey, let stats = tabStatsByKey[key] else {
-            return artistStats
-        }
-        return stats
+    var visibleStats: Stats { shownTabStats ?? artistStats }
+
+    private var shownTabStats: Stats? {
+        guard case .entries(let key) = content.page else { return nil }
+        return tabStatsByKey[key]
     }
 
     var shownCount: Int {
@@ -47,9 +47,7 @@ final class ArtistViewModel {
         return availableTabs.first { $0.id == key }.map { SectionLabel.text(for: $0.name) }
     }
 
-    var isShowingTabEntries: Bool {
-        selectedTabKey != nil && tabStatsByKey[selectedTabKey ?? ""] != nil
-    }
+    var isShowingTabEntries: Bool { shownTabStats != nil }
 
     // MARK: - Search
 
