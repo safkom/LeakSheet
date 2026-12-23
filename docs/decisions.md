@@ -2881,3 +2881,9 @@ client can show the era as still running; mid-text it stays dropped. A line made
 even run of four or more paren groups is split into `(date) (event)` pairs; an odd run keeps
 the old reading (the rest is one event). `parse_era_stats` maps `N Partials` and
 `N Partials / Cut` like the singular forms.
+
+## .gitlab-ci.yml::dependency-audit — one skipped CVE until Pillow 13.1.0
+
+CVE-2026-137940 is a crash in Pillow's `ImageMath` integer division. Every release up to 13.0.0 has it, so no
+update clears it, and a job that is always red hides the next real finding. The API never uses `ImageMath`, and
+`tests/unit/test_audit_skip.py` fails if that changes. Drop `--ignore-vuln` when Pillow 13.1.0 is locked.
