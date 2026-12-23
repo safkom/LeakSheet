@@ -14,6 +14,7 @@ struct SongDescriptionSheet: View {
         var song: Song?
         var eraName: String
         var eraArt: String?
+        var entryID: String?
     }
 
     @State var active: ActiveVersion
@@ -49,12 +50,7 @@ struct SongDescriptionSheet: View {
     }
 
     var linkedVersions: [ArtistViewModel.CrossEraVersion] {
-        guard let viewModel = artistVM else { return [] }
-        return viewModel.linkedRefs(for: payload).flatMap { ref in
-            ref.song.allVersions.map {
-                .init(version: $0, song: ref.song, eraName: ref.eraName, eraArt: ref.eraArt)
-            }
-        }
+        artistVM?.relatedVersions(for: payload) ?? []
     }
 
     var badgeInfo: (emoji: String, label: String)? {

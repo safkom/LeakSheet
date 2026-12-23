@@ -17,8 +17,8 @@ extension ArtistViewModel {
         let song: Song?
         let eraName: String
         let eraArt: String?
-        var order: Int? = nil
-        var id: String { "\(eraName)::\(version.id)" + (order.map { "::\($0)" } ?? "") }
+        var place = 0
+        var id: String { "\(eraName)::\(version.id)::\(place)" }
     }
 
     nonisolated struct CreditHit: Hashable, Sendable {
@@ -179,33 +179,43 @@ extension ArtistViewModel {
     func versionStrip(for payload: SongDetailPayload) -> VersionStrip {
         let refs = crossEraRefs(for: payload)
         guard !refs.isEmpty else { return VersionStrip(ownVersionsOf: payload) }
-        let entries = refs.flatMap { ref in
-            let versions = ref.song.allVersions
-            let order = ref.song.evolutionOrder.flatMap { $0.count == versions.count ? $0 : nil }
-            return versions.indices.map {
-                CrossEraVersion(
-                    version: versions[$0], song: ref.song, eraName: ref.eraName, eraArt: ref.eraArt, order: order?[$0]
-                )
-            }
-        }
-        let ordered = entries.allSatisfy { $0.order != nil }
+        let entries = Self.versions(of: refs)
+        let order = refs.flatMap { $0.song.evolutionOrder ?? [] }
+        let isOrdered = refs[0].song.evolution != nil
+            && refs.allSatisfy { $0.song.evolutionOrder?.count == $0.song.allVersions.count }
         return VersionStrip(
-            entries: ordered ? entries.sorted { ($0.order ?? 0) < ($1.order ?? 0) } : entries,
+            entries: isOrdered ? zip(order, entries).sorted { $0.0 < $1.0 }.map(\.1) : entries,
             isEvolution: refs.count > 1 && refs[0].song.evolution != nil
         )
     }
 
+    private static func versions(of refs: [CrossEraRef]) -> [CrossEraVersion] {
+        refs.flatMap { ref in
+            ref.song.allVersions.map {
+                CrossEraVersion(version: $0, song: ref.song, eraName: ref.eraName, eraArt: ref.eraArt)
+            }
+        }
+    }
+
     func liveSong(for payload: SongDetailPayload) -> Song? {
         let name = payload.song?.baseName ?? ownerBaseName(of: payload)
-        let inEra = (baseNameEras[name] ?? []).filter { $0.eraName == payload.eraName }.map(\.song)
+        let named = baseNameEras[name] ?? sameTitleRefs(for: payload)
         let opened = payload.version.playing(nil).id
-        return inEra.first { $0.allVersions.contains { $0.id == opened } } ?? inEra.first
+        let holding = named.filter { $0.song.allVersions.contains { $0.id == opened } }
+        let match = holding.first { $0.eraName == payload.eraName }
+            ?? named.first { $0.eraName == payload.eraName }
+            ?? holding.first ?? named.first
+        return match?.song
     }
 
     func crossEraRefs(for payload: SongDetailPayload) -> [CrossEraRef] {
         if let evolution = liveSong(for: payload)?.evolution, let refs = evolutionSongs[evolution] {
             return refs
         }
+        return sameTitleRefs(for: payload)
+    }
+
+    private func sameTitleRefs(for payload: SongDetailPayload) -> [CrossEraRef] {
         if let payloadSong = payload.song {
             if let key = payloadSong.songKey, !key.isEmpty, let refs = songKeyEras[key] {
                 return refs
@@ -222,9 +232,14 @@ extension ArtistViewModel {
         versionOwners[payload.version.ownerKey(era: payload.eraName)] ?? payload.version.derivedBaseName
     }
 
+    func relatedVersions(for payload: SongDetailPayload) -> [CrossEraVersion] {
+        VersionStrip(entries: Self.versions(of: linkedRefs(for: payload)), isEvolution: false).entries
+    }
+
     func linkedRefs(for payload: SongDetailPayload) -> [CrossEraRef] {
         let family = crossEraRefs(for: payload)
-        let ownSongs = family.isEmpty ? payload.song.map { [$0] } ?? [] : family.map(\.song)
+        let named = family + sameTitleRefs(for: payload)
+        let ownSongs = named.isEmpty ? payload.song.map { [$0] } ?? [] : named.map(\.song)
         var titles: Set<String> = []
         var names: Set<String> = []
         if ownSongs.isEmpty {

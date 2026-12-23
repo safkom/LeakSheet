@@ -13,7 +13,7 @@ struct TVSongDetailView: View {
     init(payload: SongDetailPayload, strip: VersionStrip) {
         self.payload = payload
         self.strip = strip
-        let opened = strip.entries.first { $0.version.id == payload.version.id && $0.eraName == payload.eraName }
+        let opened = strip.entries.selected(id: nil, versionID: payload.version.id, eraName: payload.eraName)
         _selected = State(initialValue: opened ?? VersionStrip.Entry(
             version: payload.version, song: payload.song, eraName: payload.eraName, eraArt: payload.eraArt
         ))

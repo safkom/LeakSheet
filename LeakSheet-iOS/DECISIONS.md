@@ -1342,6 +1342,19 @@ details page looks the song up in the open tracker by name, era and version, and
 number there. A song kept apart from others of its name has a number of its own, which stops
 the same-title lookup from joining them again.
 
+When the saved era no longer exists, the version decides, and then the first song of that name.
+Showing every song of the name instead would mix songs that the tracker keeps apart.
+
+## ArtistViewModel+Lookup.swift::linkedRefs — namesakes lend their links
+
+A song kept apart from others of its name still shows the songs that those others link to.
+Before evolutions all of them shared one page, so without this their links would be gone from it.
+
+## VersionStrip.swift::init — an entry's id holds its place in the strip
+
+A tracker can list the same row twice, with no link and no number. Without the place both chips
+had one id, and SwiftUI drew the first one twice.
+
 ## SongDescriptionSheet+Sections.swift::related — "Related" replaced "Also Known As"
 
 The second strip holds songs that the tracker links but that are not the same song: a song

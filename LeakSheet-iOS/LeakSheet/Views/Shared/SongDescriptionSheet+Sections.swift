@@ -22,7 +22,8 @@ extension SongDescriptionSheet {
     private func chipRow(
         title: String, entries: [ArtistViewModel.CrossEraVersion], showsTitle: Bool
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let selected = entries.selected(id: active.entryID, versionID: activeBaseID, eraName: active.eraName)
+        return VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -30,32 +31,29 @@ extension SongDescriptionSheet {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(entries) { entry in
-                            versionChip(entry, showsTitle: showsTitle)
+                            versionChip(entry, showsTitle: showsTitle, isSelected: entry.id == selected?.id)
                                 .id(entry.id)
                         }
                     }
                     .padding(.vertical, 2)
                 }
                 .onAppear {
-                    guard let selected = entries.first(where: isActive) else { return }
+                    guard let selected else { return }
                     proxy.scrollTo(selected.id, anchor: .center)
                 }
             }
         }
     }
 
-    private func isActive(_ entry: ArtistViewModel.CrossEraVersion) -> Bool {
-        entry.version.id == activeBaseID && entry.eraName == active.eraName
-    }
-
-    private func versionChip(_ entry: ArtistViewModel.CrossEraVersion, showsTitle: Bool) -> some View {
-        let isSelected = isActive(entry)
+    private func versionChip(
+        _ entry: ArtistViewModel.CrossEraVersion, showsTitle: Bool, isSelected: Bool
+    ) -> some View {
         let label = entry.label(showsTitle: showsTitle)
         return Button {
             Haptics.light()
             active = ActiveVersion(
                 version: entry.version, song: entry.song,
-                eraName: entry.eraName, eraArt: entry.eraArt
+                eraName: entry.eraName, eraArt: entry.eraArt, entryID: entry.id
             )
         } label: {
             VStack(alignment: .leading, spacing: 4) {

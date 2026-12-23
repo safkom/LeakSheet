@@ -7,15 +7,21 @@ nonisolated struct VersionStrip: Hashable, Sendable {
     let isEvolution: Bool
 
     init(entries: [Entry], isEvolution: Bool) {
-        self.entries = entries
+        self.entries = entries.enumerated().map { place, entry in
+            var placed = entry
+            placed.place = place
+            return placed
+        }
         self.isEvolution = isEvolution
     }
 
     init(ownVersionsOf payload: SongDetailPayload) {
-        entries = (payload.song?.allVersions ?? [payload.version]).map {
-            Entry(version: $0, song: payload.song, eraName: payload.eraName, eraArt: payload.eraArt)
-        }
-        isEvolution = false
+        self.init(
+            entries: (payload.song?.allVersions ?? [payload.version]).map {
+                Entry(version: $0, song: payload.song, eraName: payload.eraName, eraArt: payload.eraArt)
+            },
+            isEvolution: false
+        )
     }
 
     var heading: String { isEvolution ? "Evolution" : "Versions" }
@@ -49,5 +55,11 @@ extension ArtistViewModel.CrossEraVersion {
             return Label(title: showsTitle ? version.titleWithoutTag : version.versionTag ?? version.name, detail: eraName)
         }
         return Label(title: version.titleWithoutTag, detail: "\(tag) · \(eraName)")
+    }
+}
+
+extension [VersionStrip.Entry] {
+    nonisolated func selected(id: String?, versionID: String, eraName: String) -> VersionStrip.Entry? {
+        first { $0.id == id } ?? first { $0.version.id == versionID && $0.eraName == eraName }
     }
 }

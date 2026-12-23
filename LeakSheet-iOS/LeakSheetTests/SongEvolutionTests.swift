@@ -149,6 +149,49 @@ struct SongEvolutionTests {
         #expect(Set(strip.entries.map(\.id)).count == 2)
     }
 
+    @Test func `identical rows of one song keep separate chips and one selection`() throws {
+        let twins = artist(
+            era("Era A", song(version("Paper Lantern", nil), version("Paper Lantern", nil), order: [])),
+            era("Era B", song(version("Tin Roof", "V1", alts: ["Paper Lantern"])))
+        )
+        let viewModel = ArtistViewModel(artist: twins)
+        let opened = payload("Paper Lantern", in: "Era A", of: twins)
+        let related = viewModel.relatedVersions(for: payload("Tin Roof", in: "Era B", of: twins))
+        for entries in [viewModel.versionStrip(for: opened).entries, VersionStrip(ownVersionsOf: opened).entries, related] {
+            #expect(entries.count == 2)
+            #expect(Set(entries.map(\.id)).count == 2)
+            let versionID = opened.version.id
+            #expect(entries.selected(id: nil, versionID: versionID, eraName: "Era A")?.id == entries.first?.id)
+            #expect(entries.selected(id: entries.last?.id, versionID: versionID, eraName: "Era A")?.id == entries.last?.id)
+            #expect(entries.selected(id: nil, versionID: versionID, eraName: "Era B") == nil)
+        }
+    }
+
+    @Test func `a renamed era does not mix songs kept apart`() {
+        let nova = nova()
+        let viewModel = ArtistViewModel(artist: nova)
+        func saved(_ version: SongVersion) -> SongDetailPayload {
+            SongDetailPayload(
+                song: nil, version: version, artistName: "Nova", artistSlug: "nova", eraName: "Era B (2020)", eraArt: nil
+            )
+        }
+        let other = saved(version("Paper Lantern", "V1", link: "other"))
+        #expect(labels(viewModel.versionStrip(for: other)) == ["Era B/Paper Lantern V1"])
+        #expect(related(other, in: nova).contains("Era A/Paper Lantern"))
+        #expect(labels(viewModel.versionStrip(for: saved(version("Paper Lantern", "V9")))) == whole)
+    }
+
+    @Test func `links of a song kept apart stay reachable`() {
+        let nova = artist(
+            era("Era A", song(version("Paper Lantern", "V1", alts: ["Tin Roof"]), evolution: 0, order: [0])),
+            era("Era B", song(version("Paper Lantern", "V1", link: "other"), evolution: 1, order: [0])),
+            era("Era C", song(version("Tin Roof", nil)))
+        )
+        #expect(related(payload("Paper Lantern", in: "Era B", of: nova), in: nova) == [
+            "Era A/Paper Lantern", "Era C/Tin Roof"
+        ])
+    }
+
     @Test(arguments: [nil, [0], [0, 1, 2]] as [[Int]?])
     func `a wrong order list falls back to sheet order`(order: [Int]?) {
         let broken = artist(
