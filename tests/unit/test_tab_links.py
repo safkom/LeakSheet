@@ -45,7 +45,9 @@ def one_song_each() -> dict[str, list[Song]]:
     ("Paper Lantern [Music Video] [V2]", "Era 1", [0]),
     ("Paper Lantern (Tour Mix)", "Era 1", [0]),
     ("Paper Lantern (Tour Mix", "Era 1", [0]),
+    ("Paper Lantern [Stems]", "Era 9", [0]),
     ("(Early) Paper Lantern", "Era 1", [0]),
+    ("Paper Lantern\nsecond line\nthird line", "Era 1", [0]),
     ("Paper Lantern\n(second line)", "Era 1", [0]),
     ("Another Name\nPaper Lantern", "Era 1", []),
     ("Ada Fern - Tin Roof", "Era 2", [1]),
@@ -96,6 +98,11 @@ def test_an_entry_finds_a_song_by_the_title_of_one_version():
 
 def test_an_entry_without_the_artist_finds_a_song_with_one():
     assert owners(tracker({"Era 1": [song(v("Ada Fern - Tin Roof"))]}, tab((TIN, "Era 9")))) == [[0]]
+
+
+def test_only_the_first_part_of_an_entry_is_the_artist():
+    eras = {"Era 1": [song(v("Moon - Side A"))], "Era 2": [song(v("Side A"))]}
+    assert owners(tracker(eras, tab(("Duo - Moon - Side A", "Era 1"), ("Duo - Moon - Side A", "Era 2")))) == [[0], []]
 
 
 def test_an_alt_title_does_not_match():
