@@ -52,10 +52,43 @@ nonisolated struct SearchGroup: Identifiable, Equatable, Sendable {
     }
 
     var count: Int { songs.count + entries.count }
-    var previewSongs: ArraySlice<ArtistViewModel.SearchResult> { songs.prefix(previewLimit) }
-    var previewEntries: ArraySlice<MiscEntry> { entries.prefix(previewLimit) }
 
-    func rowID(_ id: String) -> String { "\(self.id)::\(id)" }
+    enum Item: Equatable, Sendable {
+        case song(ArtistViewModel.SearchResult)
+        case entry(MiscEntry)
+
+        var eraName: String {
+            switch self {
+            case .song(let result): result.era.name
+            case .entry(let entry): entry.eraName
+            }
+        }
+
+        var listID: String {
+            switch self {
+            case .song(let result): result.id
+            case .entry(let entry): entry.id
+            }
+        }
+    }
+
+    struct Row: Identifiable, Equatable, Sendable {
+        let id: String
+        let item: Item
+        let startsEra: Bool
+        let endsEra: Bool
+    }
+
+    var previewRows: [Row] {
+        let items = songs.prefix(previewLimit).map(Item.song) + entries.prefix(previewLimit).map(Item.entry)
+        return items.enumerated().map { index, item in
+            Row(
+                id: "\(id)::\(item.listID)", item: item,
+                startsEra: index == 0 || items[index - 1].eraName != item.eraName,
+                endsEra: index == items.count - 1 || items[index + 1].eraName != item.eraName
+            )
+        }
+    }
 }
 
 extension ArtistViewModel {

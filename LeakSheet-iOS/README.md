@@ -71,9 +71,9 @@ Common to every platform:
 
 - 🔗 Tracker URL input and recent trackers
 - 📚 Browse artists from the live ArtistGrid feed (`GET /trackers`)
-- 🗂️ Tab-mode chips: content tabs (Released / Stems / Misc / Music Videos / Fakes)
+- 🗂️ Sections menu: content tabs (Released / Stems / Misc / Music Videos / Fakes)
   render as pages of era cards; highlight tabs annotate songs with badges
-- 🔍 Debounced search; All / Best Of / Recent / Recent + Best chips and an eras grid; Worst Of / Grails / Hide Snippets in a menu
+- 🔍 One debounced search over every section, with grouped results on iOS and macOS; All / Best Of / Recent / Recent + Best chips and an eras grid; Worst Of / Grails / Hide Snippets in a menu
 - 🎨 Era cards with dominant-colour gradients; covers prefetched per tracker
 - 🎵 Streaming with a player bar, full Now Playing, and a queue
   (pillows, imgur.gg, froste, krakenfiles, pixeldrain, Google Drive)

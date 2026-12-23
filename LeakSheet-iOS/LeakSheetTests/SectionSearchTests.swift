@@ -23,7 +23,7 @@ struct SectionSearchTests: SectionSearchFixture {
         let group = try #require(find("paper lantern") { $0.stemsLast = true }.searchGroups.last)
         #expect(group.name == "Stems")
         #expect(group.count == 4)
-        #expect(group.previewEntries.isEmpty)
+        #expect(group.previewRows.isEmpty)
     }
 
     @Test func `open stems come first and show rows`() throws {
@@ -33,14 +33,14 @@ struct SectionSearchTests: SectionSearchFixture {
         }
         let group = try #require(content.searchGroups.first)
         #expect(group.name == "Stems")
-        #expect(group.previewEntries.count == 3)
+        #expect(group.previewRows.count == 3)
     }
 
     @Test func `previews are short and the group keeps every match`() {
         let groups = find("paper lantern").searchGroups
-        #expect(groups[0].previewSongs.count == 8)
+        #expect(groups[0].previewRows.count == 8)
         #expect(groups[0].songs.count == 10)
-        #expect(groups[1].previewEntries.count == 3)
+        #expect(groups[1].previewRows.count == 3)
         #expect(groups[1].entries.count == 4)
     }
 
@@ -119,6 +119,13 @@ struct SectionSearchTests: SectionSearchFixture {
         #expect(find("") { $0.tabKey = misc.id }.page == .entries(tabKey: misc.id))
     }
 
+    @Test func `the shown section is the open tab, or the narrowed one during a search`() {
+        #expect(find("").section == .unreleased)
+        #expect(find("") { $0.tabKey = misc.id }.section == .tab(misc.id))
+        #expect(find("paper lantern") { $0.tabKey = misc.id }.section == nil)
+        #expect(find("paper lantern") { $0.narrowed = .tab(stems.id) }.section == .tab(stems.id))
+    }
+
     // MARK: - Rows and playback
 
     @Test func `the full song list does not depend on tabs or narrowing`() {
@@ -131,11 +138,19 @@ struct SectionSearchTests: SectionSearchFixture {
     @Test func `a preview row has another id than the full list`() {
         let groups = find("paper lantern").searchGroups
         let full = groups.flatMap { $0.songs.map(\.id) + $0.entries.map(\.id) }
-        let previews = groups.flatMap { group in
-            (group.songs.map(\.id) + group.entries.map(\.id)).map(group.rowID)
-        }
-        #expect(Set(previews).count == 18)
+        let previews = groups.flatMap { $0.previewRows.map(\.id) }
+        #expect(Set(previews).count == 15)
+        #expect(previews.count == 15)
         #expect(Set(previews).isDisjoint(with: full))
+    }
+
+    @Test func `preview rows know where an era starts and ends`() {
+        let mixed = tab("misc", "Misc", ["Era A", "Era A", "Era B"].enumerated().map {
+            entry("Glass Harbor", tab: "Misc", row: $0.offset, era: $0.element)
+        })
+        let rows = find("glass harbor", in: sectioned([mixed])).searchGroups[0].previewRows
+        #expect(rows.map(\.startsEra) == [true, false, true])
+        #expect(rows.map(\.endsEra) == [false, true, true])
     }
 
     @Test func `playing a result continues through matches not on screen`() throws {

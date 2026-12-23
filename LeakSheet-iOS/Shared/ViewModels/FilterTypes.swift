@@ -48,6 +48,10 @@ nonisolated struct FilteredContent: Equatable, Sendable {
     var miscResults: [MiscEntry] = []
     var miscEraGroups: [MiscEraGroup] = []
 
+    var section: TrackerSection? {
+        state.query.isEmpty ? state.tabKey.map(TrackerSection.tab) ?? .unreleased : state.narrowed
+    }
+
     var page: TrackerPage {
         guard !state.query.isEmpty else {
             if let tabKey = state.tabKey { return .entries(tabKey: tabKey) }

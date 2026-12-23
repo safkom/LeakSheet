@@ -123,11 +123,6 @@ final class ArtistViewModel {
         Self.sectionTabs(of: artist, stemsLast: false)
     }
 
-    var selectedTabName: String? {
-        guard let key = selectedTabKey else { return nil }
-        return availableTabs.first { $0.id == key }?.name
-    }
-
     // MARK: - Init
 
     convenience init(artist: Artist) {
