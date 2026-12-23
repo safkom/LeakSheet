@@ -69,3 +69,62 @@ extension ArtistViewModel {
         return tabs.filter { $0.kind != "stems" } + tabs.filter { $0.kind == "stems" }
     }
 }
+
+extension ArtistViewModel {
+    // MARK: - Choosing a section
+
+    struct SectionItem: Identifiable, Equatable {
+        let section: TrackerSection
+        let name: String
+        let icon: String
+        let countLabel: String
+
+        var id: TrackerSection { section }
+    }
+
+    #if os(iOS)
+    static let putsStemsLast = true
+    #else
+    static let putsStemsLast = false
+    #endif
+
+    var sections: [SectionItem] {
+        let tabs = Self.sectionTabs(of: artist, stemsLast: Self.putsStemsLast)
+        guard !tabs.isEmpty else { return [] }
+        let unreleased = SectionItem(
+            section: .unreleased, name: "Unreleased", icon: SectionLabel.icon(for: "unreleased"),
+            countLabel: Format.count(artistStats.total, "track")
+        )
+        return [unreleased] + tabs.map {
+            SectionItem(
+                section: .tab($0.id), name: SectionLabel.text(for: $0.name), icon: SectionLabel.icon(for: $0.kind),
+                countLabel: Format.entries($0.entries.count)
+            )
+        }
+    }
+
+    var currentSection: TrackerSection? {
+        hasSearchText ? narrowed : selectedTabKey.map(TrackerSection.tab) ?? .unreleased
+    }
+
+    var currentSectionName: String {
+        sections.first { $0.section == currentSection }?.name ?? "All results"
+    }
+
+    func choose(_ section: TrackerSection) {
+        guard section != currentSection else { return }
+        if hasSearchText {
+            narrowed = section
+            applyFilters()
+        } else if case .tab(let key) = section {
+            selectTab(key)
+        } else {
+            selectTab(nil)
+        }
+    }
+
+    func showAllResults() {
+        narrowed = nil
+        applyFilters()
+    }
+}

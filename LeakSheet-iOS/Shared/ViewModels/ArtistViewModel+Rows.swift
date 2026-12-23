@@ -90,7 +90,7 @@ extension ArtistViewModel {
     }
 
     func selectTab(_ key: String?) {
-        selectedTabKey = (selectedTabKey == key) ? nil : key
+        selectedTabKey = key
         if selectedTabKey != nil {
             bestOf = false
             worstOf = false

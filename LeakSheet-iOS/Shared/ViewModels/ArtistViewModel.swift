@@ -21,19 +21,30 @@ final class ArtistViewModel {
     }
 
     var shownCount: Int {
-        let state = content.state
-        if state.tabKey != nil { return content.miscResults.count }
-        if !state.query.isEmpty { return content.searchResults.count }
-        if state.recents { return content.recentResults.count }
-        if state == FilterState() { return artistStats.total }
-        return content.eras.reduce(0) { total, era in
-            total + era.allSongs.reduce(0) { $0 + $1.versions.count }
+        switch content.page {
+        case .entries: return content.miscResults.count
+        case .groups: return content.searchGroups.reduce(0) { $0 + $1.count }
+        case .songResults: return content.searchResults.count
+        case .recents: return content.recentResults.count
+        case .eras:
+            if content.state == FilterState() { return artistStats.total }
+            return content.eras.reduce(0) { total, era in
+                total + era.allSongs.reduce(0) { $0 + $1.versions.count }
+            }
         }
     }
 
     var shownCountLabel: String {
-        guard content.state.tabKey != nil else { return Format.count(shownCount, "track") }
-        return "\(shownCount.formatted()) \(shownCount == 1 ? "entry" : "entries")"
+        switch content.page {
+        case .entries: return [shownTabName, Format.entries(shownCount)].compactMap { $0 }.joined(separator: " · ")
+        case .groups: return Format.count(shownCount, "result")
+        case .eras, .recents, .songResults: return Format.count(shownCount, "track")
+        }
+    }
+
+    var shownTabName: String? {
+        guard case .entries(let key) = content.page else { return nil }
+        return availableTabs.first { $0.id == key }.map { SectionLabel.text(for: $0.name) }
     }
 
     var isShowingTabEntries: Bool {
@@ -60,6 +71,7 @@ final class ArtistViewModel {
 
     var isBadgeFilterActive: Bool { bestOf || worstOf || grails }
     var selectedTabKey: String? = nil
+    var narrowed: TrackerSection?
     var expandedEra: String? = nil
     var expandedSongs: Set<String> = []
 
@@ -104,6 +116,8 @@ final class ArtistViewModel {
     var eraColorFlushScheduled = false
 
     var isSearching: Bool { !debouncedQuery.isEmpty }
+    var hasSearchText: Bool { !trimmedSearchText.isEmpty }
+    var trimmedSearchText: String { searchQuery.trimmingCharacters(in: .whitespaces) }
 
     var availableTabs: [TabSection] {
         Self.sectionTabs(of: artist, stemsLast: false)
