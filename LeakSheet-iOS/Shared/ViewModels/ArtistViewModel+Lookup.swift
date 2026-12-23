@@ -117,6 +117,7 @@ extension ArtistViewModel {
         let altTitleKeySongs: [String: [CrossEraRef]]
         let eraOrder: [String: Int]
         let searchIndex: [[SongSearchFields]]
+        let entryIndex: [String: [EntrySearchFields]]
         let eraPlaybackContexts: [EraSongContext]
         let creditIndex: [CreditRole: [String: [CreditHit]]]
         let creditDisplayNames: [String: String]
@@ -191,6 +192,12 @@ extension ArtistViewModel {
                 artist.eras.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first }
             )
             self.searchIndex = artist.eras.map { $0.allSongs.map(SongSearchFields.init(song:)) }
+            self.entryIndex = Dictionary(
+                ArtistViewModel.sectionTabs(of: artist, stemsLast: false).map {
+                    ($0.id, $0.entries.map(EntrySearchFields.init(entry:)))
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
             self.eraPlaybackContexts = Self.playbackContexts(artist)
         }
 

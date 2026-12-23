@@ -33,7 +33,6 @@ struct SongFilterBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Eras")
-            .padding(.trailing, 12)
         }
     }
 }

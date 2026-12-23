@@ -240,13 +240,34 @@ switching between `.clear` and a color changed the effect identity and tripped t
 
 Content branches follow the COMPUTED state (`content.state`), not the live chip
 flags — the chips flip instantly while the previous content stays up until the new
-one lands, so a branch never renders data computed for another mode.
+one lands, so a branch never renders data computed for another mode. `FilteredContent.page`
+is the one place that turns that state into a screen (eras, recents, groups, song results or
+the entries of one tab). iPhone and Mac both switch over it, so a search and an open tab cannot
+be combined differently in two views. A search whose matches are all in one section opens that
+section directly, because a single group would only cost a tap.
 
-## FilterPipeline.swift::row-ids — search and recents never share a row id
+## FilterPipeline.swift::row-ids — lists on one screen never share a row id
 
-Both lists sit in the same `LazyVStack`, in different branches. When a version had the same id
-in both, typing a search while Recent was on kept the old row: the result carried the recents
-date and era header. The ids start with the list's name.
+All lists sit in the same `LazyVStack`, in different branches. When a version had the same id
+in two of them, typing a search while Recent was on kept the old row: the result carried the
+recents date and era header. The ids start with the list's name. The rows of a search group are
+previews of a full list, so `SearchGroup.previewRows` gives them ids of their own.
+
+## FilterPipeline+Search.swift::entry-fields — all four fields of an entry are prepared
+
+A search looks at the name, type, era and notes of every tab entry. Lowercasing and folding
+them once per loaded tracker keeps a search over 5,000 entries near 25 ms; doing it during the
+search took about 80 ms on the simulator, which is close to the 100 ms at which typing feels
+slow. A query of only punctuation, such as `???`, is matched literally against names: folding drops
+punctuation, so `Who???` is prepared as `who` and would never match. Notes are left out of that
+search, since nearly every note holds a full stop.
+
+## TrackerSections.swift::stems-last — Stems close the list on iPhone
+
+On one large tracker 12 of 46 sampled stem links were archives of about 600 MB, which a phone
+can neither play nor open. On iPhone, Stems therefore come last in the menu and in a search, and
+a search shows only their heading and count. When Stems is the open section, its group comes
+first and shows rows, because the user asked for it. The Mac treats Stems like any section.
 
 ## ArtistView.swift::refresh-handle — nothing big reachable from pull-to-refresh
 
@@ -475,7 +496,8 @@ overlay and clipped, bounds it.
 ## MacArtistView.swift::flat-modes — badge filters skip the grid
 
 A badge filter leaves a few songs per era, so a grid would cost a click for each handful.
-Search, the badge filters and recents all render one flat cross-era list instead. Content
+Song results, the badge filters and recents render one flat cross-era list instead, and a
+search over several sections renders their groups in that same list. Content
 tabs carry `MiscEntry` values rather than songs, so they still render through the
 shared `MiscListView` accordion.
 
@@ -934,13 +956,13 @@ screen owns the search field's focus state.
 ## MacArtistView.swift::header-and-identity — layout and identity choices
 
 The filter chips use `FlowLayout`, not a horizontal scroller: a Mac shows no scroll affordance
-on an indicator-less strip, so chips past the fold would be invisible. The separator between
-filter and tab chips is a 1pt `Rectangle` because `Divider` in a custom layout draws a
-full-width line. The header sits inside the scrolling list so it does not take the top part of
+on an indicator-less strip, so chips past the fold would be invisible. The section menu's label
+is one `Label` with the chevron inside its text: a separate image becomes a second menu button
+for VoiceOver. The header sits inside the scrolling list so it does not take the top part of
 a short window. The era-playback hook is keyed on the view model's identity, not the slug, since
 ⌘R replaces the parsed tracker in place under the same slug. The open era reads
 `viewModel.expandedEra` directly: a second copy desyncs when turning off a badge filter clears it.
-`MacArtistView+Content` re-ids the list per mode and era so selection starts fresh, and clears
+`MacArtistView+Content` re-ids the list per page and era so selection starts fresh, and clears
 `selectedSong` itself because the new list starts unselected without reporting it.
 
 ## MacEraGrid.swift::empty-state — every emptying chip is listed

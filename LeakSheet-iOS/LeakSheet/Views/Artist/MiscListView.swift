@@ -8,19 +8,11 @@ struct MiscListView: View {
     let onShowDescription: (DescriptionSheet.Payload) -> Void
     let onOpenLink: (MiscLink) -> Void
 
-    @Environment(PlayerViewModel.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedEras: Set<String> = []
 
     private func isExpanded(_ eraName: String, groupCount: Int) -> Bool {
-        viewModel.isSearching || groupCount <= 1 || expandedEras.contains(eraName)
-    }
-
-    static func emptyFilterName(_ viewModel: ArtistViewModel) -> String? {
-        if viewModel.grails { return "Grails" }
-        if viewModel.bestOf { return "Best Of" }
-        if viewModel.worstOf { return "Worst Of" }
-        return nil
+        viewModel.showsSearch || groupCount <= 1 || expandedEras.contains(eraName)
     }
 
     private func colorKey(_ eraName: String) -> String {
@@ -50,14 +42,9 @@ struct MiscListView: View {
                     .padding(.vertical, 32)
             } else {
                 ContentUnavailableView(
-                    "No \(viewModel.selectedTabName ?? "Misc") Entries",
+                    "No \(viewModel.shownTabName ?? "Misc") Entries",
                     systemImage: "film.stack",
-                    description: Text(
-                        viewModel.noSnippets ? "Hide Snippets is on. Turn it off in Filters to see snippet entries."
-                        : !viewModel.content.state.query.isEmpty ? "Nothing on this page matches your search."
-                        : Self.emptyFilterName(viewModel).map { "No \($0) on this page." }
-                            ?? "This page has no entries."
-                    )
+                    description: Text(viewModel.emptyTabMessage)
                 )
                 .padding(.top, 40)
             }
@@ -71,7 +58,7 @@ struct MiscListView: View {
                         era: eraForGroup(group),
                         expanded: expanded,
                         displayColors: viewModel.eraDisplay[colorKey(group.eraName)],
-                        subtitle: "\(group.entries.count.formatted()) entr\(group.entries.count == 1 ? "y" : "ies")",
+                        subtitle: Format.entries(group.entries.count),
                         onTap: {
                             withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.1)) {
                                 if expandedEras.contains(group.eraName) {
@@ -90,18 +77,15 @@ struct MiscListView: View {
                 case .section(let name, let eraName, _):
                     MiscSectionHeader(name: name, displayColors: viewModel.eraDisplay[colorKey(eraName)])
                 case .entry(let entry, let eraName, let isLast):
-                    MiscEntryRowView(
+                    TabEntryRow(
                         entry: entry,
+                        entries: playOrder,
                         artistName: artistName,
                         artistSlug: artistSlug,
-                        eraArt: eraArtUrl(for: entry.eraName),
-                        onPlay: { _ in playEntry(entry, in: playOrder) },
+                        eraArt: eraArtUrl,
                         onShowDescription: onShowDescription,
-                        onSelectLink: onOpenLink
+                        onOpenLink: onOpenLink
                     )
-                    .contentShape(Rectangle())
-                    .accessibilityAddTraits(.isButton)
-                    .onTapGesture { handleRowTap(entry) }
                     .songPanel(viewModel.eraDisplay[colorKey(eraName)], isLast: isLast)
                 }
             }
@@ -138,22 +122,6 @@ struct MiscListView: View {
             }
         }
         return rows
-    }
-
-    private func handleRowTap(_ entry: MiscEntry) {
-        onShowDescription(DescriptionSheet.Payload(
-            song: nil, version: entry.asSongVersion,
-            artistName: artistName, artistSlug: artistSlug,
-            eraName: entry.eraName, eraArt: eraArtUrl(for: entry.eraName), entry: entry
-        ))
-    }
-
-    private func playEntry(_ entry: MiscEntry, in entries: [MiscEntry]) {
-        Haptics.light()
-        guard let list = entries.playback(
-            from: entry, artistName: artistName, artistSlug: artistSlug, eraArt: eraArtUrl
-        ) else { return }
-        player.playInList(list.items, startAt: list.start)
     }
 
     private func eraArtUrl(for eraName: String) -> String? {

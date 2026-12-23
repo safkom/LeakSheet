@@ -10,6 +10,8 @@ nonisolated struct FilterState: Equatable, Sendable {
     var recents = false
     var noSnippets = false
     var tabKey: String? = nil
+    var narrowed: TrackerSection? = nil
+    var stemsLast = false
 }
 
 nonisolated struct FilteredEra: Identifiable, Equatable, Sendable {
@@ -37,13 +39,30 @@ nonisolated struct MiscEraGroup: Identifiable, Equatable, Sendable {
 
 nonisolated struct FilteredContent: Equatable, Sendable {
     let state: FilterState
-    let eras: [FilteredEra]
-    let searchResults: [ArtistViewModel.SearchResult]
-    let recentResults: [ArtistViewModel.RecentResult]
-    let recentPlaybackItems: [PlaybackListItem]
-    let recentStreamIndex: [String: Int]
-    let miscResults: [MiscEntry]
+    var eras: [FilteredEra] = []
+    var searchResults: [ArtistViewModel.SearchResult] = []
+    var searchGroups: [SearchGroup] = []
+    var recentResults: [ArtistViewModel.RecentResult] = []
+    var recentPlaybackItems: [PlaybackListItem] = []
+    var recentStreamIndex: [String: Int] = [:]
+    var miscResults: [MiscEntry] = []
     var miscEraGroups: [MiscEraGroup] = []
+
+    var section: TrackerSection? {
+        state.query.isEmpty ? state.tabKey.map(TrackerSection.tab) ?? .unreleased : state.narrowed
+    }
+
+    var page: TrackerPage {
+        guard !state.query.isEmpty else {
+            if let tabKey = state.tabKey { return .entries(tabKey: tabKey) }
+            return state.recents ? .recents : .eras
+        }
+        switch state.narrowed ?? (searchGroups.count == 1 ? searchGroups[0].section : nil) {
+        case nil: return .groups
+        case .unreleased: return .songResults
+        case .tab(let key): return .entries(tabKey: key)
+        }
+    }
 }
 
 nonisolated enum EraRow: Identifiable, Equatable, Sendable {

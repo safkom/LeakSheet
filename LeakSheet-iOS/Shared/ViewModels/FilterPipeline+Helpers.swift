@@ -95,24 +95,6 @@ extension ArtistViewModel {
         return 0
     }
 
-    nonisolated static func scoreSong(_ song: Song, query: String) -> Int {
-        let baseKey = Song.nameKey(song.baseName)
-        var alts: [String] = []
-        for version in song.versions {
-            if let altTitles = version.altTitles {
-                alts.append(contentsOf: altTitles.map(Song.nameKey))
-            }
-        }
-        if baseKey == query { return 100 }
-        if alts.contains(query) { return 90 }
-        if baseKey.hasPrefix(query) { return 70 }
-        if alts.contains(where: { $0.hasPrefix(query) }) { return 60 }
-        if baseKey.contains(query) { return 40 }
-        if song.versions.contains(where: { Song.nameKey($0.name).contains(query) }) { return 20 }
-        if alts.contains(where: { $0.contains(query) }) { return 20 }
-        return 0
-    }
-
     nonisolated static func isSnippetLike(available: String?, quality: String?) -> Bool {
         let availableKey = (available ?? "").lowercased()
         let qualityKey = (quality ?? "").lowercased()

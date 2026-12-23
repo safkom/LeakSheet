@@ -13,32 +13,41 @@ final class ArtistViewModel {
     let eraStatsByName: [String: Stats]
     private let tabStatsByKey: [String: Stats]
 
-    var visibleStats: Stats {
-        guard let key = selectedTabKey, let stats = tabStatsByKey[key] else {
-            return artistStats
-        }
-        return stats
+    var visibleStats: Stats { shownTabStats ?? artistStats }
+
+    private var shownTabStats: Stats? {
+        guard case .entries(let key) = content.page else { return nil }
+        return tabStatsByKey[key]
     }
 
     var shownCount: Int {
-        let state = content.state
-        if state.tabKey != nil { return content.miscResults.count }
-        if !state.query.isEmpty { return content.searchResults.count }
-        if state.recents { return content.recentResults.count }
-        if state == FilterState() { return artistStats.total }
-        return content.eras.reduce(0) { total, era in
-            total + era.allSongs.reduce(0) { $0 + $1.versions.count }
+        switch content.page {
+        case .entries: return content.miscResults.count
+        case .groups: return content.searchGroups.reduce(0) { $0 + $1.count }
+        case .songResults: return content.searchResults.count
+        case .recents: return content.recentResults.count
+        case .eras:
+            if content.state == FilterState() { return artistStats.total }
+            return content.eras.reduce(0) { total, era in
+                total + era.allSongs.reduce(0) { $0 + $1.versions.count }
+            }
         }
     }
 
     var shownCountLabel: String {
-        guard content.state.tabKey != nil else { return Format.count(shownCount, "track") }
-        return "\(shownCount.formatted()) \(shownCount == 1 ? "entry" : "entries")"
+        switch content.page {
+        case .entries: return [shownTabName, Format.entries(shownCount)].compactMap { $0 }.joined(separator: " · ")
+        case .groups: return Format.count(shownCount, "result")
+        case .eras, .recents, .songResults: return Format.count(shownCount, "track")
+        }
     }
 
-    var isShowingTabEntries: Bool {
-        selectedTabKey != nil && tabStatsByKey[selectedTabKey ?? ""] != nil
+    var shownTabName: String? {
+        guard case .entries(let key) = content.page else { return nil }
+        return availableTabs.first { $0.id == key }.map { SectionLabel.text(for: $0.name) }
     }
+
+    var isShowingTabEntries: Bool { shownTabStats != nil }
 
     // MARK: - Search
 
@@ -60,6 +69,7 @@ final class ArtistViewModel {
 
     var isBadgeFilterActive: Bool { bestOf || worstOf || grails }
     var selectedTabKey: String? = nil
+    var narrowed: TrackerSection?
     var expandedEra: String? = nil
     var expandedSongs: Set<String> = []
 
@@ -86,6 +96,7 @@ final class ArtistViewModel {
     let creditDisplayNames: [String: String]
 
     let searchIndex: [[SongSearchFields]]
+    let entryIndex: [String: [EntrySearchFields]]
     let allEraPlaybackContexts: [EraSongContext]
     var eraPlaybackContexts: [EraSongContext]
     var eraPlaybackRevision = 0
@@ -103,18 +114,11 @@ final class ArtistViewModel {
     var eraColorFlushScheduled = false
 
     var isSearching: Bool { !debouncedQuery.isEmpty }
-
-    private static let badgeTabKinds: Set<String> = [
-        "best_of", "worst_of", "special", "grails", "wanted"
-    ]
+    var hasSearchText: Bool { !trimmedSearchText.isEmpty }
+    var trimmedSearchText: String { searchQuery.trimmingCharacters(in: .whitespaces) }
 
     var availableTabs: [TabSection] {
-        (artist.tabs ?? []).filter { !Self.badgeTabKinds.contains($0.kind) }
-    }
-
-    var selectedTabName: String? {
-        guard let key = selectedTabKey else { return nil }
-        return availableTabs.first { $0.id == key }?.name
+        Self.sectionTabs(of: artist, stemsLast: false)
     }
 
     // MARK: - Init
@@ -141,6 +145,7 @@ final class ArtistViewModel {
         self.creditIndex = precomputed.creditIndex
         self.creditDisplayNames = precomputed.creditDisplayNames
         self.searchIndex = precomputed.searchIndex
+        self.entryIndex = precomputed.entryIndex
         self.allEraPlaybackContexts = precomputed.eraPlaybackContexts
         self.eraPlaybackContexts = precomputed.eraPlaybackContexts
 

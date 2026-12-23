@@ -96,9 +96,10 @@ extension ArtistViewModel {
 
     func scheduleDebounce() {
         debounceTask?.cancel()
-        let query = searchQuery.trimmingCharacters(in: .whitespaces)
+        let query = trimmedSearchText
         if query.isEmpty {
             debouncedQuery = ""
+            narrowed = nil
             applyFilters()
             return
         }
@@ -118,6 +119,7 @@ extension ArtistViewModel {
     var currentFilterState: FilterState {
         #if os(iOS)
         let bestOf = self.bestOf && !isSearching
+        let recents = self.recents && !isSearching
         #endif
         return FilterState(
             query: debouncedQuery.lowercased(),
@@ -126,7 +128,9 @@ extension ArtistViewModel {
             grails: grails,
             recents: recents,
             noSnippets: noSnippets,
-            tabKey: selectedTabKey
+            tabKey: selectedTabKey,
+            narrowed: isSearching ? narrowed : nil,
+            stemsLast: isSearching && Self.putsStemsLast
         )
     }
 
@@ -139,6 +143,7 @@ extension ArtistViewModel {
         selectedTabKey = availableTabs.contains { $0.id == old.selectedTabKey } ? old.selectedTabKey : nil
         debouncedQuery = old.debouncedQuery
         searchQuery = old.searchQuery
+        narrowed = old.narrowed.flatMap { section in sections.contains { $0.section == section } ? section : nil }
         colorScheme = old.colorScheme
         applyFilters()
         await filterTask?.value
@@ -163,6 +168,7 @@ extension ArtistViewModel {
         let artist = self.artist
         let eraStats = self.eraStatsByName
         let searchIndex = self.searchIndex
+        let entryIndex = self.entryIndex
         filterTask = Task.detached(priority: .userInitiated) { [weak self] in
             await previousTask?.value
             guard !Task.isCancelled else { return }
@@ -170,7 +176,8 @@ extension ArtistViewModel {
                 artist: artist,
                 state: state,
                 eraStats: eraStats,
-                searchIndex: searchIndex
+                searchIndex: searchIndex,
+                entryIndex: entryIndex
             )
             let contexts = ArtistViewModel.filteredEraContexts(artist: artist, state: state, result: result)
             guard !Task.isCancelled else { return }

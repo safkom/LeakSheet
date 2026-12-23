@@ -261,6 +261,11 @@ extension Song {
 
 extension Song {
     nonisolated static func nameKey(_ name: String) -> String {
+        let key = foldedName(name)
+        return key.isEmpty ? name.lowercased().trimmingCharacters(in: .whitespaces) : key
+    }
+
+    nonisolated static func foldedName(_ name: String) -> String {
         let visible = String(String.UnicodeScalarView(name.unicodeScalars.filter { $0.properties.generalCategory != .format }))
         let folded = visible.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         var key = ""
@@ -275,7 +280,7 @@ extension Song {
             pendingSpace = false
             key.append(character)
         }
-        return key.isEmpty ? name.lowercased().trimmingCharacters(in: .whitespaces) : key
+        return key
     }
 
     nonisolated static func nameKeys(ofTitle title: String) -> Set<String> {

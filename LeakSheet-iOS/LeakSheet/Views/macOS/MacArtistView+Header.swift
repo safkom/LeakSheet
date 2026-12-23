@@ -14,6 +14,7 @@ extension MacArtistView {
             }
 
             FlowLayout(spacing: 8) {
+                sectionChips
                 MacFilterChip(
                     label: "Best Of",
                     icon: "star.fill",
@@ -50,27 +51,40 @@ extension MacArtistView {
                     isActive: viewModel.noSnippets,
                     tint: .filterNoSnippets
                 ) { viewModel.toggleNoSnippets() }
-                if !viewModel.availableTabs.isEmpty {
-                    Rectangle()
-                        .fill(Color.lsBorder)
-                        .frame(width: 1, height: 18)
-                        .padding(.horizontal, 2)
-                        .accessibilityHidden(true)
-                }
-                ForEach(viewModel.availableTabs) { tab in
-                    MacFilterChip(
-                        label: ContentTabsView.labelText(for: tab.name),
-                        icon: ContentTabsView.tabIcon(for: tab.kind),
-                        isActive: viewModel.selectedTabKey == tab.id,
-                        tint: .filterMisc
-                    ) { viewModel.selectTab(tab.id) }
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 20)
         .padding(.top, 14)
         .padding(.bottom, 10)
+    }
+
+    @ViewBuilder
+    private var sectionChips: some View {
+        let sections = viewModel.sections
+        if !sections.isEmpty {
+            let current = sections.first { $0.section == viewModel.currentSection }
+            SectionsMenu(viewModel: viewModel) {
+                Label {
+                    Text("\(viewModel.currentSectionName) \(Image(systemName: "chevron.down"))")
+                } icon: {
+                    Image(systemName: current?.icon ?? "square.stack")
+                }
+                .modifier(MacChipStyle(
+                    isActive: current.map { $0.section != .unreleased } ?? false, tint: .filterMisc
+                ))
+                .contentShape(Capsule())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+        if viewModel.hasSearchText, viewModel.narrowed != nil {
+            MacFilterChip(label: "All results", icon: "chevron.backward", isActive: false) {
+                viewModel.showAllResults()
+            }
+        }
     }
 
     @ViewBuilder

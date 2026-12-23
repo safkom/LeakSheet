@@ -125,8 +125,13 @@ private struct ArtistContentView: View {
                     }
                     scrollTarget = nil
                 }
+                .onChange(of: viewModel.content.section) {
+                    proxy.scrollTo(Self.topID, anchor: .top)
+                }
         }
     }
+
+    private static let topID = "tracker-top"
 
     private var page: some View {
         ScrollView {
@@ -156,16 +161,10 @@ private struct ArtistContentView: View {
                     .accessibilityHidden(viewModel.loadNotice == nil && lastUpdated == nil)
                 }
 
-                let showsFilterBar = viewModel.selectedTabKey == nil && !viewModel.isSearching
-                ContentTabsView(viewModel: viewModel)
-                    .padding(.bottom, showsFilterBar ? 0 : 8)
-                if showsFilterBar {
-                    SongFilterBar(viewModel: viewModel) { showEras = true }
-                        .padding(.top, -6)
-                }
+                TrackerControlLine(viewModel: viewModel) { showEras = true }
 
-                let contentState = viewModel.content.state
-                if contentState.tabKey != nil {
+                switch viewModel.content.page {
+                case .entries(let tabKey):
                     MiscListView(
                         viewModel: viewModel,
                         artistName: artist.name,
@@ -174,8 +173,18 @@ private struct ArtistContentView: View {
                         onShowDescription: { showDescription = $0 },
                         onOpenLink: { openLink($0) }
                     )
-                    .id(contentState.tabKey ?? "misc")
-                } else if !contentState.query.isEmpty {
+                    .id(tabKey)
+                case .groups:
+                    SearchGroupsView(
+                        viewModel: viewModel,
+                        artistName: artist.name,
+                        artistSlug: artist.slug,
+                        sourceUrl: artist.sourceUrl,
+                        eraArt: { eraArtByLowercasedName[$0.lowercased()] ?? nil },
+                        onShowDescription: { showDescription = $0 },
+                        onOpenLink: { openLink($0) }
+                    )
+                case .songResults:
                     SearchResultsListView(
                         viewModel: viewModel,
                         artistName: artist.name,
@@ -183,7 +192,7 @@ private struct ArtistContentView: View {
                         sourceUrl: artist.sourceUrl,
                         onShowDescription: { showDescription = $0 }
                     )
-                } else if contentState.recents {
+                case .recents:
                     RecentsListView(
                         viewModel: viewModel,
                         artistName: artist.name,
@@ -191,7 +200,7 @@ private struct ArtistContentView: View {
                         sourceUrl: artist.sourceUrl,
                         onShowDescription: { showDescription = $0 }
                     )
-                } else {
+                case .eras:
                     ErasListView(
                         viewModel: viewModel,
                         artistName: artist.name,
@@ -209,7 +218,9 @@ private struct ArtistContentView: View {
                     )
                 }
             }
+            .id(Self.topID)
         }
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { [refreshHandle] in await refreshHandle.run?() }
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .safeAreaPadding(.bottom, miniPlayerInset)
@@ -251,6 +262,12 @@ private struct ArtistContentView: View {
         #endif
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                if !viewModel.sections.isEmpty {
+                    SectionsMenu(viewModel: viewModel) {
+                        Image(systemName: "square.stack")
+                            .foregroundStyle(viewModel.currentSection == .unreleased ? Color.primary : .lsAccent)
+                    }
+                }
                 Menu {
                     if artist.trackerStats != nil {
                         Button { showStats = true } label: { Label("Stats", systemImage: "chart.bar.xaxis") }
@@ -279,12 +296,12 @@ private struct ArtistContentView: View {
         .searchable(
             text: $viewModel.searchQuery,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "Search songs…"
+            prompt: "Search this tracker…"
         )
         .toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
         .toolbarMinimizationSafeAreaAdjustment(.disabled, for: .navigationBar)
         #else
-        .searchable(text: $viewModel.searchQuery, prompt: "Search songs…")
+        .searchable(text: $viewModel.searchQuery, prompt: "Search this tracker…")
         #endif
         .sheet(item: $eraInfo) { ref in
             EraInfoSheet(eraName: ref.name)

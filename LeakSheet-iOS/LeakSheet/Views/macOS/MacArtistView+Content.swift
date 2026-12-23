@@ -6,11 +6,11 @@ extension MacArtistView {
 
     @ViewBuilder
     func content(_ rows: [MacListRow]) -> some View {
-        if viewModel.isFiltering && rows.isEmpty && !isMiscMode {
+        if case .entries(let tabKey) = viewModel.content.page {
+            miscContent(tabKey)
+        } else if viewModel.isFiltering && rows.isEmpty && viewModel.content.eras.isEmpty {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if isMiscMode {
-            miscContent
         } else if openEra == nil && !isFlatMode {
             eraGridContent
         } else if rows.isEmpty {
@@ -24,19 +24,21 @@ extension MacArtistView {
         }
     }
 
-    private var miscContent: some View {
+    private func miscContent(_ tabKey: String) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 pageHeader
-                MiscListView(
-                    viewModel: viewModel,
-                    artistName: artist.name,
-                    artistSlug: artist.slug,
-                    eraArtByLowercasedName: eraArtByLowercasedName,
-                    onShowDescription: showDetails,
-                    onOpenLink: openLink
-                )
-                .id(viewModel.selectedTabKey ?? "misc")
+                LazyVStack(spacing: 0) {
+                    MiscListView(
+                        viewModel: viewModel,
+                        artistName: artist.name,
+                        artistSlug: artist.slug,
+                        eraArtByLowercasedName: eraArtByLowercasedName,
+                        onShowDescription: showDetails,
+                        onOpenLink: openLink
+                    )
+                }
+                .id(tabKey)
                 .padding(.bottom, 12)
             }
             .frame(maxWidth: Metrics.contentMaxWidth)
@@ -63,33 +65,36 @@ extension MacArtistView {
     }
 
     private func songList(_ rows: [MacListRow]) -> some View {
-        MacSongList(
+        let listID = openEra ?? "\(viewModel.content.page)"
+        return MacSongList(
             rows: rows,
             artistName: artist.name,
             artistSlug: artist.slug,
             sourceUrl: artist.sourceUrl,
-            rowsAreVersions: viewModel.isSearching || viewModel.recents,
+            rowsAreVersions: viewModel.content.page != .eras,
             onToggleExpansion: openEra == nil ? nil : { eraName, ordinal in
                 viewModel.toggleSongExpansion(eraName: eraName, ordinal: ordinal)
             },
-            onPlay: { version, eraName in play(version, eraName: eraName, in: rows) },
+            onPlay: { version, row in play(version, from: row, in: rows) },
+            onChoose: { viewModel.choose($0.section) },
+            onOpenLink: openLink,
             onShowDescription: showDetails,
             onSelect: { row in
                 uiState.selectedSong = row?.payload(artistName: artist.name, artistSlug: artist.slug)
             },
             header: { pageHeader }
         )
-        .id(openEra ?? "flat")
-        .onChange(of: openEra ?? "flat") { _, _ in uiState.selectedSong = nil }
+        .id(listID)
+        .onChange(of: listID) { _, _ in uiState.selectedSong = nil }
         .frame(maxWidth: Metrics.contentMaxWidth)
         .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
     private var emptyState: some View {
-        if viewModel.isSearching {
+        if !viewModel.content.state.query.isEmpty {
             ContentUnavailableView.search(text: viewModel.content.state.query)
-        } else if viewModel.recents {
+        } else if viewModel.content.page == .recents {
             ContentUnavailableView(
                 "No Recent Leaks", systemImage: "clock",
                 description: Text("No versions carry a leak or file date.")
@@ -110,7 +115,16 @@ extension MacArtistView {
     // MARK: - Rows
 
     var visibleRows: [MacListRow] {
-        if viewModel.isSearching {
+        switch viewModel.content.page {
+        case .entries:
+            return []
+        case .groups:
+            return viewModel.content.searchGroups.flatMap { group in
+                [.groupHeading(group)] + group.previewRows.map {
+                    .match($0, group: group, eraArt: eraArt($0.item.eraName))
+                }
+            }
+        case .songResults:
             return viewModel.content.searchResults.map {
                 .song(
                     $0.song,
@@ -120,8 +134,7 @@ extension MacArtistView {
                     ordinal: $0.songOrdinal
                 )
             }
-        }
-        if viewModel.recents {
+        case .recents:
             return viewModel.visibleRecents.map {
                 .song(
                     $0.song,
@@ -131,12 +144,10 @@ extension MacArtistView {
                     ordinal: $0.songOrdinal
                 )
             }
+        case .eras:
+            if viewModel.isBadgeFilterActive { return flatEraRows }
+            return openEra.map(rows(forEra:)) ?? []
         }
-        if viewModel.isBadgeFilterActive {
-            return flatEraRows
-        }
-        guard let openEra else { return [] }
-        return rows(forEra: openEra)
     }
 
     private var flatEraRows: [MacListRow] {
@@ -203,7 +214,15 @@ extension MacArtistView {
 
     // MARK: - Playback
 
-    func play(_ version: SongVersion, eraName: String, in rows: [MacListRow]) {
+    func play(_ version: SongVersion, from row: MacListRow, in rows: [MacListRow]) {
+        if case .match(let match, let group, _) = row {
+            guard let list = group.playback(
+                from: match.item, artistName: artist.name, artistSlug: artist.slug, eraArt: eraArt
+            ) else { return }
+            player.playInList(list.items, startAt: list.start)
+            return
+        }
+        guard let eraName = row.eraName else { return }
         if let openEra, !isFlatMode, openEra == eraName,
            let filtered = viewModel.filteredEra(named: eraName) {
             player.playInEra(
@@ -215,7 +234,7 @@ extension MacArtistView {
         }
         let items: [PlaybackListItem] = rows.compactMap { row in
             switch row {
-            case .header, .eraHeader: return nil
+            case .header, .eraHeader, .groupHeading, .match: return nil
             case .song(let song, let rowVersion, let era, let art, _):
                 guard let picked = rowVersion ?? song.bestPlayableVersion, picked.isStreamable else { return nil }
                 return PlaybackListItem(

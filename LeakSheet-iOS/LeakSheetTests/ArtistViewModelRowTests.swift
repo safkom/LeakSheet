@@ -60,7 +60,7 @@ struct ArtistViewModelRowTests: FilterPipelineFixture {
         #expect(vm.expandedEra == "Era A")
 
         vm.selectTab("misc::Misc")
-        vm.selectTab("misc::Misc")
+        vm.selectTab(nil)
         #expect(vm.expandedEra == nil)
         let eraACard = vm.eraRows.first {
             if case .card(let filtered, _) = $0 { return filtered.era.name == "Era A" }
