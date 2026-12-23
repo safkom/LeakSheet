@@ -14,6 +14,7 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
     let links: [String]
     let sourceTab: String
     var section: String? = nil
+    var evolution: Int? = nil
 
     var id: String {
         guard let rowIndex else {
@@ -54,11 +55,27 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, notes, date, length, available, quality, streaming, links, section
+        case name, notes, date, length, available, quality, streaming, links, section, evolution
         case eraName = "era_name"
         case rowIndex = "row_index"
         case entryType = "entry_type"
         case sourceTab = "source_tab"
+    }
+}
+
+extension [MiscEntry] {
+    nonisolated func playback(
+        from entry: MiscEntry, artistName: String, artistSlug: String, eraArt: (String) -> String?
+    ) -> (items: [PlaybackListItem], start: Int)? {
+        let playable = filter(\.isStreamable)
+        guard let start = playable.firstIndex(where: { $0.id == entry.id }) else { return nil }
+        let items = playable.map {
+            PlaybackListItem(
+                version: $0.asSongVersion, artistName: artistName, eraName: $0.eraName,
+                artUrl: eraArt($0.eraName) ?? "", artistSlug: artistSlug
+            )
+        }
+        return (items, start)
     }
 }
 

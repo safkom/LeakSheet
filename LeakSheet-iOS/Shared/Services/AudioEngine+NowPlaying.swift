@@ -250,7 +250,7 @@ extension AudioEngine {
 
     // MARK: - Duration Parsing
 
-    static func parseDuration(_ str: String?) -> TimeInterval {
+    nonisolated static func parseDuration(_ str: String?) -> TimeInterval {
         let marks = CharacterSet(charactersIn: "~≈≥≤<>*+?").union(.whitespacesAndNewlines)
         guard let str = str?.trimmingCharacters(in: marks), !str.isEmpty else { return 0 }
         let parts = str.split(separator: ":")

@@ -144,24 +144,16 @@ struct MiscListView: View {
         onShowDescription(DescriptionSheet.Payload(
             song: nil, version: entry.asSongVersion,
             artistName: artistName, artistSlug: artistSlug,
-            eraName: entry.eraName, eraArt: eraArtUrl(for: entry.eraName)
+            eraName: entry.eraName, eraArt: eraArtUrl(for: entry.eraName), entry: entry
         ))
     }
 
     private func playEntry(_ entry: MiscEntry, in entries: [MiscEntry]) {
         Haptics.light()
-        let streamable = entries.filter(\.isStreamable)
-        guard let idx = streamable.firstIndex(where: { $0.id == entry.id }) else { return }
-        let items = streamable.map {
-            PlaybackListItem(
-                version: $0.asSongVersion,
-                artistName: artistName,
-                eraName: $0.eraName,
-                artUrl: eraArtUrl(for: $0.eraName) ?? "",
-                artistSlug: artistSlug
-            )
-        }
-        player.playInList(items, startAt: idx)
+        guard let list = entries.playback(
+            from: entry, artistName: artistName, artistSlug: artistSlug, eraArt: eraArtUrl
+        ) else { return }
+        player.playInList(list.items, startAt: list.start)
     }
 
     private func eraArtUrl(for eraName: String) -> String? {

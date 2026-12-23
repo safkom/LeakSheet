@@ -212,6 +212,18 @@ nonisolated struct SongVersion: Codable, Identifiable, Hashable, Sendable {
         return ([base] + found.keys.sorted().map { "[\(found[$0] ?? $0)]" }).joined(separator: " ")
     }
 
+    var hasFileDetails: Bool {
+        streaming == true || !allOgFilenames.isEmpty
+            || [links, altTitles, samples].contains { $0?.isEmpty == false }
+            || sources?.isEmpty == false
+            || [type, recordingLocation].contains { DisplayValue.known($0) != nil }
+    }
+
+    func sharesPlayableLink(with other: SongVersion) -> Bool {
+        let playable = Set((links ?? []).filter(StreamResolver.isStreamableURL))
+        return (other.links ?? []).contains(where: playable.contains)
+    }
+
     var allOgFilenames: [String] {
         if let list = ogFilenames, !list.isEmpty { return list }
         if let single = ogFilename, !single.isEmpty { return [single] }

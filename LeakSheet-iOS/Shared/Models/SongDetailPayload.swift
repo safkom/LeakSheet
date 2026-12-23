@@ -8,4 +8,5 @@ struct SongDetailPayload: Identifiable, Hashable {
     let artistSlug: String?
     let eraName: String
     let eraArt: String?
+    var entry: MiscEntry? = nil
 }
