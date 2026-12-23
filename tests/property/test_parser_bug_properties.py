@@ -222,13 +222,13 @@ _TYPO_PAIRS = [("'", "’"), ("'", "‘"), ('"', "“"), ('"', "”"), ("-", "�
 
 @given(_WORD, st.sampled_from(_TYPO_PAIRS), st.booleans())
 def test_typographic_variants_share_a_song_key(word, pair, sandwiched):
-    from leaksheet.parser import _song_match_key
+    from leaksheet.parser import song_match_key
 
     ascii_mark, typo = pair
     plain = f"{word}{ascii_mark}{word}" if sandwiched else f"{word}{ascii_mark}"
     fancy = plain.replace(ascii_mark, typo)
-    assert _song_match_key(fancy) == _song_match_key(plain)
-    assert _song_match_key(_song_match_key(fancy)) == _song_match_key(fancy)
+    assert song_match_key(fancy) == song_match_key(plain)
+    assert song_match_key(song_match_key(fancy)) == song_match_key(fancy)
 
 
 @given(st.sampled_from(["⭐", "💎", "✨", "🏆", "🏅", "🥇", "🥈", "🥉"]), _WORD)

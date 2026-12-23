@@ -651,7 +651,7 @@ Credit fields are split on `,` `&` `+` `/` `;` and on whole-word ` x `, case-ins
 
 ## Models.swift::placeholder-mirror — same set, same normalisation as the backend
 
-`Song.isPlaceholderName` mirrors `_is_placeholder_name` (leaksheet/parser.py): leading symbols and spaces go (a line break ends the run), a trailing ` -` is a placeholder, the text after the last ` - ` is the core, a trailing `*` and surrounding `[]` go, then the core is a name in `placeholderBaseNames`, all `?`, or `Unknown [Label]`. The set copy in `LeakSheetBatchEightTests` and the spelling table pin it; change both sides together.
+`Song.isPlaceholderName` mirrors `is_placeholder_name` (leaksheet/parser.py): leading symbols and spaces go (a line break ends the run), a trailing ` -` is a placeholder, the text after the last ` - ` is the core, a trailing `*` and surrounding `[]` go, then the core is a name in `placeholderBaseNames`, all `?`, or `Unknown [Label]`. The set copy in `LeakSheetBatchEightTests` and the spelling table pin it; change both sides together.
 
 ## FavouritesManager.swift::linkless-discriminator — telling link-less placeholders apart
 

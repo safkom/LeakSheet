@@ -2550,7 +2550,7 @@ The map is separate so these tabs' quirks (`Media Length`, `Streaming`) never pe
 Carti's Released tab has both `Rel. Era` and `Rec. Era`: the first in header order (release era) wins.
 BPM, Key and Made By / Creator have no `MiscEntry` field and are dropped on purpose.
 
-## parser.py::_is_placeholder_name — unknown tracks never group by title
+## parser.py::is_placeholder_name — unknown tracks never group by title
 
 A title is a placeholder once decoration is gone: leading symbols, a trailing `*`, the
 surrounding `[]`, an `Artist - ` prefix, or a missing title (`Artist -`). The set is
@@ -2791,7 +2791,7 @@ outside Latin (か/が, и/й), so those scripts keep them.
 The key cuts at the first `(` glued to the previous word, drops `[V1]` tags, a trailing `*` (Travis Scott's
 features sub-section: `Rodeo*` is `Rodeo`), diacritics and punctuation (`Meet The Woo, Vol. 2` equals
 `Meet The Woo Vol 2`, `AT.LONG.LAST.A$AP` equals `AT LONG LAST A$AP`). A name that is only a parenthetical uses
-the text inside. `_song_match_key` runs the same recipe, except that a title of only symbols is keyed by
+the text inside. `song_match_key` runs the same recipe, except that a title of only symbols is keyed by
 them: NFKD would turn `⁉` into `!?`.
 
 ## parser.py::_fuzzy_era_match — shared credit prefix and the cache
