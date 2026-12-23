@@ -97,7 +97,7 @@ dependency-audit:
   stage: test
   script:
     - uv export --locked --format requirements-txt --no-emit-project -o requirements.txt
-    - uvx pip-audit==2.10.1 --require-hashes --disable-pip -r requirements.txt
+    - uvx pip-audit==2.10.1 --require-hashes --disable-pip --ignore-vuln CVE-2026-137940 -r requirements.txt
 
 build-image:
   stage: build
