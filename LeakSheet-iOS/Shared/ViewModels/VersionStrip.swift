@@ -56,9 +56,21 @@ extension ArtistViewModel.CrossEraVersion {
         )
     }
 
+    nonisolated var spokenSummary: String {
+        [
+            version.versionTag, version.titleWithoutTag,
+            version.badge.flatMap(Badge.init(rawValue:))?.label,
+            DisplayValue.line(version.trackLength), DisplayValue.line(version.quality),
+            DisplayValue.line(version.availableLength), version.isStreamable ? nil : "no audio",
+            DisplayValue.line(version.notes)
+        ].compactMap(\.self).joined(separator: ", ")
+    }
+
     nonisolated func label(showsTitle: Bool) -> Label {
         guard showsTitle, let tag = version.versionTag else {
-            return Label(title: showsTitle ? version.titleWithoutTag : version.versionTag ?? version.name, detail: eraName)
+            return Label(
+                title: showsTitle ? version.titleWithoutTag : version.versionTag ?? version.name, detail: eraName
+            )
         }
         return Label(title: version.titleWithoutTag, detail: "\(tag) · \(eraName)")
     }

@@ -1206,7 +1206,7 @@ The embedded form fills the rail, or a short empty state centres the header in i
 
 ## SongDescriptionSheet.swift::active-version — the sheet follows one value
 
-Everything reads `active`, never `payload`, so a picker chip re-points the whole sheet. An
+Everything reads `active`, never `payload`, so opening a row re-points the whole sheet. An
 era-unique song is recovered by base name from the tracker rather than trusting the payload's
 copy, since `songKeyEras` drops single-era keys and a badge filter may have truncated the
 payload's song. Playing uses `allVersions`: a filtered copy would queue only the versions that
@@ -1216,24 +1216,42 @@ artist's). Contrast is judged against the Mac inspector's real appearance.
 
 ## SongDescriptionSheet+Body.swift::body — art, accent and actions
 
-The accent extraction is keyed on `artUrl`: picking a version from a different era swaps the art,
-so the accent must re-run, not just the image, and a version from an era without art has no
+The accent extraction is keyed on `artUrl`: opening a version from a different era swaps the
+art, so the accent must re-run, not just the image, and a version from an era without art has no
 extraction to replace the old accent. The title is plain `.primary`: run through the contrast
-maths, a stand-in colour comes out mid-grey in light appearance. The link list filters to valid
-URLs first so its header never renders above an empty list, and shows only links the sheet can
-open, since a pill for anything else does nothing. Picking a source plays it and leaves the
-sheet open so sources can be compared. Embedded, there is no toolbar to hang the overflow menu
-on, so it moves to the bottom bar.
+maths, a stand-in colour comes out mid-grey in light appearance. In the inspector there is no
+toolbar to hang the overflow menu on, so it moves to the bottom bar.
 
-## SongDescriptionSheet+Sections.swift::sections — chips and credits
+Play sits in the bottom bar, not under the header, because the page opens on the tapped version,
+which can be in the middle of a hundred. Playing an evolution keeps the page open, so the timeline
+can be read along with the music. A lone version closes the sheet, as Play always did.
 
-A linked song's chip leads with its own title (the tag alone, "V2", would not say which song it
-is), and every chip names its era because that is why the picker reaches across eras. Credit
-roles are one row each, the label in a fixed column so it lines up with the first pill. "with"
-is a collaboration and the credit index files it with features. Date cells show verbatim,
+## SongDescriptionSheet+Sections.swift::sections — credits and dates
+
+Credit roles are one row each, the label in a fixed column so it lines up with the first pill.
+"with" is a collaboration and the credit index files it with features. Date cells show verbatim,
 digits or not: trackers write "Spring" or "Late 2004 sessions", and hiding them loses
 information. Actions sit trailing (`+Chrome`), not in the leading slot other sheets use to
 close; Done is the confirmation.
+
+## SongTimeline.swift::timeline — exactly one row is open
+
+The header, the heart, the accent and the ⋯ menu follow the open row, so there must always be one
+and never two. A row's own play button queues only that song's versions in that era, like every
+other play button; the whole evolution plays from the bottom bar alone.
+
+## SongPage.swift::init — a tapped entry opens a version when the audio is the same
+
+A stem or a recent play whose playable link stands on the timeline is that version, so the page
+opens it. Anything else gets a card above the timeline: a fake or a removed version must not look
+like one of the song's versions. Play evolution never plays the card.
+
+## SongFileDetails.swift::links — only what the page can open
+
+The link list filters to valid URLs first so its header never renders above an empty list, and
+shows only links the page can open, since a pill for anything else does nothing. Picking a source
+plays it and leaves the page open so sources can be compared. The page has its own web sheet,
+because a sheet attached below it in the stack would be covered.
 
 ## SongInfoSections.swift::sections — async state and untrusted images
 
@@ -1363,5 +1381,5 @@ they were one.
 
 ## VersionStrip.swift::playback — Play stays with one song
 
-An evolution can hold 100 versions over many eras. Play on Apple TV lists only the versions of
-the chosen song in its era, as it did before the picker could reach other eras.
+An evolution can hold 100 versions over many eras. Play on Apple TV and on a timeline row lists only
+the versions of the chosen song in its era, as it did before the picker could reach other eras.

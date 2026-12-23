@@ -90,7 +90,9 @@ struct SongPageTests {
         fatalError("no such version")
     }
 
-    private func payload(tab: Int, row: Int, of artist: Artist, change: (MiscEntry) -> MiscEntry = { $0 }) -> SongDetailPayload {
+    private func payload(
+        tab: Int, row: Int, of artist: Artist, change: (MiscEntry) -> MiscEntry = { $0 }
+    ) -> SongDetailPayload {
         let entry = change(artist.tabs![tab].entries[row])
         return SongDetailPayload(
             song: nil, version: entry.asSongVersion, artistName: artist.name, artistSlug: artist.slug,
@@ -254,6 +256,39 @@ struct SongPageTests {
         #expect(tags(page(stale, in: nova)) == ["V1", "V2", "V3", "V4", "V5"])
         let removed = payload(tab: 1, row: 0, of: nova) { _ in self.entry("Lost Drums", 77, evolution: 1) }
         #expect(page(removed, in: nova).rows.isEmpty)
+    }
+
+    @Test func `a refreshed tracker keeps the open version and its chosen source`() {
+        let nova = nova()
+        let old = page(payload("Tin Roof", "V3", of: nova), in: nova)
+        let opened = old.rows[1].entry
+        let same = old.open(opened.version, id: opened.id, eraName: opened.eraName)
+        #expect(same.entry.id == opened.id)
+        #expect(same.version == opened.version)
+
+        let moved = old.open(opened.version, id: "gone", eraName: opened.eraName)
+        #expect(moved.entry.id == opened.id)
+
+        let chosen = old.rows[2].entry.version.playing("https://pillows.su/f/t3b")
+        let kept = old.open(chosen, id: nil, eraName: "Glass Season")
+        #expect(kept.version.streamableLink == "https://pillows.su/f/t3b")
+
+        let unknown = version("Lost Song", "V1").playing("https://pillows.su/f/zzz")
+        let fallback = old.open(unknown, id: nil, eraName: "Glass Season")
+        #expect(fallback.entry.id == old.openedID)
+        #expect(fallback.version == fallback.entry.version)
+    }
+
+    @Test func `a closed row is read out in one line`() {
+        let full = SongVersion(
+            name: "Tin Roof", versionTag: "V3", badge: "best", notes: "New beat.\nOpen outro.", trackLength: "3:02",
+            availableLength: "Full", quality: "Lossless", links: ["https://pillows.su/f/t3"]
+        )
+        let spoken = { (version: SongVersion) in
+            SongPage.Entry(version: version, song: nil, eraName: "Glass Season", eraArt: nil).spokenSummary
+        }
+        #expect(spoken(full) == "V3, Tin Roof, Best Of, 3:02, Lossless, Full, New beat.; Open outro.")
+        #expect(spoken(version("Quiet Song", nil)) == "Quiet Song, no audio")
     }
 
     @Test func `a version without extra details has no file page`() {

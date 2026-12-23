@@ -5,7 +5,9 @@ typealias DescriptionSheet = SongDescriptionSheet
 struct SongDescriptionSheet: View {
     let payload: Payload
 
-    let embedded: Bool
+    let presentation: Presentation
+
+    enum Presentation { case sheet, inspector, pushed }
 
     typealias Payload = SongDetailPayload
 
@@ -18,10 +20,13 @@ struct SongDescriptionSheet: View {
     }
 
     @State var active: ActiveVersion
+    @State var page: SongPage?
+    @State var showsFileDetails = false
+    @State private var hasScrolled = false
 
-    init(payload: Payload, embedded: Bool = false) {
+    init(payload: Payload, presentation: Presentation = .sheet) {
         self.payload = payload
-        self.embedded = embedded
+        self.presentation = presentation
         _active = State(initialValue: ActiveVersion(
             version: payload.version, song: payload.song,
             eraName: payload.eraName, eraArt: payload.eraArt
@@ -32,9 +37,9 @@ struct SongDescriptionSheet: View {
     @Environment(PlayerViewModel.self) var player
     @Environment(FavouritesManager.self) var favourites
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     @State var accentColor: Color?
-    @State var safariItem: SafariItem?
     @State var creditSheet: CreditRef?
     @Environment(ArtistViewModel.self) var environmentVM: ArtistViewModel?
 
@@ -45,25 +50,23 @@ struct SongDescriptionSheet: View {
         return viewModel
     }
 
-    var strip: VersionStrip {
-        artistVM?.versionStrip(for: payload) ?? VersionStrip(ownVersionsOf: payload)
+    private func loadPage() {
+        let loaded = artistVM?.songPage(for: payload)
+            ?? SongPage(strip: VersionStrip(ownVersionsOf: payload), payload: payload)
+        let (entry, version) = loaded.open(active.version, id: active.entryID, eraName: active.eraName)
+        page = loaded
+        open(entry, playing: version)
     }
 
-    var linkedVersions: [ArtistViewModel.CrossEraVersion] {
-        artistVM?.relatedVersions(for: payload) ?? []
-    }
-
-    var badgeInfo: (emoji: String, label: String)? {
-        guard let rawBadge = active.version.badge, let badge = Badge(rawValue: rawBadge) else { return nil }
-        return (badge.emoji, badge.label)
+    func open(_ entry: SongPage.Entry, playing version: SongVersion? = nil) {
+        active = ActiveVersion(
+            version: version ?? entry.version, song: entry.song,
+            eraName: entry.eraName, eraArt: entry.eraArt, entryID: entry.id
+        )
     }
 
     var displayName: String {
         active.version.titleWithoutTag
-    }
-
-    var subtitle: String? {
-        active.version.altTitles?.first
     }
 
     var canStream: Bool {
@@ -75,83 +78,116 @@ struct SongDescriptionSheet: View {
     }
 
     func play() {
+        guard let entry = page?.entry(active.entryID) else { return }
+        play(entry, version: active.version)
+    }
+
+    func play(_ entry: SongPage.Entry, version: SongVersion) {
+        guard let page, version.isStreamable else { return }
         Haptics.light()
-        if let song = active.song {
-            let streamable = song.allVersions.filter(\.isStreamable)
-            if let idx = streamable.firstIndex(where: { $0.id == activeBaseID }) {
-                let items = streamable.enumerated().map { index, version in
-                    PlaybackListItem(
-                        version: index == idx ? active.version : version,
-                        artistName: payload.artistName,
-                        eraName: active.eraName,
-                        artUrl: active.eraArt ?? "",
-                        artistSlug: payload.artistSlug
-                    )
-                }
-                player.playInList(items, startAt: idx)
-                return
-            }
-        }
-        player.playTrack(
-            active.version,
-            artistName: payload.artistName,
-            eraName: active.eraName,
-            artUrl: active.eraArt ?? "",
-            artistSlug: payload.artistSlug ?? ""
+        let list = page.playback(
+            from: entry, version: version, artistName: payload.artistName, artistSlug: payload.artistSlug
         )
+        player.playInList(list.items, startAt: list.start)
+    }
+
+    func playFromBar(_ page: SongPage) {
+        let items = page.evolutionPlayback(artistName: payload.artistName, artistSlug: payload.artistSlug)
+        if items.count == 1, items[0].version.id == activeBaseID {
+            play()
+        } else {
+            Haptics.light()
+            player.playInList(items, startAt: 0)
+        }
+        if items.count == 1, presentation == .sheet { dismiss() }
     }
 
     var body: some View {
-        if embedded {
-            content
-                .webSheet(item: $safariItem)
-                .sheet(item: $creditSheet) { CreditPageSheet(ref: $0) }
-        } else {
+        switch presentation {
+        case .sheet:
             NavigationStack {
-                content
-                    .navigationTitle("Details")
-                    #if os(iOS)
-                    .toolbarTitleDisplayMode(.inline)
-                    #endif
+                pushable
                     .toolbar { chromeToolbar }
                     .navigationDestination(for: CreditRef.self) { CreditPageView(ref: $0) }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-            .webSheet(item: $safariItem)
+        case .pushed:
+            pushable.toolbar { overflowToolbar }
+        case .inspector:
+            content
+                .sheet(item: $creditSheet) { CreditPageSheet(ref: $0) }
+                .sheet(isPresented: $showsFileDetails) {
+                    NavigationStack {
+                        fileDetails.toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showsFileDetails = false }
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
+    private var pushable: some View {
+        content
+            .navigationTitle("Song")
+            #if os(iOS)
+            .toolbarTitleDisplayMode(.inline)
+            #endif
+            .navigationDestination(isPresented: $showsFileDetails) { fileDetails }
+    }
+
+    private var fileDetails: some View {
+        SongFileDetails(
+            version: active.version, artistName: payload.artistName,
+            playingLink: player.isNowPlaying(active.version, inEra: active.eraName)
+                ? player.currentTrack?.streamableLink : nil
+        ) { link in
+            active.version = active.version.playing(link)
+            play()
         }
     }
 
     var content: some View {
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        artHeader
-                        titleBlock
-                        creditsSection
-                        statusBadges
-                        versionPicker
-                        detailGrid
-                        streamInfo
-                        storySections
-                        linkSections
+        VStack(spacing: 0) {
+            if let page {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            header(page)
+                            timeline(page)
+                        }
+                        .padding(20)
                     }
-                    .padding(20)
+                    .onAppear {
+                        guard !hasScrolled else { return }
+                        hasScrolled = true
+                        proxy.scrollTo(page.openedID, anchor: UnitPoint(x: 0.5, y: 0.25))
+                    }
+                    .onChange(of: active.entryID) { _, opened in
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { proxy.scrollTo(opened) }
+                    }
                 }
-                bottomBar
+                bottomBar(page)
+            } else {
+                Spacer()
             }
-            .background(
-                ZStack {
-                    Color.lsBackground
-                    if let accent = accentColor {
-                        LinearGradient(
-                            colors: [accent.opacity(0.15), Color.clear],
-                            startPoint: .top,
-                            endPoint: .center
-                        )
-                    }
+        }
+        .frame(maxWidth: .infinity)
+        .onChange(of: artistVM.map(ObjectIdentifier.init), initial: true) { loadPage() }
+        .background(
+            ZStack {
+                Color.lsBackground
+                if let accent = accentColor {
+                    LinearGradient(
+                        colors: [accent.opacity(0.15), Color.clear],
+                        startPoint: .top,
+                        endPoint: .center
+                    )
                 }
-                .ignoresSafeArea()
-            )
+            }
+            .ignoresSafeArea()
+        )
     }
 }

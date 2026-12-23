@@ -46,6 +46,19 @@ nonisolated struct SongPage: Sendable {
         ].compactMap(\.self).joined(separator: " · ")
     }
 
+    private var entries: [Entry] { [card].compactMap(\.self) + strip.entries }
+
+    func entry(_ id: Entry.ID?) -> Entry? { entries.first { $0.id == id } }
+
+    func open(_ version: SongVersion, id: Entry.ID?, eraName: String) -> (entry: Entry, version: SongVersion) {
+        let entry = entries.selected(id: id, versionID: version.playing(nil).id, eraName: eraName)
+            ?? entry(openedID) ?? entries[0]
+        guard let link = version.chosenLink, entry.version.links?.contains(link) == true else {
+            return (entry, entry.version)
+        }
+        return (entry, entry.version.playing(link))
+    }
+
     private var playable: [Entry] {
         (strip.entries.isEmpty ? [card].compactMap(\.self) : strip.entries).filter(\.version.isStreamable)
     }

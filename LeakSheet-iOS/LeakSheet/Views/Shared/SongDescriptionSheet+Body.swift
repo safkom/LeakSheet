@@ -1,76 +1,44 @@
 import SwiftUI
 
 extension SongDescriptionSheet {
-    @ViewBuilder
-    var artHeader: some View {
-        VStack(spacing: 12) {
-            Color.clear.frame(height: 0)
-                .onChange(of: active.eraArt) { _, art in
-                    if art == nil { accentColor = nil }
-                }
-            if let artUrl = active.eraArt, let url = APIClient.shared.imageProxyURL(
-                for: artUrl,
-                width: 640
-            ) {
-                CachedImage(url: url, maxPixelSize: 640) {
-                    ArtworkPlaceholder(cornerRadius: 0)
-                        .font(.largeTitle)
-                }
-                .frame(width: 160, height: 160)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(color: (accentColor ?? .clear).opacity(0.4), radius: 20, y: 8)
-                .task(id: artUrl) {
-                    accentColor = await EraColorExtractor.shared.extractColor(
-                        from: url,
-                        cacheKey: artUrl
+    func header(_ page: SongPage) -> some View {
+        HStack(spacing: 14) {
+            cover
+            VStack(alignment: .leading, spacing: 3) {
+                Text(displayName)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(
+                        accentColor.map { $0.ensureReadable(against: .lsBackground, in: colorScheme) } ?? Color.primary
                     )
-                }
-            }
-
-            HStack(spacing: 6) {
-                Text(active.eraName.uppercased())
-                    .font(.caption2.weight(.bold))
-                    .tracking(0.8)
-                    .foregroundStyle((accentColor ?? .lsAccent).ensureReadable(
-                        against: .lsBackground,
-                        in: colorScheme
-                    ))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background((accentColor ?? .lsAccent).opacity(0.15))
-                    .clipShape(Capsule())
-
-                if let badge = badgeInfo {
-                    Text("\(badge.emoji) \(badge.label)")
-                        .font(.caption2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(payload.artistName)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if !page.summary.isEmpty {
+                    Text(page.summary)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.lsCard)
-                        .clipShape(Capsule())
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .onChange(of: active.eraArt) { _, art in
+            if art == nil { accentColor = nil }
+        }
     }
 
     @ViewBuilder
-    var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(displayName)
-                .font(.title.weight(.bold))
-                .foregroundStyle(
-                    accentColor.map { $0.ensureReadable(against: .lsBackground, in: colorScheme) } ?? Color.primary
-                )
-            if let sub = subtitle {
-                Text(sub)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+    private var cover: some View {
+        if let artUrl = active.eraArt, let url = APIClient.shared.imageProxyURL(for: artUrl, width: 240) {
+            CachedImage(url: url, maxPixelSize: 240) {
+                ArtworkPlaceholder(cornerRadius: 0)
             }
-            Text(payload.artistName)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            .frame(width: 72, height: 72)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .accessibilityHidden(true)
+            .task(id: artUrl) {
+                accentColor = await EraColorExtractor.shared.extractColor(from: url, cacheKey: artUrl)
+            }
         }
     }
 
@@ -108,125 +76,17 @@ extension SongDescriptionSheet {
         }
     }
 
-    @ViewBuilder
-    var streamInfo: some View {
-        if active.version.streamableLink != nil {
-            FileInfoSection(version: active.version)
-        }
-
-        if active.version.streaming == true, !payload.artistName.isEmpty {
-            AppleMusicSection(artist: payload.artistName, title: active.version.name)
-        }
-
-        if active.version.streamableLinks.count > 1 {
-            SourcesSection(
-                version: active.version,
-                playingLink: player.isNowPlaying(active.version, inEra: active.eraName)
-                    ? player.currentTrack?.streamableLink : nil
-            ) { link in
-                active.version = active.version.playing(link)
-                play()
-            }
-        }
-    }
-
-    @ViewBuilder
-    var storySections: some View {
-        if let notes = active.version.notes, !notes.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Notes")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Text(notes)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.lsCard)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-        }
-
-        if let alts = active.version.altTitles, alts.count > 1 {
-            CardSection(title: "Alt Titles") {
-                ForEach(alts.dropFirst(), id: \.self) { alt in
-                    Text(alt)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                }
-            }
-        }
-
-        let ogFiles = active.version.allOgFilenames
-        if !ogFiles.isEmpty {
-            CardSection(title: ogFiles.count == 1 ? "OG File" : "OG Files") {
-                ForEach(ogFiles, id: \.self) { file in
-                    Text(file)
-                        .font(.subheadline.monospaced())
-                        .foregroundStyle(.primary)
-                }
-            }
-        }
-
-        if let samples = active.version.samples, !samples.isEmpty {
-            CardSection(title: "Samples") {
-                ForEach(samples, id: \.self) { sample in
-                    Text(sample)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    var linkSections: some View {
-        if let sources = active.version.sources, !sources.isEmpty {
-            EvidenceSection(sources: sources) { url in
-                safariItem = SafariItem(url: url)
-            }
-        }
-
-        let validLinks = (active.version.links ?? []).compactMap { link in
-            URL(string: link).flatMap { SafariItem.isWebURL($0) ? (raw: link, url: $0) : nil }
-        }
-        if !validLinks.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Links")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                ForEach(validLinks, id: \.raw) { link in
-                    Button {
-                        safariItem = SafariItem(url: link.url)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "link")
-                                .font(.caption2)
-                            Text(Format.shortHost(link.raw))
-                                .font(.caption)
-                        }
-                        .foregroundStyle(Color.lsAccent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.lsAccent.opacity(0.1))
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    var bottomBar: some View {
+    func bottomBar(_ page: SongPage) -> some View {
         HStack(spacing: 12) {
-            if canStream {
+            if let label = page.playLabel() {
                 Button {
-                    play()
-                    if !embedded { dismiss() }
+                    playFromBar(page)
                 } label: {
-                    Label("Play", systemImage: "play.fill")
+                    Label(label, systemImage: "play.fill")
                         .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 12)
                         .foregroundStyle(Color.preferredText(on: accentColor ?? .lsAccent, in: colorScheme))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
@@ -236,27 +96,9 @@ extension SongDescriptionSheet {
                 .buttonStyle(.plain)
             }
 
-            Button {
-                Haptics.light()
-                toggleFavourite()
-            } label: {
-                let slug = payload.artistSlug ?? payload.artistName.slugified
-                let isFav = favourites.isFavouritedByVersion(
-                    active.version,
-                    artistSlug: slug,
-                    eraName: active.eraName
-                )
-                Image(systemName: isFav ? "heart.fill" : "heart")
-                    .font(.headline)
-                    .foregroundStyle(isFav ? Color.lsFavourite : .primary)
-                    .frame(width: 52, height: 52)
-                    .background(Color.lsCard)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .accessibilityLabel(isFav ? "Remove from favourites" : "Add to favourites")
-            }
-            .buttonStyle(.plain)
+            favouriteButton
 
-            if embedded {
+            if presentation == .inspector {
                 Menu { overflowItems } label: {
                     Image(systemName: "ellipsis")
                         .font(.headline)
@@ -271,6 +113,29 @@ extension SongDescriptionSheet {
             }
         }
         .padding(.horizontal, 20)
+        .padding(.top, 8)
         .padding(.bottom, 12)
+    }
+
+    private var favouriteButton: some View {
+        Button {
+            Haptics.light()
+            toggleFavourite()
+        } label: {
+            let slug = payload.artistSlug ?? payload.artistName.slugified
+            let isFav = favourites.isFavouritedByVersion(
+                active.version,
+                artistSlug: slug,
+                eraName: active.eraName
+            )
+            Image(systemName: isFav ? "heart.fill" : "heart")
+                .font(.headline)
+                .foregroundStyle(isFav ? Color.lsFavourite : .primary)
+                .frame(width: 52, height: 52)
+                .background(Color.lsCard)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .accessibilityLabel(isFav ? "Remove from favourites" : "Add to favourites")
+        }
+        .buttonStyle(.plain)
     }
 }
