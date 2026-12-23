@@ -15,6 +15,7 @@ struct TVArtistView: View {
         Group {
             if let viewModel {
                 content(viewModel)
+                    .environment(viewModel)
             } else {
                 ProgressView("Preparing…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

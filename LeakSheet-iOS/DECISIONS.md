@@ -1333,3 +1333,22 @@ the song's own name shows no second title.
 MP3 gets the badge too, which is why the tracker's own quality label stands next to it. Hi-Res
 starts above 48 kHz, as in Apple Music. The badge is hidden while the format belongs to
 another track.
+
+## ArtistViewModel+Lookup.swift::liveSong — the open tracker decides the evolution
+
+The API numbers evolutions afresh in every response. A song saved in Favourites, or a details
+page left open during a refresh, can carry an old number that now means another song. So the
+details page looks the song up in the open tracker by name, era and version, and reads the
+number there. A song kept apart from others of its name has a number of its own, which stops
+the same-title lookup from joining them again.
+
+## SongDescriptionSheet+Sections.swift::related — "Related" replaced "Also Known As"
+
+The second strip holds songs that the tracker links but that are not the same song: a song
+that was merged in, a sample, another song of the same name. "Also Known As" promised that
+they were one.
+
+## VersionStrip.swift::playback — Play stays with one song
+
+An evolution can hold 100 versions over many eras. Play on Apple TV lists only the versions of
+the chosen song in its era, as it did before the picker could reach other eras.
