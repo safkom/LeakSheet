@@ -6,6 +6,8 @@ enum MacListRow: Identifiable {
     case eraHeader(Era, songCount: Int)
     case song(Song, version: SongVersion?, eraName: String, eraArt: String?, ordinal: Int)
     case version(SongVersion, song: Song, eraName: String, eraArt: String?, index: Int, ordinal: Int)
+    case groupHeading(SearchGroup)
+    case match(SearchGroup.Row, group: SearchGroup, eraArt: String?)
 
     var id: String {
         switch self {
@@ -14,6 +16,8 @@ enum MacListRow: Identifiable {
         case .song(let song, let version, let era, _, let ordinal):
             "s:\(era)::\(ordinal)::\(song.baseName)::\(version?.id ?? "")"
         case .version(let version, _, let era, _, let idx, let ordinal): "v:\(era)::\(ordinal)::\(idx)::\(version.id)"
+        case .groupHeading(let group): "g:\(group.id)"
+        case .match(let row, _, _): "m:\(row.id)"
         }
     }
 }
@@ -25,7 +29,9 @@ struct MacSongList<Header: View>: View {
     let sourceUrl: String?
     var rowsAreVersions = false
     var onToggleExpansion: ((String, Int) -> Void)?
-    let onPlay: (SongVersion, String) -> Void
+    let onPlay: (SongVersion, MacListRow) -> Void
+    let onChoose: (SearchGroup) -> Void
+    let onOpenLink: (MiscLink) -> Void
     let onShowDescription: (DescriptionSheet.Payload) -> Void
     let onSelect: (MacListRow?) -> Void
     @ViewBuilder var header: Header
@@ -106,16 +112,11 @@ struct MacSongList<Header: View>: View {
                 artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl,
                 eraName: eraName, eraArt: eraArt,
                 showVersionBadge: rowsAreVersions,
-                onPlay: { onPlay($0, eraName) },
+                onPlay: { onPlay($0, row) },
                 onShowDescription: onShowDescription
             )
             .onTapGesture {
-                select(row.id)
-                listFocused = true
-                if Self.isDoubleClick {
-                    if let picked = version, picked.isStreamable { onPlay(picked, eraName) }
-                    return
-                }
+                if click(row) { return }
                 guard song.hasMultipleVersions, let onToggleExpansion else { return }
                 onToggleExpansion(eraName, ordinal)
             }
@@ -126,15 +127,52 @@ struct MacSongList<Header: View>: View {
                 artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl,
                 eraName: eraName, eraArt: eraArt,
                 showVersionBadge: true, indented: true,
-                onPlay: { onPlay($0, eraName) },
+                onPlay: { onPlay($0, row) },
                 onShowDescription: onShowDescription
             )
-            .onTapGesture {
-                select(row.id)
-                listFocused = true
-                if Self.isDoubleClick, version.isStreamable { onPlay(version, eraName) }
-            }
+            .onTapGesture { _ = click(row) }
+
+        case .groupHeading(let group):
+            SearchGroupHeading(group: group) { onChoose(group) }
+                .padding(.top, 6)
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+
+        case .match(let match, _, let eraArt):
+            matchRow(match.item, eraArt: eraArt, in: row)
+                .onTapGesture { _ = click(row) }
         }
+    }
+
+    @ViewBuilder
+    private func matchRow(_ item: SearchGroup.Item, eraArt: String?, in row: MacListRow) -> some View {
+        switch item {
+        case .song(let result):
+            MacSongRow(
+                song: result.song, version: result.version,
+                artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl,
+                eraName: result.era.name, eraArt: result.era.artUrl,
+                showVersionBadge: true,
+                onPlay: { onPlay($0, row) },
+                onShowDescription: onShowDescription
+            )
+        case .entry(let entry):
+            MiscEntryRowView(
+                entry: entry,
+                artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl, eraArt: eraArt,
+                onPlay: { onPlay($0, row) },
+                onShowDescription: onShowDescription, onSelectLink: onOpenLink
+            )
+            .contentShape(Rectangle())
+        }
+    }
+
+    private func click(_ row: MacListRow) -> Bool {
+        select(row.id)
+        listFocused = true
+        guard Self.isDoubleClick else { return false }
+        if let version = row.playableVersion { onPlay(version, row) }
+        return true
     }
 
     private static var isDoubleClick: Bool {
@@ -168,18 +206,9 @@ struct MacSongList<Header: View>: View {
     @discardableResult
     private func playSelection() -> Bool {
         guard let selection, let row = rows.first(where: { $0.id == selection }) else { return false }
-        switch row {
-        case .header, .eraHeader:
-            return false
-        case .song(let song, let version, let eraName, _, _):
-            guard let picked = version ?? song.bestPlayableVersion, picked.isStreamable else { return false }
-            onPlay(picked, eraName)
-            return true
-        case .version(let version, _, let eraName, _, _, _):
-            guard version.isStreamable else { return false }
-            onPlay(version, eraName)
-            return true
-        }
+        guard let version = row.playableVersion else { return false }
+        onPlay(version, row)
+        return true
     }
 }
 
@@ -247,15 +276,48 @@ private struct MacEraHeaderRow: View {
 extension MacListRow {
     var isSelectable: Bool {
         switch self {
-        case .header, .eraHeader: false
-        case .song, .version: true
+        case .header, .eraHeader, .groupHeading: false
+        case .song, .version, .match: true
         }
+    }
+
+    var eraName: String? {
+        switch self {
+        case .header, .eraHeader, .groupHeading: nil
+        case .song(_, _, let eraName, _, _), .version(_, _, let eraName, _, _, _): eraName
+        case .match(let row, _, _): row.item.eraName
+        }
+    }
+
+    var playableVersion: SongVersion? {
+        let version: SongVersion? = switch self {
+        case .header, .eraHeader, .groupHeading: nil
+        case .song(let song, let version, _, _, _): version ?? song.bestPlayableVersion
+        case .version(let version, _, _, _, _, _): version
+        case .match(let row, _, _): row.item.version
+        }
+        return version.flatMap { $0.isStreamable ? $0 : nil }
     }
 
     func payload(artistName: String, artistSlug: String) -> SongDetailPayload? {
         switch self {
-        case .header, .eraHeader:
+        case .header, .eraHeader, .groupHeading:
             nil
+        case .match(let row, _, let eraArt):
+            switch row.item {
+            case .song(let result):
+                SongDetailPayload(
+                    song: result.song, version: result.version,
+                    artistName: artistName, artistSlug: artistSlug,
+                    eraName: result.era.name, eraArt: result.era.artUrl
+                )
+            case .entry(let entry):
+                SongDetailPayload(
+                    song: nil, version: entry.asSongVersion,
+                    artistName: artistName, artistSlug: artistSlug,
+                    eraName: entry.eraName, eraArt: eraArt, entry: entry
+                )
+            }
         case .song(let song, let version, let eraName, let eraArt, _):
             (version ?? song.bestPlayableVersion ?? song.versions.first).map {
                 SongDetailPayload(

@@ -64,6 +64,13 @@ nonisolated struct SearchGroup: Identifiable, Equatable, Sendable {
             }
         }
 
+        var version: SongVersion {
+            switch self {
+            case .song(let result): result.version
+            case .entry(let entry): entry.asSongVersion
+            }
+        }
+
         var listID: String {
             switch self {
             case .song(let result): result.id

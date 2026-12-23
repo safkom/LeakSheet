@@ -128,6 +128,26 @@ struct SectionSearchTests: SectionSearchFixture {
 
     // MARK: - Rows and playback
 
+    @Test func `a row of a group plays its own section, also past the preview`() throws {
+        let groups = find("paper lantern").searchGroups
+        for group in groups where !group.previewRows.isEmpty {
+            for row in group.previewRows {
+                let list = group.playback(from: row.item, artistName: "Nova", artistSlug: "nova") { _ in nil }
+                switch row.item {
+                case .song(let result):
+                    #expect((list != nil) == result.version.isStreamable)
+                    #expect(list.map { $0.items[$0.start].version.id == result.version.id } ?? true)
+                    #expect(list.map { $0.items.count == group.songs.filter(\.version.isStreamable).count } ?? true)
+                case .entry(let entry):
+                    #expect((list != nil) == entry.isStreamable)
+                    #expect(list.map { $0.items[$0.start].version.name == entry.name } ?? true)
+                    #expect(list.map { $0.items.count == group.entries.filter(\.isStreamable).count } ?? true)
+                }
+            }
+        }
+        #expect(groups.contains { !$0.songs.isEmpty } && groups.contains { !$0.entries.isEmpty })
+    }
+
     @Test func `the full song list does not depend on tabs or narrowing`() {
         let plain = find("paper lantern", in: sectioned(nil)).searchResults
         #expect(plain.count == 10)

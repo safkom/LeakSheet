@@ -120,7 +120,9 @@ struct SearchResultRow: View {
     }
 
     private func play() {
-        guard let list = results.playback(from: result.id, artistName: artistName, artistSlug: artistSlug) else { return }
+        guard let list = results.playback(
+            from: result.id, artistName: artistName, artistSlug: artistSlug
+        ) else { return }
         player.playInList(list.items, startAt: list.start)
     }
 }

@@ -34,11 +34,11 @@ struct MacArtistView: View {
     }
 
     var isFlatMode: Bool {
-        viewModel.isSearching || viewModel.isBadgeFilterActive || viewModel.recents || isMiscMode
+        viewModel.content.page != .eras || viewModel.isBadgeFilterActive
     }
 
-    var isMiscMode: Bool {
-        viewModel.selectedTabKey != nil
+    func eraArt(_ eraName: String) -> String? {
+        eraArtByLowercasedName[eraName.lowercased()] ?? nil
     }
 
     var hasTimeline: Bool {
@@ -52,7 +52,7 @@ struct MacArtistView: View {
         .background(Color.lsBackground)
         .navigationTitle(openEra ?? artist.name)
         .navigationSubtitle(subtitleText)
-        .searchable(text: $viewModel.searchQuery, prompt: "Search songs…")
+        .searchable(text: $viewModel.searchQuery, prompt: "Search this tracker…")
         .searchFocused($searchFocused)
         .onChange(of: uiState.focusSearchToken) { _, _ in searchFocused = true }
         .onChange(of: openEra) { _, _ in uiState.selectedEra = nil }
@@ -99,22 +99,32 @@ struct MacFilterChip: View {
     var tint: Color = .lsAccent
     var onTap: () -> Void
 
-    @Environment(\.colorScheme) var colorScheme
-
     var body: some View {
         Button(action: onTap) {
             Label(label, systemImage: icon)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .frame(minHeight: Metrics.chipHeight)
-                .foregroundStyle(isActive ? Color.preferredText(on: tint, in: colorScheme) : Color.secondary)
-                .background(isActive ? tint : Color.lsCard, in: Capsule())
-                .overlay { Capsule().stroke(Color.lsBorder, lineWidth: isActive ? 0 : 1) }
+                .modifier(MacChipStyle(isActive: isActive, tint: tint))
         }
         .buttonStyle(.plain)
         .contentShape(Capsule())
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    }
+}
+
+struct MacChipStyle: ViewModifier {
+    let isActive: Bool
+    let tint: Color
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .frame(minHeight: Metrics.chipHeight)
+            .foregroundStyle(isActive ? Color.preferredText(on: tint, in: colorScheme) : Color.secondary)
+            .background(isActive ? tint : Color.lsCard, in: Capsule())
+            .overlay { Capsule().stroke(Color.lsBorder, lineWidth: isActive ? 0 : 1) }
     }
 }
 #endif

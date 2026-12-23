@@ -77,3 +77,16 @@ extension [ArtistViewModel.SearchResult] {
         return (items, start)
     }
 }
+
+extension SearchGroup {
+    nonisolated func playback(
+        from item: Item, artistName: String, artistSlug: String, eraArt: (String) -> String?
+    ) -> (items: [PlaybackListItem], start: Int)? {
+        switch item {
+        case .song(let result):
+            songs.playback(from: result.id, artistName: artistName, artistSlug: artistSlug)
+        case .entry(let entry):
+            entries.playback(from: entry, artistName: artistName, artistSlug: artistSlug, eraArt: eraArt)
+        }
+    }
+}
