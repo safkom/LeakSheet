@@ -7,7 +7,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="timed under mutmut")
 
-MODULES = ["leaksheet.config", "leaksheet.models", "leaksheet.parser", "leaksheet.fetcher", "leaksheet.streaming", "leaksheet.api"]
+MODULES = ["leaksheet.config", "leaksheet.models", "leaksheet.parser", "leaksheet.fetcher", "leaksheet.evolution", "leaksheet.streaming", "leaksheet.api"]
 UNITS = [
     "1", "1 ", " ", "\n", "a\n", "(", "((", "[", "a ", "a,", "&", "-", "/", " /",
     "feat. ", "prod. ", "down ", "fix ", "Samples a's 'x ", '{name:"',
