@@ -2923,3 +2923,9 @@ highest real number was 395.
 
 The apps compare whole versions to find the playing track again after a refresh. On the version, one new
 leak would shift the order of every later version and none of them would match.
+
+## .gitlab-ci.yml::dependency-audit — one skipped CVE until Pillow 13.1.0
+
+CVE-2026-137940 is a crash in Pillow's `ImageMath` integer division. Every release up to 13.0.0 has it, so no
+update clears it, and a job that is always red hides the next real finding. The API never uses `ImageMath`, and
+`tests/unit/test_audit_skip.py` fails if that changes. Drop `--ignore-vuln` when Pillow 13.1.0 is locked.
