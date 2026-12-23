@@ -172,3 +172,14 @@ def test_a_title_on_every_row_stays_fast(name):
     start = time.perf_counter()
     tracker({"Era 1": songs}, entries)
     assert time.perf_counter() - start < 2.0
+
+
+def test_an_unknown_title_behind_an_artist_matches_only_in_full():
+    title = "Ada Fern - Unknown Song"
+    artist = tracker({"Era 1": [song(v(title))]}, tab(("Unknown Song [Stems]", "Era 1"), (title, "Era 1")))
+    assert owners(artist) == [[], [0]]
+
+
+def test_an_unknown_version_name_matches_nothing():
+    artist = tracker({"Era 1": [song(v(TIN, "V1"), v("Unknown Song", "V2"))]}, tab(("Unknown Song [Stems]", "Era 1")))
+    assert owners(artist) == [[]]

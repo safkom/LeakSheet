@@ -78,14 +78,17 @@ extension SongDescriptionSheet {
 
     func bottomBar(_ page: SongPage) -> some View {
         HStack(spacing: 12) {
-            if let label = page.playLabel() {
+            if let label = page.playLabel(open: active.entryID) {
                 Button {
                     playFromBar(page)
                 } label: {
                     ViewThatFits(in: .horizontal) {
                         Label(label, systemImage: "play.fill").font(.headline)
                         Label(label, systemImage: "play.fill").font(.footnote.weight(.semibold))
-                        Label("Play evolution", systemImage: "play.fill").font(.headline)
+                        Label(
+                            page.single(open: active.entryID) == nil ? "Play evolution" : "Play",
+                            systemImage: "play.fill"
+                        ).font(.headline)
                     }
                     .lineLimit(1)
                     .padding(.horizontal, 12)

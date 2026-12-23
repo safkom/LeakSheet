@@ -76,8 +76,10 @@ extension ArtistViewModel {
         }
 
         mutating func add(_ tab: TabSection) {
-            for entry in tab.entries where tabEntries[entry.id] == nil {
-                tabEntries[entry.id] = TabEntry(evolution: entry.evolution, tabName: tab.name)
+            for entry in tab.entries {
+                for id in [entry.id, entry.rowlessID] where tabEntries[id] == nil {
+                    tabEntries[id] = TabEntry(evolution: entry.evolution, tabName: tab.name)
+                }
             }
             for (evolution, entries) in Dictionary(grouping: tab.entries, by: \.evolution) {
                 guard let evolution else { continue }
@@ -214,7 +216,7 @@ extension ArtistViewModel {
         let isAlone = crossEraRefs(for: payload).isEmpty
         return SongPage(
             strip: isAlone ? VersionStrip(entries: [], isEvolution: false) : versionStrip(for: payload),
-            payload: payload, cardHeading: tabEntries[entry.id]?.tabName
+            payload: payload, cardHeading: listed(entry)?.tabName
         )
     }
 
@@ -223,7 +225,11 @@ extension ArtistViewModel {
     }
 
     private func evolution(of payload: SongDetailPayload) -> Int? {
-        payload.entry.flatMap { tabEntries[$0.id]?.evolution } ?? liveSong(for: payload)?.evolution
+        payload.entry.flatMap { listed($0)?.evolution } ?? liveSong(for: payload)?.evolution
+    }
+
+    private func listed(_ entry: MiscEntry) -> TabEntry? {
+        tabEntries[entry.id] ?? tabEntries[entry.rowlessID]
     }
 
     func versionStrip(for payload: SongDetailPayload) -> VersionStrip {

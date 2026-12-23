@@ -23,6 +23,8 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
         return "\(sourceTab)::\(rowIndex)::\(eraName)::\(name)"
     }
 
+    var rowlessID: String { "\(sourceTab)::\(eraName)::\(name)" }
+
     var streamableLink: String? {
         links.first { StreamResolver.isStreamableURL($0) }
     }
@@ -60,22 +62,6 @@ nonisolated struct MiscEntry: Codable, Identifiable, Hashable, Sendable {
         case rowIndex = "row_index"
         case entryType = "entry_type"
         case sourceTab = "source_tab"
-    }
-}
-
-extension [MiscEntry] {
-    nonisolated func playback(
-        from entry: MiscEntry, artistName: String, artistSlug: String, eraArt: (String) -> String?
-    ) -> (items: [PlaybackListItem], start: Int)? {
-        let playable = filter(\.isStreamable)
-        guard let start = playable.firstIndex(where: { $0.id == entry.id }) else { return nil }
-        let items = playable.map {
-            PlaybackListItem(
-                version: $0.asSongVersion, artistName: artistName, eraName: $0.eraName,
-                artUrl: eraArt($0.eraName) ?? "", artistSlug: artistSlug
-            )
-        }
-        return (items, start)
     }
 }
 

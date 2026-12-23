@@ -245,13 +245,14 @@ def _entries(artist: Artist) -> Iterator[_Entry]:
         if is_placeholder_name(name) or _UNKNOWN_TITLE_RE.match(name):
             continue
         titles = _keys([name, *(v.name for v in song.versions)])
+        titles |= {t.partition(" - ")[2] for t in titles if " - " in t}
         alts = [*(a for v in song.versions for a in v.alt_titles), *_COLLABORATION_RE.split(name)]
         yield _Entry(
             song=song,
             era=era_index,
             position=position,
             numbers=frozenset(n for v in song.versions for n in _numbers(v.version_tag)),
-            titles=titles | {t.partition(" - ")[2] for t in titles if " - " in t},
+            titles={t for t in titles if not _UNKNOWN_TITLE_RE.match(t)},
             alt_titles=_keys(a for a in alts if len(a) > 2),
             kinds=frozenset(k.lower() for k in _KIND_RE.findall(name)),
             disowned=any(_NOT_THE_SAME_SONG_RE.search(v.notes or "") for v in song.versions),

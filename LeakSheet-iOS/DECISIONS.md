@@ -1252,6 +1252,21 @@ A stem or a recent play whose playable link stands on the timeline is that versi
 opens it. Anything else gets a card above the timeline: a fake or a removed version must not look
 like one of the song's versions. Play evolution never plays the card.
 
+A tab entry is compared by audio only: without a link its version id is just the name, which a real
+version can share. A favourite is also found by its tag, name and era, because the id holds the first
+link and changes the day the song leaks.
+
+## SongPage.swift::single — Play means the open one
+
+With fewer than two playable versions there is no evolution to play. The large button then plays what
+the header shows, a stem on its card included. If that has no audio, the label names the version it
+will play ("Play V2") and the page stays open.
+
+## SongPage.swift::chosenLinks — a picked source stays picked
+
+The page keeps the choice per version, so the row, its menu, Play evolution and the queue all use it.
+People switch sources because the first host is down, and playing it again would fail again.
+
 ## SongFileDetails.swift::links — only what the page can open
 
 The link list filters to valid URLs first so its header never renders above an empty list, and

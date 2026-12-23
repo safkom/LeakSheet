@@ -29,13 +29,14 @@ nonisolated struct VersionStrip: Hashable, Sendable {
     var showsTitles: Bool { Set(entries.map(\.version.titleWithoutTag)).count > 1 }
 
     func playback(
-        from entry: Entry, playing chosen: SongVersion? = nil, artistName: String, artistSlug: String?
+        from entry: Entry, artistName: String, artistSlug: String?,
+        version: (Entry) -> SongVersion = { $0.version }
     ) -> (items: [PlaybackListItem], start: Int) {
         let playable = entries.filter {
             $0.eraName == entry.eraName && $0.song == entry.song && $0.version.isStreamable
         }
         let items = playable.map {
-            $0.playbackItem(playing: $0.id == entry.id ? chosen : nil, artistName: artistName, artistSlug: artistSlug)
+            $0.playbackItem(version: version($0), artistName: artistName, artistSlug: artistSlug)
         }
         return (items, playable.firstIndex { $0.id == entry.id } ?? 0)
     }
@@ -48,10 +49,10 @@ extension ArtistViewModel.CrossEraVersion {
     }
 
     nonisolated func playbackItem(
-        playing chosen: SongVersion? = nil, artistName: String, artistSlug: String?
+        version: SongVersion, artistName: String, artistSlug: String?
     ) -> PlaybackListItem {
         PlaybackListItem(
-            version: chosen ?? version, artistName: artistName, eraName: eraName,
+            version: version, artistName: artistName, eraName: eraName,
             artUrl: eraArt ?? "", artistSlug: artistSlug
         )
     }

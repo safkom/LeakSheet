@@ -5,14 +5,15 @@ extension SongDescriptionSheet {
         LazyVStack(alignment: .leading, spacing: 0) {
             if let card = page.card {
                 SongTimelineHeading(text: page.cardHeading.map(ContentTabsView.labelText) ?? card.eraName)
-                timelineRow(card, isFirst: true, isLast: true)
+                timelineRow(card, on: page, isFirst: true, isLast: true)
                     .padding(.bottom, page.rows.isEmpty ? 0 : 12)
             }
             ForEach(page.rows) { row in
                 VStack(alignment: .leading, spacing: 0) {
                     if let heading = row.eraHeading { SongTimelineHeading(text: heading) }
                     timelineRow(
-                        row.entry, isFirst: row.id == page.rows.first?.id, isLast: row.id == page.rows.last?.id
+                        row.entry, on: page,
+                        isFirst: row.id == page.rows.first?.id, isLast: row.id == page.rows.last?.id
                     )
                 }
                 .id(row.id)
@@ -20,12 +21,13 @@ extension SongDescriptionSheet {
         }
     }
 
-    private func timelineRow(_ entry: SongPage.Entry, isFirst: Bool, isLast: Bool) -> some View {
+    private func timelineRow(_ entry: SongPage.Entry, on page: SongPage, isFirst: Bool, isLast: Bool) -> some View {
         SongTimelineRow(
-            entry: entry, isOpen: entry.id == active.entryID, isFirst: isFirst, isLast: isLast,
+            entry: entry, link: page.version(of: entry).streamableLink, isOpen: entry.id == active.entryID,
+            isFirst: isFirst, isLast: isLast,
             isPlaying: player.isNowPlaying(entry.version, inEra: entry.eraName),
             accent: accentColor ?? .lsAccent,
-            play: { play(entry, version: entry.id == active.entryID ? active.version : entry.version) },
+            play: { play(entry) },
             open: {
                 Haptics.light()
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { open(entry) }
@@ -34,10 +36,10 @@ extension SongDescriptionSheet {
         )
         .contextMenu {
             SongContextMenu(
-                version: entry.version, song: entry.song,
+                version: page.version(of: entry), song: entry.song,
                 artistName: payload.artistName, artistSlug: payload.artistSlug ?? payload.artistName.slugified,
                 sourceUrl: nil, eraName: entry.eraName, eraArt: entry.eraArt,
-                onPlay: { play(entry, version: $0) }, onShowDescription: { _ in open(entry) }
+                onPlay: { _ in play(entry) }, onShowDescription: { _ in open(entry) }
             )
         }
     }
@@ -91,6 +93,7 @@ private struct SongTimelineHeading: View {
 
 private struct SongTimelineRow<Details: View>: View {
     let entry: SongPage.Entry
+    let link: String?
     let isOpen: Bool
     let isFirst: Bool
     let isLast: Bool
@@ -192,7 +195,7 @@ private struct SongTimelineRow<Details: View>: View {
     private var playControl: some View {
         SongPlayControl(
             isCurrent: isPlaying, isLoading: player.loading, isPlaying: player.isPlaying,
-            canStream: true, title: version.name, link: version.streamableLink, play: play
+            canStream: true, title: version.name, link: link, play: play
         )
         .padding(.top, -8)
     }

@@ -69,18 +69,20 @@ struct SongDescriptionSheet: View {
     }
 
     private func loadPage() {
-        let loaded = artistVM?.songPage(for: payload)
+        var loaded = artistVM?.songPage(for: payload)
             ?? SongPage(strip: VersionStrip(ownVersionsOf: payload), payload: payload)
         let (entry, version) = loaded.open(active.version, id: active.entryID, eraName: active.eraName)
+        loaded.chosenLinks = page?.chosenLinks ?? [:]
+        loaded.choose(version.chosenLink, for: entry.id)
         page = loaded
         related = artistVM?.relatedGroups(for: payload) ?? []
         linkedSongs = artistVM?.linkedSongs(for: payload) ?? []
-        open(entry, playing: version)
+        open(entry)
     }
 
-    func open(_ entry: SongPage.Entry, playing version: SongVersion? = nil) {
+    func open(_ entry: SongPage.Entry) {
         active = ActiveVersion(
-            version: version ?? entry.version, song: entry.song,
+            version: page?.version(of: entry) ?? entry.version, song: entry.song,
             eraName: entry.eraName, eraArt: entry.eraArt, entryID: entry.id
         )
     }
@@ -93,33 +95,27 @@ struct SongDescriptionSheet: View {
         active.version.isStreamable
     }
 
-    var activeBaseID: String {
-        active.version.playing(nil).id
-    }
-
     func play() {
         guard let entry = page?.entry(active.entryID) else { return }
-        play(entry, version: active.version)
+        play(entry)
     }
 
-    func play(_ entry: SongPage.Entry, version: SongVersion) {
-        guard let page, version.isStreamable else { return }
+    func play(_ entry: SongPage.Entry) {
+        guard let page, entry.version.isStreamable else { return }
         Haptics.light()
-        let list = page.playback(
-            from: entry, version: version, artistName: payload.artistName, artistSlug: payload.artistSlug
-        )
+        let list = page.playback(from: entry, artistName: payload.artistName, artistSlug: payload.artistSlug)
         player.playInList(list.items, startAt: list.start)
     }
 
     func playFromBar(_ page: SongPage) {
-        let items = page.evolutionPlayback(artistName: payload.artistName, artistSlug: payload.artistSlug)
-        if items.count == 1, items[0].version.id == activeBaseID {
-            play()
+        if let single = page.single(open: active.entryID) {
+            play(single)
+            if single.id == active.entryID, presentation == .sheet { dismiss() }
         } else {
             Haptics.light()
+            let items = page.evolutionPlayback(artistName: payload.artistName, artistSlug: payload.artistSlug)
             player.playInList(items, startAt: 0)
         }
-        if items.count == 1, presentation == .sheet { dismiss() }
     }
 
     var body: some View {
@@ -168,6 +164,8 @@ struct SongDescriptionSheet: View {
             playingLink: player.isNowPlaying(active.version, inEra: active.eraName)
                 ? player.currentTrack?.streamableLink : nil
         ) { link in
+            guard let id = active.entryID else { return }
+            page?.choose(link, for: id)
             active.version = active.version.playing(link)
             play()
         }

@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 struct SongPageTests {
-    private func version(
+    func version(
         _ name: String, _ tag: String?, _ links: [String] = [], length: String? = nil, alts: [String]? = nil
     ) -> SongVersion {
         SongVersion(
@@ -14,21 +14,21 @@ struct SongPageTests {
         )
     }
 
-    private func song(_ versions: [SongVersion], evolution: Int?, order: [Int]? = nil) -> Song {
+    func song(_ versions: [SongVersion], evolution: Int?, order: [Int]? = nil) -> Song {
         Song(
             baseName: versions[0].name, songKey: Song.nameKey(versions[0].name), versions: versions, badge: nil,
             evolution: evolution, evolutionOrder: order
         )
     }
 
-    private func era(_ name: String, _ songs: [Song]) -> Era {
+    func era(_ name: String, _ songs: [Song]) -> Era {
         Era(
             name: name, altNames: nil, description: nil, timeline: nil, artUrl: "\(name).jpg",
             sections: [Section(name: "", group: nil, songs: songs)], songCount: nil, versionCount: nil
         )
     }
 
-    private func entry(
+    func entry(
         _ name: String, _ row: Int, era: String = "Glass Season", evolution: Int? = nil, tab: String = "stems",
         links: [String] = []
     ) -> MiscEntry {
@@ -39,7 +39,7 @@ struct SongPageTests {
         )
     }
 
-    private func nova(evolution: Int? = 0, other: Int? = 1, v5Length: String? = "3:44") -> Artist {
+    func nova(evolution: Int? = 0, other: Int? = 1, v5Length: String? = "3:44") -> Artist {
         Artist(
             name: "Nova", slug: "nova", sourceUrl: nil,
             eras: [
@@ -76,7 +76,7 @@ struct SongPageTests {
         )
     }
 
-    private func payload(_ name: String, _ tag: String?, of artist: Artist) -> SongDetailPayload {
+    func payload(_ name: String, _ tag: String?, of artist: Artist) -> SongDetailPayload {
         for era in artist.eras {
             for song in era.allSongs {
                 if let version = song.versions.first(where: { $0.name == name && $0.versionTag == tag }) {
@@ -90,7 +90,7 @@ struct SongPageTests {
         fatalError("no such version")
     }
 
-    private func payload(
+    func payload(
         tab: Int, row: Int, of artist: Artist, change: (MiscEntry) -> MiscEntry = { $0 }
     ) -> SongDetailPayload {
         let entry = change(artist.tabs![tab].entries[row])
@@ -100,17 +100,22 @@ struct SongPageTests {
         )
     }
 
-    private func page(_ payload: SongDetailPayload, in artist: Artist) -> SongPage {
+    func page(_ payload: SongDetailPayload, in artist: Artist) -> SongPage {
         ArtistViewModel(artist: artist).songPage(for: payload)
     }
 
-    private func tags(_ page: SongPage) -> [String] { page.rows.map { $0.entry.version.versionTag ?? "-" } }
+    func tags(_ page: SongPage) -> [String] { page.rows.map { $0.entry.version.versionTag ?? "-" } }
 
-    private func opened(_ page: SongPage) -> SongPage.Entry? {
+    func opened(_ page: SongPage) -> SongPage.Entry? {
         (page.rows.map(\.entry) + [page.card].compactMap(\.self)).first { $0.id == page.openedID }
     }
 
-    private let english = Locale(identifier: "en_US")
+    func label(_ payload: SongDetailPayload, in artist: Artist) -> String? {
+        let page = page(payload, in: artist)
+        return page.playLabel(open: page.openedID, locale: english)
+    }
+
+    let english = Locale(identifier: "en_US")
 
     @Test func `an era heading stands above each run of versions`() {
         let nova = nova()
@@ -145,15 +150,15 @@ struct SongPageTests {
     @Test func `the play label counts playable versions and their length`() {
         let nova = nova()
         let tapped = payload("Tin Roof", "V3", of: nova)
-        #expect(page(tapped, in: nova).playLabel(locale: english) == "Play evolution · 4 versions, 11 min")
-        #expect(page(payload("Quiet Song", nil, of: nova), in: nova).playLabel(locale: english) == nil)
+        #expect(label(tapped, in: nova) == "Play evolution · 4 versions, 11 min")
+        #expect(label(payload("Quiet Song", nil, of: nova), in: nova) == nil)
         for length in [nil, "?:??", "0:00"] as [String?] {
             let partial = self.nova(v5Length: length)
-            #expect(page(payload("Tin Roof", "V3", of: partial), in: partial).playLabel(locale: english)
+            #expect(label(payload("Tin Roof", "V3", of: partial), in: partial)
                 == "Play evolution · 4 versions")
         }
         let long = self.nova(v5Length: "1:00:00")
-        #expect(page(payload("Tin Roof", "V3", of: long), in: long).playLabel(locale: english)
+        #expect(label(payload("Tin Roof", "V3", of: long), in: long)
             == "Play evolution · 4 versions, 1 hr, 7 min")
     }
 
@@ -163,16 +168,16 @@ struct SongPageTests {
             eraName: "First Light", eraArt: nil
         )
         let page = SongPage(strip: VersionStrip(ownVersionsOf: single), payload: single)
-        #expect(page.playLabel(locale: english) == "Play")
+        #expect(page.playLabel(open: page.openedID, locale: english) == "Play")
         #expect(page.rows.map(\.eraHeading) == ["First Light"])
     }
 
     @Test func `a row plays the chosen source and queues its own song and era`() throws {
         let nova = nova()
-        let page = page(payload("Tin Roof", "V3", of: nova), in: nova)
+        var page = page(payload("Tin Roof", "V3", of: nova), in: nova)
         let entry = try #require(opened(page))
-        let chosen = entry.version.playing("https://pillows.su/f/t3b")
-        let (items, start) = page.playback(from: entry, version: chosen, artistName: "Nova", artistSlug: "nova")
+        page.choose("https://pillows.su/f/t3b", for: entry.id)
+        let (items, start) = page.playback(from: entry, artistName: "Nova", artistSlug: "nova")
         #expect(items.map(\.version.versionTag) == ["V3", "V5"])
         #expect(start == 0)
         #expect(items[0].version.streamableLink == "https://pillows.su/f/t3b")
@@ -191,7 +196,7 @@ struct SongPageTests {
         #expect(page.cardHeading == nil)
         #expect(page.openedID == page.card?.id)
         let card = try #require(page.card)
-        let (items, start) = page.playback(from: card, version: card.version, artistName: "Nova", artistSlug: "nova")
+        let (items, start) = page.playback(from: card, artistName: "Nova", artistSlug: "nova")
         #expect(items.map(\.version.versionTag) == ["V9"])
         #expect(start == 0)
     }
@@ -225,7 +230,7 @@ struct SongPageTests {
         #expect(page.cardHeading == "🎹 Stems")
         #expect(page.openedID == page.card?.id)
         #expect(tags(page) == ["V1", "V2", "V3", "V4", "V5"])
-        #expect(page.playLabel(locale: english) == "Play evolution · 4 versions, 11 min")
+        #expect(page.playLabel(open: page.openedID, locale: english) == "Play evolution · 4 versions, 11 min")
         #expect(ArtistViewModel(artist: nova).relatedGroups(for: tapped).count == 2)
     }
 
@@ -246,7 +251,7 @@ struct SongPageTests {
         #expect(page.rows.isEmpty)
         #expect(page.card?.version.name == "Beat 1")
         #expect(page.cardHeading == "🎹 Stems")
-        #expect(page.playLabel(locale: english) == "Play")
+        #expect(page.playLabel(open: page.openedID, locale: english) == "Play")
         #expect(page.summary == "Glass Season")
     }
 
