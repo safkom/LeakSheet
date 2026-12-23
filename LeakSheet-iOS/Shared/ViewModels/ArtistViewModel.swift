@@ -86,6 +86,7 @@ final class ArtistViewModel {
     let creditDisplayNames: [String: String]
 
     let searchIndex: [[SongSearchFields]]
+    let entryIndex: [String: [EntrySearchFields]]
     let allEraPlaybackContexts: [EraSongContext]
     var eraPlaybackContexts: [EraSongContext]
     var eraPlaybackRevision = 0
@@ -104,12 +105,8 @@ final class ArtistViewModel {
 
     var isSearching: Bool { !debouncedQuery.isEmpty }
 
-    private static let badgeTabKinds: Set<String> = [
-        "best_of", "worst_of", "special", "grails", "wanted"
-    ]
-
     var availableTabs: [TabSection] {
-        (artist.tabs ?? []).filter { !Self.badgeTabKinds.contains($0.kind) }
+        Self.sectionTabs(of: artist, stemsLast: false)
     }
 
     var selectedTabName: String? {
@@ -141,6 +138,7 @@ final class ArtistViewModel {
         self.creditIndex = precomputed.creditIndex
         self.creditDisplayNames = precomputed.creditDisplayNames
         self.searchIndex = precomputed.searchIndex
+        self.entryIndex = precomputed.entryIndex
         self.allEraPlaybackContexts = precomputed.eraPlaybackContexts
         self.eraPlaybackContexts = precomputed.eraPlaybackContexts
 

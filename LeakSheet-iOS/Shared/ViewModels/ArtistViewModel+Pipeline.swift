@@ -163,6 +163,7 @@ extension ArtistViewModel {
         let artist = self.artist
         let eraStats = self.eraStatsByName
         let searchIndex = self.searchIndex
+        let entryIndex = self.entryIndex
         filterTask = Task.detached(priority: .userInitiated) { [weak self] in
             await previousTask?.value
             guard !Task.isCancelled else { return }
@@ -170,7 +171,8 @@ extension ArtistViewModel {
                 artist: artist,
                 state: state,
                 eraStats: eraStats,
-                searchIndex: searchIndex
+                searchIndex: searchIndex,
+                entryIndex: entryIndex
             )
             let contexts = ArtistViewModel.filteredEraContexts(artist: artist, state: state, result: result)
             guard !Task.isCancelled else { return }

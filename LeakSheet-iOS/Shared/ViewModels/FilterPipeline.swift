@@ -7,40 +7,22 @@ extension ArtistViewModel {
         artist: Artist,
         state: FilterState,
         eraStats: [String: Stats],
-        searchIndex: [[SongSearchFields]] = []
+        searchIndex: [[SongSearchFields]] = [],
+        entryIndex: [String: [EntrySearchFields]] = [:]
     ) -> FilteredContent {
-        let empty = FilteredContent(
-            state: state, eras: [], searchResults: [], recentResults: [],
-            recentPlaybackItems: [], recentStreamIndex: [:], miscResults: []
-        )
-
-        if let tabKey = state.tabKey {
-            let miscResults = computeMiscResults(artist: artist, tabKey: tabKey, state: state)
-            return FilteredContent(
-                state: state, eras: [], searchResults: [], recentResults: [],
-                recentPlaybackItems: [], recentStreamIndex: [:],
-                miscResults: miscResults,
-                miscEraGroups: groupMiscByEra(miscResults, eraOrder: artist.eras.map(\.name))
-            )
-        }
-
         if !state.query.isEmpty {
-            return FilteredContent(
-                state: state, eras: [],
-                searchResults: computeSearchResults(artist: artist, state: state, searchIndex: searchIndex),
-                recentResults: [], recentPlaybackItems: [], recentStreamIndex: [:],
-                miscResults: []
-            )
+            return searchContent(artist: artist, state: state, searchIndex: searchIndex, entryIndex: entryIndex)
         }
-
+        if let tabKey = state.tabKey {
+            let entries = (artist.tabs?.first { $0.id == tabKey }?.entries ?? []).filter {
+                entryPassesFilters($0, state: state)
+            }
+            return FilteredContent(state: state).listing(entries, eraOrder: artist.eras.map(\.name))
+        }
         if state.recents {
             return recentContent(artist: artist, state: state)
         }
-        guard let eras = filteredEras(artist: artist, state: state, eraStats: eraStats) else { return empty }
-        return FilteredContent(
-            state: state, eras: eras, searchResults: [], recentResults: [],
-            recentPlaybackItems: [], recentStreamIndex: [:], miscResults: []
-        )
+        return FilteredContent(state: state, eras: filteredEras(artist: artist, state: state, eraStats: eraStats) ?? [])
     }
 
     private nonisolated static func recentContent(artist: Artist, state: FilterState) -> FilteredContent {
@@ -58,11 +40,10 @@ extension ArtistViewModel {
             ))
         }
         return FilteredContent(
-            state: state, eras: [], searchResults: [],
+            state: state,
             recentResults: results,
             recentPlaybackItems: playbackItems,
-            recentStreamIndex: streamIndex,
-            miscResults: []
+            recentStreamIndex: streamIndex
         )
     }
 
@@ -101,7 +82,7 @@ extension ArtistViewModel {
             && (!state.grails || song.versions.contains(where: isGrailOrWantedVersion))
     }
 
-    private nonisolated static func versionPassesFilters(_ version: SongVersion, state: FilterState) -> Bool {
+    nonisolated static func versionPassesFilters(_ version: SongVersion, state: FilterState) -> Bool {
         (!state.bestOf || isBestOfVersion(version))
             && (!state.worstOf || isWorstOfVersion(version))
             && (!state.grails || isGrailOrWantedVersion(version))
@@ -115,54 +96,6 @@ extension ArtistViewModel {
                 versionPassesFilters(version, state: state)
             }
         }
-    }
-
-    // MARK: - Flat search results (ranked)
-
-    nonisolated struct SearchResult: Identifiable, Hashable, Sendable {
-        let song: Song
-        let version: SongVersion
-        let era: Era
-        let score: Int
-        let songOrdinal: Int
-
-        var id: String { "search::\(era.name)::\(songOrdinal)::\(song.baseName)::\(version.id)" }
-    }
-
-    nonisolated static let maxSearchResults = 500
-
-    private nonisolated static func computeSearchResults(
-        artist: Artist, state: FilterState, searchIndex: [[SongSearchFields]]
-    ) -> [SearchResult] {
-        guard !state.query.isEmpty else { return [] }
-        let needle = Song.nameKey(state.query)
-        let useIndex = searchIndex.count == artist.eras.count
-        var results: [SearchResult] = []
-        for (eraIdx, era) in artist.eras.enumerated() {
-            if Task.isCancelled { return [] }
-            let songs = era.allSongs
-            let eraFields = (useIndex && searchIndex[eraIdx].count == songs.count) ? searchIndex[eraIdx] : nil
-            for (songIdx, song) in songs.enumerated() {
-                let score = eraFields.map { scoreSong(fields: $0[songIdx], query: needle) }
-                    ?? scoreSong(song, query: needle)
-                guard score > 0 else { continue }
-                for version in song.versions {
-                    if state.bestOf && !isBestOfVersion(version) { continue }
-                    if state.worstOf && !isWorstOfVersion(version) { continue }
-                    if state.grails && !isGrailOrWantedVersion(version) { continue }
-                    if state.noSnippets && shouldFilterForNoSnippets(version) { continue }
-                    results.append(SearchResult(
-                        song: song,
-                        version: version,
-                        era: era,
-                        score: score,
-                        songOrdinal: songIdx
-                    ))
-                }
-            }
-        }
-        results.sort { $0.score > $1.score }
-        return Array(results.prefix(Self.maxSearchResults))
     }
 
     // MARK: - Recents
@@ -233,42 +166,25 @@ extension ArtistViewModel {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    private nonisolated static func computeMiscResults(
-        artist: Artist,
-        tabKey: String,
-        state: FilterState
-    ) -> [MiscEntry] {
-        var entries = artist.tabs?.first(where: { $0.id == tabKey })?.entries ?? []
-        if state.noSnippets {
-            entries = entries.filter { !isSnippetLike(available: $0.available, quality: $0.quality) }
+    nonisolated static func entryPassesFilters(_ entry: MiscEntry, state: FilterState) -> Bool {
+        if state.noSnippets && isSnippetLike(available: entry.available, quality: entry.quality) { return false }
+        if state.bestOf && !Badge.allCases.contains(where: { $0.isBestOf && entry.name.contains($0.emoji) }) {
+            return false
         }
-        if state.bestOf {
-            entries = entries.filter { entry in
-                Badge.allCases.contains { $0.isBestOf && entry.name.contains($0.emoji) }
-            }
-        }
-        if state.worstOf {
-            entries = entries.filter { $0.name.contains(Badge.worst.emoji) }
-        }
-        if state.grails {
-            entries = entries.filter { entry in
-                entry.name.contains(Badge.grail.emoji) || entry.name.contains(Badge.wanted.emoji)
-            }
-        }
-        if !state.query.isEmpty {
-            let query = state.query
-            entries = entries.filter { entry in
-                entry.name.lowercased().contains(query)
-                    || (entry.notes ?? "").lowercased().contains(query)
-                    || entry.eraName.lowercased().contains(query)
-                    || (entry.entryType ?? "").lowercased().contains(query)
-            }
-        }
-        if state.recents {
-            let dates = entries.map { Self.parseLeakDate($0.date ?? "") }
-            entries = entries.indices.sorted { dates[$0] > dates[$1] }.map { entries[$0] }
-        }
-        return entries
+        if state.worstOf && !entry.name.contains(Badge.worst.emoji) { return false }
+        return !state.grails || entry.name.contains(Badge.grail.emoji) || entry.name.contains(Badge.wanted.emoji)
     }
+}
 
+extension FilteredContent {
+    nonisolated func listing(_ entries: [MiscEntry], eraOrder: [String]) -> FilteredContent {
+        var content = self
+        content.miscResults = entries
+        if state.recents {
+            let dates = entries.map { ArtistViewModel.parseLeakDate($0.date ?? "") }
+            content.miscResults = entries.indices.sorted { dates[$0] > dates[$1] }.map { entries[$0] }
+        }
+        content.miscEraGroups = ArtistViewModel.groupMiscByEra(content.miscResults, eraOrder: eraOrder)
+        return content
+    }
 }
