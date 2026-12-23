@@ -64,7 +64,7 @@ extension ArtistViewModel {
     private nonisolated static func scoredEntries(
         in tab: TabSection, state: FilterState, fields: [EntrySearchFields]?
     ) -> [(entry: MiscEntry, score: Int)] {
-        let needle = Song.nameKey(state.query)
+        let needle = Song.foldedName(state.query)
         let prepared = fields?.count == tab.entries.count ? fields : nil
         return tab.entries.enumerated().compactMap { index, entry in
             let score = needle.isEmpty
@@ -77,7 +77,9 @@ extension ArtistViewModel {
     }
 
     private nonisolated static func literalScore(_ names: [String], query: String) -> Int {
-        names.contains { $0.lowercased().contains(query) } ? 40 : 0
+        let names = names.map { $0.lowercased() }
+        if names.contains(query) { return 100 }
+        return names.contains { $0.contains(query) } ? 40 : 0
     }
 
     // MARK: - Songs
@@ -97,7 +99,7 @@ extension ArtistViewModel {
     private nonisolated static func computeSearchResults(
         artist: Artist, state: FilterState, searchIndex: [[SongSearchFields]]
     ) -> [SearchResult] {
-        let needle = Song.nameKey(state.query)
+        let needle = Song.foldedName(state.query)
         let useIndex = searchIndex.count == artist.eras.count
         var results: [SearchResult] = []
         for (eraIdx, era) in artist.eras.enumerated() {
@@ -120,5 +122,21 @@ extension ArtistViewModel {
         }
         results.sort { $0.score > $1.score }
         return Array(results.prefix(Self.maxSearchResults))
+    }
+}
+
+extension [ArtistViewModel.SearchResult] {
+    nonisolated func playback(
+        from id: String, artistName: String, artistSlug: String
+    ) -> (items: [PlaybackListItem], start: Int)? {
+        let playable = filter(\.version.isStreamable)
+        guard let start = playable.firstIndex(where: { $0.id == id }) else { return nil }
+        let items = playable.map {
+            PlaybackListItem(
+                version: $0.version, artistName: artistName, eraName: $0.era.name,
+                artUrl: $0.era.artUrl ?? "", artistSlug: artistSlug
+            )
+        }
+        return (items, start)
     }
 }

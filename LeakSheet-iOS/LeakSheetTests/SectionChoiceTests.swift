@@ -65,6 +65,48 @@ struct SectionChoiceTests: SectionSearchFixture {
         #expect(vm.isShowingTabEntries)
     }
 
+    @Test func `a list counts as a search only once its results are on screen`() async {
+        let vm = model()
+        vm.choose(.tab(stems.id))
+        await settle(vm)
+        vm.debouncedQuery = "paper lantern"
+        vm.applyFilters()
+        #expect(!vm.showsSearch)
+        await settle(vm)
+        #expect(vm.showsSearch)
+    }
+
+    @Test func `an empty narrowed search blames the search, not a filter alone`() async {
+        let vm = await searching("no such name")
+        vm.choose(.tab(stems.id))
+        await settle(vm)
+        #expect(vm.emptyTabMessage == "Nothing on this page matches your search.")
+        vm.toggleNoSnippets()
+        await settle(vm)
+        #expect(vm.emptyTabMessage == "Nothing on this page matches your search and filters.")
+        vm.searchQuery = ""
+        vm.toggleNoSnippets()
+        await settle(vm)
+        #expect(vm.emptyTabMessage == "This page has no entries.")
+    }
+
+    @Test func `a search offers every filter, and an active one stays in reach`() async {
+        let vm = model()
+        vm.choose(.tab(misc.id))
+        await settle(vm)
+        #expect(!vm.offersBadgeFilters)
+        vm.searchQuery = "paper"
+        await settle(vm)
+        #expect(vm.offersBadgeFilters)
+        vm.toggleOnlyGrails()
+        vm.searchQuery = ""
+        await settle(vm)
+        #expect(vm.offersBadgeFilters)
+        vm.toggleOnlyGrails()
+        await settle(vm)
+        #expect(!vm.offersBadgeFilters)
+    }
+
     @Test func `choosing a section during a search narrows it`() async {
         let vm = await searching("paper lantern")
         #expect(vm.currentSection == nil)

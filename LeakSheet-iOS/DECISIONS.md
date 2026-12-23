@@ -258,8 +258,9 @@ previews of a full list, so `SearchGroup.previewRows` gives them ids of their ow
 A search looks at the name, type, era and notes of every tab entry. Lowercasing and folding
 them once per loaded tracker keeps a search over 5,000 entries near 25 ms; doing it during the
 search took about 80 ms on the simulator, which is close to the 100 ms at which typing feels
-slow. A query of only punctuation, such as `???`, is matched literally, since its folded form is
-empty and an empty text is part of every name.
+slow. A query of only punctuation, such as `???`, is matched literally against names: folding drops
+punctuation, so `Who???` is prepared as `who` and would never match. Notes are left out of that
+search, since nearly every note holds a full stop.
 
 ## TrackerSections.swift::stems-last — Stems close the list on iPhone
 

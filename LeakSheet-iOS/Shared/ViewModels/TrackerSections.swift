@@ -98,6 +98,19 @@ nonisolated struct SearchGroup: Identifiable, Equatable, Sendable {
     }
 }
 
+extension SearchGroup {
+    nonisolated func playback(
+        from item: Item, artistName: String, artistSlug: String, eraArt: (String) -> String?
+    ) -> (items: [PlaybackListItem], start: Int)? {
+        switch item {
+        case .song(let result):
+            songs.playback(from: result.id, artistName: artistName, artistSlug: artistSlug)
+        case .entry(let entry):
+            entries.playback(from: entry, artistName: artistName, artistSlug: artistSlug, eraArt: eraArt)
+        }
+    }
+}
+
 extension ArtistViewModel {
     private nonisolated static let badgeTabKinds: Set<String> = [
         "best_of", "worst_of", "special", "grails", "wanted"
@@ -111,6 +124,21 @@ extension ArtistViewModel {
 }
 
 extension ArtistViewModel {
+    var showsSearch: Bool { !content.state.query.isEmpty }
+
+    var offersBadgeFilters: Bool { selectedTabKey == nil || isSearching || worstOf || grails }
+
+    var emptyTabMessage: String {
+        let state = content.state
+        let badge = state.grails ? "Grails" : state.bestOf ? "Best Of" : state.worstOf ? "Worst Of" : nil
+        if showsSearch {
+            let isFiltered = state.noSnippets || badge != nil
+            return "Nothing on this page matches your search\(isFiltered ? " and filters" : "")."
+        }
+        if state.noSnippets { return "Hide Snippets is on. Turn it off in Filters to see snippet entries." }
+        return badge.map { "No \($0) on this page." } ?? "This page has no entries."
+    }
+
     // MARK: - Choosing a section
 
     struct SectionItem: Identifiable, Equatable {

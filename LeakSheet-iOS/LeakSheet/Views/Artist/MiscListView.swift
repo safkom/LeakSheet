@@ -12,14 +12,7 @@ struct MiscListView: View {
     @State private var expandedEras: Set<String> = []
 
     private func isExpanded(_ eraName: String, groupCount: Int) -> Bool {
-        viewModel.isSearching || groupCount <= 1 || expandedEras.contains(eraName)
-    }
-
-    static func emptyFilterName(_ viewModel: ArtistViewModel) -> String? {
-        if viewModel.grails { return "Grails" }
-        if viewModel.bestOf { return "Best Of" }
-        if viewModel.worstOf { return "Worst Of" }
-        return nil
+        viewModel.showsSearch || groupCount <= 1 || expandedEras.contains(eraName)
     }
 
     private func colorKey(_ eraName: String) -> String {
@@ -51,12 +44,7 @@ struct MiscListView: View {
                 ContentUnavailableView(
                     "No \(viewModel.shownTabName ?? "Misc") Entries",
                     systemImage: "film.stack",
-                    description: Text(
-                        viewModel.noSnippets ? "Hide Snippets is on. Turn it off in Filters to see snippet entries."
-                        : !viewModel.content.state.query.isEmpty ? "Nothing on this page matches your search."
-                        : Self.emptyFilterName(viewModel).map { "No \($0) on this page." }
-                            ?? "This page has no entries."
-                    )
+                    description: Text(viewModel.emptyTabMessage)
                 )
                 .padding(.top, 40)
             }

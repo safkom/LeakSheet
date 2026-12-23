@@ -61,32 +61,3 @@ extension [MiscEntry] {
         return (items, start)
     }
 }
-
-extension [ArtistViewModel.SearchResult] {
-    nonisolated func playback(
-        from id: String, artistName: String, artistSlug: String
-    ) -> (items: [PlaybackListItem], start: Int)? {
-        let playable = filter(\.version.isStreamable)
-        guard let start = playable.firstIndex(where: { $0.id == id }) else { return nil }
-        let items = playable.map {
-            PlaybackListItem(
-                version: $0.version, artistName: artistName, eraName: $0.era.name,
-                artUrl: $0.era.artUrl ?? "", artistSlug: artistSlug
-            )
-        }
-        return (items, start)
-    }
-}
-
-extension SearchGroup {
-    nonisolated func playback(
-        from item: Item, artistName: String, artistSlug: String, eraArt: (String) -> String?
-    ) -> (items: [PlaybackListItem], start: Int)? {
-        switch item {
-        case .song(let result):
-            songs.playback(from: result.id, artistName: artistName, artistSlug: artistSlug)
-        case .entry(let entry):
-            entries.playback(from: entry, artistName: artistName, artistSlug: artistSlug, eraArt: eraArt)
-        }
-    }
-}

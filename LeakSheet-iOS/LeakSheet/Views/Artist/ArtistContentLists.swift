@@ -5,17 +5,15 @@ import SwiftUI
 struct FilterMenu: View {
     let viewModel: ArtistViewModel
 
-    private var onSongTree: Bool { viewModel.selectedTabKey == nil }
-
     private var activeCount: Int {
-        onSongTree
+        viewModel.offersBadgeFilters
             ? [viewModel.worstOf, viewModel.grails, viewModel.noSnippets].filter { $0 }.count
             : (viewModel.noSnippets ? 1 : 0)
     }
 
     var body: some View {
         Menu {
-            if onSongTree {
+            if viewModel.offersBadgeFilters {
                 SwiftUI.Section("Show only") {
                     Toggle(isOn: binding(viewModel.worstOf, viewModel.toggleOnlyWorstOf)) { Label(
                         "Worst Of",

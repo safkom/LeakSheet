@@ -126,6 +126,25 @@ struct SectionSearchTests: SectionSearchFixture {
         #expect(find("paper lantern") { $0.narrowed = .tab(stems.id) }.section == .tab(stems.id))
     }
 
+    @Test func `punctuation is found inside longer names, and never in notes`() {
+        let artist = Artist(
+            name: "Nova Vale", slug: "nova-vale", sourceUrl: nil,
+            eras: [era("Era A", songs: [
+                song("Who???", versions: [version("Who???")]),
+                song("???", versions: [version("???")]),
+                song("Tin Roof", versions: [version("Tin Roof")])
+            ])],
+            trackerStats: nil, notices: nil, totalSongs: nil, totalVersions: nil,
+            tabs: [tab("misc", "Misc", [
+                entry("??? (Demo)", tab: "Misc", row: 0),
+                entry("Studio Clip", tab: "Misc", row: 1, notes: "Recorded in ???")
+            ])]
+        )
+        let content = find("???", in: artist)
+        #expect(content.searchResults.map(\.song.baseName) == ["???", "Who???"])
+        #expect(content.searchGroups.last?.entries.map(\.name) == ["??? (Demo)"])
+    }
+
     // MARK: - Rows and playback
 
     @Test func `a row of a group plays its own section, also past the preview`() throws {
