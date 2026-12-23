@@ -138,6 +138,8 @@ nonisolated struct Song: Codable, Identifiable, Hashable, Sendable {
     let versions: [SongVersion]
     let badge: String?
     var unfilteredVersions: [SongVersion]? = nil
+    var evolution: Int? = nil
+    var evolutionOrder: [Int]? = nil
 
     var allVersions: [SongVersion] { unfilteredVersions ?? versions }
 
@@ -225,7 +227,8 @@ nonisolated struct Song: Codable, Identifiable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case versions, badge
+        case versions, badge, evolution
+        case evolutionOrder = "evolution_order"
         case baseName = "base_name"
         case songKey = "song_key"
     }
@@ -248,7 +251,8 @@ extension Song {
         let keptBadge = Badge.mostSignificant(in: kept)?.rawValue ?? badge
         return Song(
             baseName: baseName, songKey: songKey, versions: kept, badge: keptBadge,
-            unfilteredVersions: unfilteredVersions ?? versions
+            unfilteredVersions: unfilteredVersions ?? versions,
+            evolution: evolution, evolutionOrder: evolutionOrder
         )
     }
 }

@@ -5,15 +5,15 @@ extension SongDescriptionSheet {
 
     @ViewBuilder
     var versionPicker: some View {
-        let versions = pickerVersions
+        let strip = strip
         let linked = linkedVersions
-        if versions.count > 1 || !linked.isEmpty {
+        if strip.entries.count > 1 || !linked.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                if versions.count > 1 {
-                    chipRow(title: "Versions", entries: versions, showsTitle: false)
+                if strip.entries.count > 1 {
+                    chipRow(title: strip.heading, entries: strip.entries, showsTitle: strip.showsTitles)
                 }
                 if !linked.isEmpty {
-                    chipRow(title: "Also Known As", entries: linked, showsTitle: true)
+                    chipRow(title: "Related", entries: linked, showsTitle: true)
                 }
             }
         }
@@ -50,6 +50,7 @@ extension SongDescriptionSheet {
 
     private func versionChip(_ entry: ArtistViewModel.CrossEraVersion, showsTitle: Bool) -> some View {
         let isSelected = isActive(entry)
+        let label = entry.label(showsTitle: showsTitle)
         return Button {
             Haptics.light()
             active = ActiveVersion(
@@ -59,7 +60,7 @@ extension SongDescriptionSheet {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    Text(showsTitle ? entry.version.name : (entry.version.versionTag ?? entry.version.name))
+                    Text(label.title)
                         .font(.caption.weight(.bold))
                         .lineLimit(1)
                     if let rawBadge = entry.version.badge, let badge = Badge(rawValue: rawBadge) {
@@ -68,7 +69,7 @@ extension SongDescriptionSheet {
                             .accessibilityLabel(badge.label)
                     }
                 }
-                Text(entry.eraName)
+                Text(label.detail)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

@@ -18,6 +18,13 @@ struct WireContractTests {
         #expect(sections.map(\.notes) == ["(02/02/2002) (Sessions begin)", "(03/03/2003) (Sessions end)"])
     }
 
+    @Test func `a renamed song decodes as one evolution`() throws {
+        let songs = try contractArtist().eras.flatMap(\.allSongs)
+        #expect(songs.map(\.baseName) == ["First Song", "Second Song", "Renamed Song"])
+        #expect(songs.map(\.evolution) == [0, nil, 0])
+        #expect(songs.map(\.evolutionOrder) == [[0], [], [1]])
+    }
+
     @Test func `version credits, rating, sources and links decode`() throws {
         let era = try #require(try contractArtist().eras.first)
         let version = try #require(era.sections?.first?.songs.first?.versions.first)

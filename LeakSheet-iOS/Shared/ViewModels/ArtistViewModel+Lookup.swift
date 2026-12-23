@@ -12,12 +12,13 @@ extension ArtistViewModel {
         var id: String { eraName }
     }
 
-    nonisolated struct CrossEraVersion: Identifiable, Sendable {
+    nonisolated struct CrossEraVersion: Identifiable, Hashable, Sendable {
         let version: SongVersion
         let song: Song?
         let eraName: String
         let eraArt: String?
-        var id: String { "\(eraName)::\(version.id)" }
+        var order: Int? = nil
+        var id: String { "\(eraName)::\(version.id)" + (order.map { "::\($0)" } ?? "") }
     }
 
     nonisolated struct CreditHit: Hashable, Sendable {
@@ -35,6 +36,7 @@ extension ArtistViewModel {
         var creditIndex: [CreditRole: [String: [CreditHit]]] = [:]
         var spellings: [String: [String: Int]] = [:]
         var keyEras: [String: [CrossEraRef]] = [:]
+        var byEvolution: [Int: [CrossEraRef]] = [:]
         var byBaseName: [String: [CrossEraRef]] = [:]
         var owners = Claims<String>()
         var byTitleKey: [String: [CrossEraRef]] = [:]
@@ -64,6 +66,7 @@ extension ArtistViewModel {
             for version in song.allVersions { owners.claim(version.ownerKey(era: era.name), song.baseName) }
             for key in song.titleKeys { byTitleKey[key, default: []].append(ref) }
             for key in song.altTitleKeys { byAltTitleKey[key, default: []].append(ref) }
+            if let evolution = song.evolution { byEvolution[evolution, default: []].append(ref) }
             guard !song.isPlaceholder else { return }
             byBaseName[song.baseName, default: []].append(ref)
             guard let key = song.songKey, !key.isEmpty, keyEras[key]?.last?.eraName != era.name else { return }
@@ -77,6 +80,7 @@ extension ArtistViewModel {
         let tabStatsByKey: [String: Stats]
         let content: FilteredContent
         let songKeyEras: [String: [CrossEraRef]]
+        let evolutionSongs: [Int: [CrossEraRef]]
         let baseNameEras: [String: [CrossEraRef]]
         let versionOwners: [String: String]
         let titleKeySongs: [String: [CrossEraRef]]
@@ -145,6 +149,7 @@ extension ArtistViewModel {
                 artist: artist, state: FilterState(), eraStats: statsByName
             )
             self.songKeyEras = index.keyEras.filter { $0.value.count > 1 }
+            self.evolutionSongs = index.byEvolution
             self.baseNameEras = index.byBaseName
             self.versionOwners = index.owners.resolved
             self.titleKeySongs = index.byTitleKey
@@ -171,14 +176,36 @@ extension ArtistViewModel {
 
     // MARK: - Song lookup
 
-    func resolvedSong(for payload: SongDetailPayload) -> Song? {
+    func versionStrip(for payload: SongDetailPayload) -> VersionStrip {
         let refs = crossEraRefs(for: payload)
-        return refs.first(where: { $0.eraName == payload.eraName })?.song
-            ?? refs.first?.song
-            ?? payload.song
+        guard !refs.isEmpty else { return VersionStrip(ownVersionsOf: payload) }
+        let entries = refs.flatMap { ref in
+            let versions = ref.song.allVersions
+            let order = ref.song.evolutionOrder.flatMap { $0.count == versions.count ? $0 : nil }
+            return versions.indices.map {
+                CrossEraVersion(
+                    version: versions[$0], song: ref.song, eraName: ref.eraName, eraArt: ref.eraArt, order: order?[$0]
+                )
+            }
+        }
+        let ordered = entries.allSatisfy { $0.order != nil }
+        return VersionStrip(
+            entries: ordered ? entries.sorted { ($0.order ?? 0) < ($1.order ?? 0) } : entries,
+            isEvolution: refs.count > 1 && refs[0].song.evolution != nil
+        )
+    }
+
+    func liveSong(for payload: SongDetailPayload) -> Song? {
+        let name = payload.song?.baseName ?? ownerBaseName(of: payload)
+        let inEra = (baseNameEras[name] ?? []).filter { $0.eraName == payload.eraName }.map(\.song)
+        let opened = payload.version.playing(nil).id
+        return inEra.first { $0.allVersions.contains { $0.id == opened } } ?? inEra.first
     }
 
     func crossEraRefs(for payload: SongDetailPayload) -> [CrossEraRef] {
+        if let evolution = liveSong(for: payload)?.evolution, let refs = evolutionSongs[evolution] {
+            return refs
+        }
         if let payloadSong = payload.song {
             if let key = payloadSong.songKey, !key.isEmpty, let refs = songKeyEras[key] {
                 return refs
@@ -242,5 +269,5 @@ extension ArtistViewModel {
         return Array(linked.prefix(Self.maxLinkedSongs))
     }
 
-    nonisolated static let maxLinkedSongs = 24
+    nonisolated static let maxLinkedSongs = 32
 }

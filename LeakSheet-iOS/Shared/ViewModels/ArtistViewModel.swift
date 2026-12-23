@@ -74,6 +74,7 @@ final class ArtistViewModel {
     var colorScheme: ColorScheme = .dark
 
     let songKeyEras: [String: [CrossEraRef]]
+    let evolutionSongs: [Int: [CrossEraRef]]
     let baseNameEras: [String: [CrossEraRef]]
     let versionOwners: [String: String]
     let titleKeySongs: [String: [CrossEraRef]]
@@ -127,6 +128,7 @@ final class ArtistViewModel {
         self.artistStats = precomputed.artistStats
         self.content = precomputed.content
         self.songKeyEras = precomputed.songKeyEras
+        self.evolutionSongs = precomputed.evolutionSongs
         self.baseNameEras = precomputed.baseNameEras
         self.versionOwners = precomputed.versionOwners
         self.titleKeySongs = precomputed.titleKeySongs

@@ -44,26 +44,8 @@ struct SongDescriptionSheet: View {
         return viewModel
     }
 
-    var pickerVersions: [ArtistViewModel.CrossEraVersion] {
-        if let viewModel = artistVM {
-            let refs = viewModel.crossEraRefs(for: payload)
-            if !refs.isEmpty {
-                return refs.flatMap { ref in
-                    ref.song.allVersions.map {
-                        .init(version: $0, song: ref.song, eraName: ref.eraName, eraArt: ref.eraArt)
-                    }
-                }
-            }
-            if let resolved = viewModel.resolvedSong(for: payload) {
-                return resolved.allVersions.map {
-                    .init(version: $0, song: resolved, eraName: payload.eraName, eraArt: payload.eraArt)
-                }
-            }
-        }
-        let versions = payload.song?.allVersions ?? [payload.version]
-        return versions.map {
-            .init(version: $0, song: payload.song, eraName: payload.eraName, eraArt: payload.eraArt)
-        }
+    var strip: VersionStrip {
+        artistVM?.versionStrip(for: payload) ?? VersionStrip(ownVersionsOf: payload)
     }
 
     var linkedVersions: [ArtistViewModel.CrossEraVersion] {
@@ -81,11 +63,7 @@ struct SongDescriptionSheet: View {
     }
 
     var displayName: String {
-        let name = active.version.name
-        if let tag = active.version.versionTag, name.hasSuffix(" [\(tag)]") {
-            return String(name.dropLast(tag.count + 3))
-        }
-        return name
+        active.version.titleWithoutTag
     }
 
     var subtitle: String? {
