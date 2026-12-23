@@ -14,7 +14,8 @@ type Date = tuple[int, int, int]
 
 MAX_SONGS_PER_TITLE = 100
 
-_NUMBER_RE = re.compile(r"V(\d{1,3})(?!\d)(?:\s?-\s?V?(\d{1,3})(?!\d))?")
+_NUMBER_RE = re.compile(r"\bV(\d{1,3})(?!\d)(?:\s?-\s?V?(\d{1,3})(?!\d))?", re.IGNORECASE)
+_NUMBERED_DEMO_RE = re.compile(r"\bdemos?\s{1,3}\d", re.IGNORECASE)
 _KIND_RE = re.compile(r"\b(remix|live|acapella|a cappella|instrumental|mashup|freestyle|cover)\b", re.IGNORECASE)
 _NOT_THE_SAME_SONG_RE = re.compile(
     r"\b(?:not|un)[- ]?related\b[^.\n]{0,80}\bsame\b[^.\n]{0,20}\b(?:name|title)\b", re.IGNORECASE
@@ -37,6 +38,7 @@ class _Slot(NamedTuple):
     position: tuple[int, int]
     file_date: Date | None
     leak_date: Date | None
+    is_numbered_demo: bool
 
     def order_in_era(self) -> tuple:
         return self.era, *_dated_first(self.file_date), *_dated_first(self.leak_date), self.position
@@ -128,6 +130,7 @@ def _in_order(group: _Group) -> list[_Slot]:
             _Slot(
                 min(_numbers(v.version_tag), default=None), entry.era, (entry.position, i),
                 read_date(v.file_date), read_date(v.leak_date),
+                bool(_NUMBERED_DEMO_RE.search(v.version_tag or "")),
             )
             for entry in group.members
             for i, v in enumerate(entry.song.versions)
@@ -140,7 +143,20 @@ def _in_order(group: _Group) -> list[_Slot]:
         dated = sorted((s for s in rest if s.file_date), key=lambda s: s.file_date)
         rest = [s for s in rest if not s.file_date]
         placed = _placed_by_file_date(placed, dated)
-    return _placed_by_era(placed, sorted(rest, key=_Slot.order_in_era))
+    return _with_demos_in_song_order(_placed_by_era(placed, sorted(rest, key=_Slot.order_in_era)))
+
+
+def _with_demos_in_song_order(slots: list[_Slot]) -> list[_Slot]:
+    places_by_song = defaultdict(list)
+    for place, slot in enumerate(slots):
+        if slot.is_numbered_demo and slot.number is None:
+            places_by_song[slot.position[0]].append(place)
+    ordered = list(slots)
+    for places in places_by_song.values():
+        demos = sorted((slots[place] for place in places), key=lambda s: s.position)
+        for place, demo in zip(places, demos, strict=True):
+            ordered[place] = demo
+    return ordered
 
 
 def _placed_by_file_date(placed: list[_Slot], dated: list[_Slot]) -> list[_Slot]:

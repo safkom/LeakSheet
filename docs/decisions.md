@@ -2906,6 +2906,12 @@ A version without a number is placed by its file date, then its leak date, then 
 version numbers of neighbouring versions, file dates are out of order 2% of the time and leak dates 34%:
 early demos often leak last. So the leak date only orders versions inside one era.
 
+## evolution.py::_with_demos_in_song_order — a demo's own number beats its date
+
+"Demo 1" and "Demo 2" have no version number, so dates place them. Trackers often date only some demos,
+which put them in an order like 4, 1, 3, 2. The dates still choose the places; the demos of one song fill
+those places in their own order.
+
 ## evolution.py::MAX_SONGS_PER_TITLE — a title on every row links nothing
 
 Every pair of songs with one title is compared, so a sheet with one title on thousands of rows would cost

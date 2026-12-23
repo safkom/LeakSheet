@@ -109,6 +109,17 @@ class TestGrouping:
         )
         assert len(found) == joined
 
+    @pytest.mark.parametrize("small,joined", [("V1", True), ("V4", True), ("V6", True), ("V8", False)])
+    @pytest.mark.parametrize("small_first", [True, False])
+    def test_the_smaller_side_is_judged_wherever_it_stands(self, small, joined, small_first):
+        few = [song(v(GLASS, small, alt_titles=[PAPER]))]
+        many = [song(v(PAPER, "V2"), v(PAPER, "V3"), v(PAPER, "V5"))]
+        assert len(groups(*((few, many) if small_first else (many, few)))) == joined
+
+    @pytest.mark.parametrize("tag,evolutions", [("v1", 2), ("V1", 2), ("v2", 1)])
+    def test_a_lowercase_number_counts(self, tag, evolutions):
+        assert len(groups([song(v(PAPER, "v1"))], [song(v(PAPER, tag))])) == evolutions
+
     def test_one_title_may_skip_numbers(self):
         assert len(groups([song(v(PAPER, "V1"))], [song(v(PAPER, "V9"))])) == 1
 
@@ -252,6 +263,14 @@ class TestLimits:
         first, second = artist.eras[0].songs[-1], artist.eras[1].songs[0]
         assert first.evolution == second.evolution is not None
 
+    def test_an_overused_title_does_not_hide_a_songs_other_title(self):
+        many = [song(v(PAPER, f"V{n + 1}")) for n in range(MAX_SONGS_PER_TITLE + 1)]
+        many[0].versions[0].alt_titles = [GLASS, TIN, RIVER]
+        partners = [song(v(title, f"V{200 + i}", alt_titles=[PAPER])) for i, title in enumerate((GLASS, TIN, RIVER))]
+        artist = linked([*many, *partners])
+        first, *_, glass, tin, river = artist.eras[0].songs
+        assert first.evolution == glass.evolution == tin.evolution == river.evolution is not None
+
     def test_a_huge_number_is_ignored(self):
         assert groups([song(v(PAPER, "V1-V999999999"))], [song(v(PAPER, "V2"))]) == [
             ["Paper Lantern V1-V999999999", "Paper Lantern V2"]
@@ -303,6 +322,23 @@ class TestOrder:
 
     def test_a_range_sorts_by_its_first_number(self):
         assert strip([song(v(PAPER, "V3"))], [song(v(PAPER, "V1-V2"))]) == ["Paper Lantern V1-V2", V3]
+
+    def test_numbered_demos_of_one_song_keep_their_order(self):
+        assert strip(
+            [song(v(PAPER, "Demo 1"), v(PAPER, "Demo 2", leak_date="2019"), v(PAPER, "Demo 3", file_date="2016"))],
+            [song(v(PAPER, "Demo 4"))],
+        ) == [f"Paper Lantern Demo {n}" for n in (1, 2, 3, 4)]
+
+    def test_a_numbered_demo_does_not_move_the_other_versions(self):
+        assert strip([
+            song(v(PAPER, "Demo 1", leak_date="2020"), v(PAPER, "Demo 2", leak_date="2018"),
+                 bare("early", leak_date="2017"), bare("middle", leak_date="2019")),
+        ], [song(v(PAPER, "V1"))]) == ["early", "Paper Lantern Demo 1", "middle", "Paper Lantern Demo 2", V1]
+
+    def test_a_plain_demo_sorts_by_date(self):
+        assert strip(
+            [song(v(PAPER, "Demo", leak_date="2020"), bare("early", leak_date="2017"))], [song(v(PAPER))],
+        )[:2] == ["early", "Paper Lantern Demo"]
 
     def test_equal_numbers_keep_sheet_order(self):
         assert strip([song(v(PAPER, "V1", notes="first"), v(PAPER, "V1", notes="second"))], [song(v(PAPER, "V2"))]) == [
