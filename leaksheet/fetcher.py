@@ -29,6 +29,7 @@ from leaksheet.config import (
     tracker_hosts_are_stale,
 )
 from leaksheet import sheets_api
+from leaksheet.evolution import link_evolutions
 from leaksheet.models import Artist, Era, Section, Song, TabSection, TrackerEntry
 from leaksheet.streaming import PublicOnlyAsyncTransport
 from leaksheet.parser import (
@@ -1622,6 +1623,10 @@ def _finalize(artist: Artist, url_norm: str) -> None:
         if _is_title_art(base):
             era.title_art_url, era.art_url = era.art_url, _title_era_cover(artist, era.name, slots, sources)
     artist._art_sources = sources
+    try:
+        link_evolutions(artist)
+    except Exception:
+        logger.exception("Song evolutions failed for %s", url_norm[:80])
 
 
 def _title_era_cover(artist: Artist, era_name: str, slots: str, sources: dict[str, str]) -> str | None:

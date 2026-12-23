@@ -2881,3 +2881,39 @@ client can show the era as still running; mid-text it stays dropped. A line made
 even run of four or more paren groups is split into `(date) (event)` pairs; an odd run keeps
 the old reading (the rest is one event). `parse_era_stats` maps `N Partials` and
 `N Partials / Cut` like the singular forms.
+
+## evolution.py::link_evolutions — version numbers decide, titles only suggest
+
+A tracker numbers the versions of a song from its first idea to its release, across titles and eras. So
+two songs that share a title or an alt title are one song when their numbers do not overlap, and
+different songs when they do. On 12 trackers (14,969 songs) this joined none of 349 pairs of different
+tracks from one album. Titles alone cannot do that: alt titles often name a song that was merged in later.
+
+A one-sided link (only one song lists the other) must also fill a gap or continue the numbers. A wrong
+join shows two songs as one, a missed link leaves the song under "Related", so a doubtful link is refused.
+For the same reason a note that disowns a song "of the same name" blocks the match. A note that names
+another song does not: such notes are often about samples or files.
+
+A song that shares its title but was kept apart gets an id of its own. Without it the app would fall back
+to its same-title lookup and join the two again.
+
+Ids have meaning inside one response only. `WIRE_VERSION` did not change, because an added field is
+optional to every app and entries already in the cache are replaced at their next refresh.
+
+## evolution.py::_in_order — the leak date never moves a version out of its era
+
+A version without a number is placed by its file date, then its leak date, then its row. Compared with the
+version numbers of neighbouring versions, file dates are out of order 2% of the time and leak dates 34%:
+early demos often leak last. So the leak date only orders versions inside one era.
+
+## evolution.py::MAX_SONGS_PER_TITLE — a title on every row links nothing
+
+Every pair of songs with one title is compared, so a sheet with one title on thousands of rows would cost
+millions of comparisons. The most songs that shared a title in 12 trackers was 18. `_NUMBER_RE` reads at
+most three digits for a similar reason: `V1-V999999999` must not build a set of a billion numbers. The
+highest real number was 395.
+
+## models.py::Song.evolution_order — the order is on the song, not on the version
+
+The apps compare whole versions to find the playing track again after a refresh. On the version, one new
+leak would shift the order of every later version and none of them would match.

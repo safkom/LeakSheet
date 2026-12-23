@@ -57,6 +57,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `leaksheet/models.py` — Pydantic models; their `dict()` overrides define the wire format
 - `leaksheet/sheets_api.py` — content tabs via one Sheets API v4 call (`LEAKSHEET_GOOGLE_API_KEY`);
   `parser.extract_grid` turns its JSON into the rows `extract_table` gives for htmlview
+- `leaksheet/evolution.py` — links the versions of one song across titles and eras, and orders them
 - `leaksheet/prewarm.py` — picks the catalogue tracker the daily refresh loop in `api.py` loads next
 - `leaksheet/streaming.py` — stream URL resolution and the SSRF-guarded httpx transport
 - `leaksheet/config.py` — column aliases, host allowlists, `VERSION` (read from pyproject.toml)

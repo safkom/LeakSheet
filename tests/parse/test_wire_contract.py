@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 from leaksheet.config import ROOT_DIR
+from leaksheet.evolution import link_evolutions
 from leaksheet.fetcher import serialize_artist
 from leaksheet.models import Artist, Era, MiscEntry, Section, Song, TabSection
 from leaksheet.parser import parse_misc_tab, parse_sheet
@@ -23,6 +24,9 @@ MAIN = table([
      '<a href="https://example.org/proof">Proof</a>', "Guest Performer", '<a href="https://pillows.su/f/aaa">aaa</a>'],
     ["", "Late Takes", "(03/03/2003) (Sessions end)", "", "", "", "", "", ""],
     ["Contract Era", "Second Song", "second", "2:00", "Jan 2, 2020", "Snippet", "", "", '<a href="https://pillows.su/f/bbb">bbb</a>'],
+    ["1 Full", "Later Era", "(01/01/2021) (Start)", "", "", "", "", "", ""],
+    ["Later Era", "Renamed Song [V2]\n(First Song)", "third", "3:10", "Jan 3, 2021", "Full (HQ)", "", "",
+     '<a href="https://pillows.su/f/ddd">ddd</a>'],
 ])
 STEMS = table([
     ["Era", "Name", "Notes", "Length", "Link(s)"],
@@ -36,6 +40,7 @@ def contract_payload() -> dict:
     artist = parse_sheet(MAIN, "Contract Artist")
     artist.tabs.append(TabSection(kind="stems", name="Stems", entries=parse_misc_tab(STEMS, "stems", ["Contract Era"])))
     artist.eras[0].title_art_url = f"leaksheet:art/v2/{'0' * 32}/{'1' * 32}?v=1"
+    link_evolutions(artist)
     body, _etag = serialize_artist(artist)
     return json.loads(body)
 
@@ -57,6 +62,13 @@ def test_section_notes_and_groups_reach_the_wire():
     assert [(s["name"], s["group"], s.get("notes")) for s in sections] == [
         ("Early Takes", "Deluxe Sessions", "(02/02/2002) (Sessions begin)"),
         ("Late Takes", "Deluxe Sessions", "(03/03/2003) (Sessions end)"),
+    ]
+
+
+def test_a_renamed_song_reaches_the_wire_as_one_evolution():
+    songs = [s for era in contract_payload()["eras"] for section in era["sections"] for s in section["songs"]]
+    assert [(s["base_name"], s["evolution"], s["evolution_order"]) for s in songs] == [
+        ("First Song", 0, [0]), ("Second Song", None, []), ("Renamed Song", 0, [1]),
     ]
 
 

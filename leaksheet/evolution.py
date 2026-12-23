@@ -91,6 +91,9 @@ class _Group:
         )
 
     def continues_or_fills(self, other: _Group) -> bool:
+        if len(self.numbers) == len(other.numbers):
+            low, high = sorted((self.numbers, other.numbers), key=min)
+            return min(high) <= max(low) + 1
         small, big = sorted((self, other), key=lambda g: len(g.numbers))
         return max(small.numbers) <= max(big.numbers) + 1
 
@@ -174,7 +177,7 @@ def _entries(artist: Artist) -> Iterator[_Entry]:
         if is_placeholder_name(name) or _UNKNOWN_TITLE_RE.match(name):
             continue
         titles = _keys([name, *(v.name for v in song.versions)])
-        alts = [*(a for v in song.versions for a in v.alt_titles), *_collaboration_sides(name)]
+        alts = [*(a for v in song.versions for a in v.alt_titles), *_COLLABORATION_RE.split(name)]
         yield _Entry(
             song=song,
             era=era_index,
@@ -189,11 +192,6 @@ def _entries(artist: Artist) -> Iterator[_Entry]:
 
 def _keys(names: Iterable[str]) -> set[str]:
     return {song_match_key(n) for n in names if not is_placeholder_name(n)} - {""}
-
-
-def _collaboration_sides(name: str) -> list[str]:
-    sides = _COLLABORATION_RE.split(name)
-    return sides if len(sides) > 1 else []
 
 
 def _numbers(tag: str | None) -> Iterator[int]:

@@ -6,7 +6,7 @@ from collections import defaultdict
 
 import pytest
 
-from leaksheet.evolution import link_evolutions, read_date
+from leaksheet.evolution import MAX_SONGS_PER_TITLE, link_evolutions, read_date
 from leaksheet.models import Artist, Era, Section, Song, SongVersion
 from leaksheet.parser import song_match_key
 
@@ -92,6 +92,21 @@ class TestGrouping:
     def test_a_one_sided_link_over_a_gap_is_refused(self):
         assert groups([song(v(PAPER, "V1"), v(PAPER, "V2"))], [song(v(GLASS, "V9", alt_titles=[PAPER]))]) == []
 
+    @pytest.mark.parametrize("first,second,joined", [
+        ("V1", "V2", True), ("V1", "V3", False), ("V1", "V4", False), ("V4", "V1", False), ("V1-V3", "V4-V6", True), ("V4-V6", "V1-V3", True),
+    ])
+    def test_a_one_sided_link_between_equal_sides_needs_neighbouring_numbers(self, first, second, joined):
+        found = groups([song(v(PAPER, first))], [song(v(GLASS, second, alt_titles=[PAPER]))])
+        assert len(found) == joined
+
+    @pytest.mark.parametrize("tag,joined", [("V3", True), ("V4", False)])
+    def test_the_smaller_side_may_only_add_the_next_number(self, tag, joined):
+        found = groups([song(v(PAPER, "V1"), v(PAPER, "V2"))], [song(v(GLASS, tag, alt_titles=[PAPER]))])
+        assert len(found) == joined
+
+    def test_one_title_may_skip_numbers(self):
+        assert len(groups([song(v(PAPER, "V1"))], [song(v(PAPER, "V9"))])) == 1
+
     def test_a_two_sided_link_may_skip_numbers(self):
         assert groups(
             [song(v(PAPER, "V1", alt_titles=[GLASS]))], [song(v(GLASS, "V9", alt_titles=[PAPER]))],
@@ -118,6 +133,17 @@ class TestGrouping:
     def test_the_closer_numbers_win(self):
         artist = linked([song(v(PAPER, "V1"))], [song(v(PAPER, "V9"))], [song(v(PAPER, "V4"), v(PAPER, "V9"))])
         assert [s.evolution for era in artist.eras for s in era.songs] == [0, 1, 0]
+
+    def test_the_gap_counts_from_the_end_of_the_lower_song(self):
+        artist = linked([song(v(PAPER, "V1"))], [song(v(PAPER, "V1-V5"))], [song(v(PAPER, "V9"))])
+        assert [s.evolution for era in artist.eras for s in era.songs] == [0, 1, 1]
+
+    def test_one_era_is_as_good_as_the_next(self):
+        artist = linked([song(v(PAPER, "V3")), song(v("PAPER LANTERN", "V2"))], [song(v(PAPER, "V3"))])
+        assert [s.evolution for era in artist.eras for s in era.songs] == [0, 0, 1]
+
+    def test_only_the_first_part_of_a_title_is_the_artist(self):
+        assert len(groups([song(v("Duo - Moon - Side A", "V1"))], [song(v("Moon - Side A", "V2"))])) == 1
 
     def test_an_artist_prefix_is_the_same_title(self):
         assert groups([song(v("Duo - Paper Lantern", "V1"))], [song(v(PAPER, "V2"))]) == [
@@ -165,8 +191,17 @@ class TestGrouping:
     def test_a_two_character_alt_title_links_nothing(self):
         assert groups([song(v("24", "V1"))], [song(v(GLASS, "V2", alt_titles=["24"]))]) == []
 
+    def test_a_three_character_alt_title_links(self):
+        assert len(groups([song(v("Ivy", "V1"))], [song(v(GLASS, "V2", alt_titles=["Ivy"]))])) == 1
+
+    def test_songs_after_an_unknown_one_still_join(self):
+        assert len(groups([song(v("???", "V1")), song(v(PAPER, "V1"))], [song(v(PAPER, "V2"))])) == 1
+
     def test_a_placeholder_alt_title_links_nothing(self):
         assert groups([song(v(PAPER, "V1", alt_titles=["???"]))], [song(v(GLASS, "V2", alt_titles=["???"]))]) == []
+
+    def test_an_untitled_version_does_not_link_its_song(self):
+        assert groups([song(v(PAPER, "V1"), v("Untitled", "V2"))], [song(v(GLASS, "V3"), v("Untitled", "V4"))]) == []
 
     def test_songs_without_a_shared_title_have_no_id(self):
         artist = linked([song(v(PAPER, "V1")), song(v(GLASS, "V2"))])
@@ -194,6 +229,23 @@ class TestUnnumberedSongs:
 
 
 class TestLimits:
+    @pytest.mark.parametrize("tag", [None, "V{n}"])
+    @pytest.mark.parametrize("extra", [0, 1])
+    def test_a_title_shared_by_too_many_songs_links_nothing(self, tag, extra):
+        many = [song(v(PAPER, tag and tag.format(n=n + 1))) for n in range(MAX_SONGS_PER_TITLE + extra)]
+        assert len(groups(many)) == (len(many) if extra else 1)
+
+    @pytest.mark.parametrize("tag", [None, "V{n}"])
+    def test_a_title_past_the_limit_does_not_stop_the_others(self, tag):
+        def tagged(n):
+            return tag and tag.format(n=n)
+
+        many = [song(v(PAPER, tagged(n + 1))) for n in range(MAX_SONGS_PER_TITLE + 1)]
+        many[0].versions[0].alt_titles = [GLASS]
+        artist = linked([*many, song(v(TIN, tagged(1)))], [song(v(TIN, tagged(2)))])
+        first, second = artist.eras[0].songs[-1], artist.eras[1].songs[0]
+        assert first.evolution == second.evolution is not None
+
     def test_a_huge_number_is_ignored(self):
         assert groups([song(v(PAPER, "V1-V999999999"))], [song(v(PAPER, "V2"))]) == [
             ["Paper Lantern V1-V999999999", "Paper Lantern V2"]
@@ -324,6 +376,7 @@ class TestOrder:
 @pytest.mark.parametrize("text,date", [
     ("1/5/2020", (2020, 1, 5)), ("Jan 5, 2020", (2020, 1, 5)), ("January 5th, 2020", (2020, 1, 5)),
     ("Jan 2020", (2020, 1, 0)), ("September, 2020", (2020, 9, 0)), ("2020", (2020, 0, 0)), ("25/12/2020", (2020, 0, 0)),
+    ("12/31/2020", (2020, 12, 31)), ("13/1/2020", (2020, 0, 0)), ("1/32/2020", (2020, 0, 0)), ("0/5/2020", (2020, 0, 0)),
     ("Sept. 9 2020", (2020, 9, 9)), ("Summer 2020", (2020, 0, 0)), ("4/2020", (2020, 0, 0)),
     ("N/A", None), ("Info Needed", None), ("12345", None), ("", None), (None, None),
 ])
