@@ -2919,6 +2919,24 @@ millions of comparisons. The most songs that shared a title in 12 trackers was 1
 most three digits for a similar reason: `V1-V999999999` must not build a set of a billion numbers. The
 highest real number was 395.
 
+## evolution.py::link_tab_entries — a title decides, the era only breaks a tie
+
+Stems, videos, releases, edits and remixes get the evolution number of their song, so the apps can show
+them on the song's page. An entry whose title only one song has belongs to that song in any era: on 12
+trackers a quarter of all matches sit in another era, mostly because a release or a video is listed under
+the final album and its demos under an earlier one. When several songs have the title, the entry needs
+the one among them that passed through its era, under any title, or it stays without a song.
+
+The part after "Artist - " always needs the era. It is often a common word such as "Intro", which
+matched tracks of other artists. Alt titles do not count, because they often name a different song. An
+entry that finds its title but no clear song does not try a looser reading of its name.
+
+Fakes and AI tabs are left out on purpose (owner's decision): a fake on a song's page would look like a
+version of it. The rule has its own `try` in `_finalize`, so a failure cannot take the evolutions with it.
+
+A song that stands alone gets a number here when it has several versions, for their order, or when an
+entry belongs to it. Its number is its position after the highest evolution, so numbers have gaps.
+
 ## models.py::Song.evolution_order — the order is on the song, not on the version
 
 The apps compare whole versions to find the playing track again after a refresh. On the version, one new

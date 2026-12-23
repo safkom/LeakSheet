@@ -50,6 +50,35 @@ async def test_a_hub_workbook_links_songs_across_tabs(fetch):
     assert _evolutions(artist) == ONE_EVOLUTION
 
 
+STEMS = table([
+    ["Era", "Name", "Notes", "Length", "Link(s)"],
+    ["", "Debut Era", "", "", ""],
+    ["Debut Era", "Paper Lantern [Acapella]", "", "3:00", '<a href="https://pillows.su/f/ccc">ccc</a>'],
+])
+WITH_STEMS = (
+    {"100": table([HEADER, *FIRST, *SECOND]), "200": STEMS}, {"100": "Unreleased", "200": "Stems"},
+)
+
+
+def _entry_numbers(artist: Artist) -> list[int | None]:
+    return [entry.evolution for tab in artist.tabs for entry in tab.entries]
+
+
+async def test_a_parsed_tracker_carries_the_songs_of_its_tab_entries(fetch):
+    assert _entry_numbers(await fetch(*WITH_STEMS)) == [0]
+
+
+async def test_failing_tab_matching_keeps_the_evolutions(fetch, monkeypatch, caplog):
+    def broken(artist):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(fetcher, "link_tab_entries", broken)
+    artist = await fetch(*WITH_STEMS)
+    assert _evolutions(artist) == ONE_EVOLUTION
+    assert _entry_numbers(artist) == [None]
+    assert [r.levelname for r in caplog.records if r.name == "leaksheet.fetcher" and r.exc_info] == ["ERROR"]
+
+
 async def test_a_failing_rule_still_serves_the_tracker(fetch, monkeypatch, caplog):
     def broken(artist):
         raise RuntimeError("boom")

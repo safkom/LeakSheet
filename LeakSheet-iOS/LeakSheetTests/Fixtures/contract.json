@@ -76,8 +76,10 @@
               "available_length": "Snippet",
               "badge": null,
               "base_name": "Second Song",
-              "evolution": null,
-              "evolution_order": [],
+              "evolution": 2,
+              "evolution_order": [
+                0
+              ],
               "file_date": null,
               "leak_date": "Jan 2, 2020",
               "quality": null,
@@ -269,6 +271,24 @@
           "notes": "demo",
           "quality": null,
           "row_index": 0,
+          "section": "Instrumentals",
+          "source_tab": "stems",
+          "streaming": null
+        },
+        {
+          "available": null,
+          "date": null,
+          "entry_type": null,
+          "era_name": "Contract Era",
+          "evolution": 2,
+          "length": "2:00",
+          "links": [
+            "https://pillows.su/f/eee"
+          ],
+          "name": "Second Song [Acapella]",
+          "notes": null,
+          "quality": null,
+          "row_index": 1,
           "section": "Instrumentals",
           "source_tab": "stems",
           "streaming": null

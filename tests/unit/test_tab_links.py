@@ -70,6 +70,14 @@ def test_a_shared_title_goes_to_the_song_of_that_era(name, era, owner):
     assert owners(tracker(eras, tab((name, era)))) == [owner]
 
 
+def test_a_song_counts_for_every_era_it_passed_through_under_any_title():
+    eras = {
+        "Era 1": [song(v(PAPER, "V1", alt_titles=[GLASS]))], "Era 2": [song(v(GLASS, "V2", alt_titles=[PAPER]))],
+        "Era 3": [song(v(PAPER, "V1"))],
+    }
+    assert owners(tracker(eras, tab((PAPER, "Era 2"), ("Ada Fern - Paper Lantern", "Era 2")))) == [[0, 1], [0, 1]]
+
+
 def test_a_title_shared_twice_in_one_era_is_left_out():
     assert owners(tracker({"Era 1": [song(v(PAPER, "V1")), song(v(PAPER, "V1"))]}, tab((PAPER, "Era 1")))) == [[]]
 

@@ -29,7 +29,7 @@ from leaksheet.config import (
     tracker_hosts_are_stale,
 )
 from leaksheet import sheets_api
-from leaksheet.evolution import link_evolutions
+from leaksheet.evolution import link_evolutions, link_tab_entries
 from leaksheet.models import Artist, Era, Section, Song, TabSection, TrackerEntry
 from leaksheet.streaming import PublicOnlyAsyncTransport
 from leaksheet.parser import (
@@ -1627,6 +1627,10 @@ def _finalize(artist: Artist, url_norm: str) -> None:
         link_evolutions(artist)
     except Exception:
         logger.exception("Song evolutions failed for %s", url_norm[:80])
+    try:
+        link_tab_entries(artist)
+    except Exception:
+        logger.exception("Matching tab entries failed for %s", url_norm[:80])
 
 
 def _title_era_cover(artist: Artist, era_name: str, slots: str, sources: dict[str, str]) -> str | None:

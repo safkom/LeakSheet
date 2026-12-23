@@ -135,7 +135,7 @@ def link_tab_entries(artist: Artist) -> None:
     first_free = 1 + max((s.song.evolution for s in songs if s.song.evolution is not None), default=-1)
     era_keys = [era_match_key(era.name) for era in artist.eras]
     by_title: dict[str, set[int]] = defaultdict(set)
-    by_title_and_era: dict[tuple[str, str], set[int]] = defaultdict(set)
+    eras_of: dict[int, set[str]] = defaultdict(set)
     lone: dict[int, _Entry] = {}
     for song in songs:
         number = song.song.evolution
@@ -144,7 +144,12 @@ def link_tab_entries(artist: Artist) -> None:
             lone[number] = song
         for title in song.titles:
             by_title[title].add(number)
-            by_title_and_era[title, era_keys[song.era]].add(number)
+        eras_of[number].add(era_keys[song.era])
+    by_title_and_era: dict[tuple[str, str], set[int]] = defaultdict(set)
+    for title, found in by_title.items():
+        for number in found:
+            for era in eras_of[number]:
+                by_title_and_era[title, era].add(number)
 
     def number_of(entry: MiscEntry) -> int | None:
         for title, needs_era in _readings(entry.name):
