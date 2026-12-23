@@ -258,6 +258,28 @@ struct SongPageTests {
         #expect(page(removed, in: nova).rows.isEmpty)
     }
 
+    @Test func `linked songs list each song once and leave out the open one`() {
+        let artist = Artist(
+            name: "Nova", slug: "nova", sourceUrl: nil,
+            eras: [
+                era("First Light", [
+                    song([version("Tin Roof", "V1"), version("Tin Roof", "V2")], evolution: 0, order: [0, 1]),
+                    song([version("Lantern Interlude", nil, alts: ["Tin Roof"])], evolution: nil),
+                    song([version("Medley", "V1", alts: ["Tin Roof"])], evolution: 1, order: [0])
+                ]),
+                era("Glass Season", [
+                    song([version("Big Medley", "V3", alts: ["Tin Roof"])], evolution: 1, order: [1]),
+                    song([version("Quiet Song", nil)], evolution: nil)
+                ])
+            ],
+            trackerStats: nil, notices: nil, totalSongs: nil, totalVersions: nil, tabs: nil
+        )
+        let linked = ArtistViewModel(artist: artist).linkedSongs(for: payload("Tin Roof", "V1", of: artist))
+        #expect(linked.map(\.version.name) == ["Lantern Interlude", "Medley"])
+        #expect(linked.map(\.eraName) == ["First Light", "First Light"])
+        #expect(Set(linked.map(\.id)).count == 2)
+    }
+
     @Test func `a refreshed tracker keeps the open version and its chosen source`() {
         let nova = nova()
         let old = page(payload("Tin Roof", "V3", of: nova), in: nova)

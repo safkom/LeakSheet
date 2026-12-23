@@ -6,6 +6,7 @@ struct SongDescriptionSheet: View {
     let payload: Payload
 
     let presentation: Presentation
+    private let onOpenSong: ((Payload) -> Void)?
 
     enum Presentation { case sheet, inspector, pushed }
 
@@ -21,12 +22,17 @@ struct SongDescriptionSheet: View {
 
     @State var active: ActiveVersion
     @State var page: SongPage?
+    @State private var related: [ArtistViewModel.RelatedGroup] = []
+    @State private var linkedSongs: [SongPage.Entry] = []
+    @State private var path = NavigationPath()
+    @State private var inspectedSong: Payload?
     @State var showsFileDetails = false
     @State private var hasScrolled = false
 
-    init(payload: Payload, presentation: Presentation = .sheet) {
+    init(payload: Payload, presentation: Presentation = .sheet, onOpenSong: ((Payload) -> Void)? = nil) {
         self.payload = payload
         self.presentation = presentation
+        self.onOpenSong = onOpenSong
         _active = State(initialValue: ActiveVersion(
             version: payload.version, song: payload.song,
             eraName: payload.eraName, eraArt: payload.eraArt
@@ -50,11 +56,25 @@ struct SongDescriptionSheet: View {
         return viewModel
     }
 
+    private func openSong(_ song: Payload) {
+        switch presentation {
+        case .sheet: path.append(song)
+        case .inspector: inspectedSong = song
+        case .pushed: onOpenSong?(song)
+        }
+    }
+
+    private func eraArt(_ eraName: String) -> String? {
+        artistVM?.artist.eras.first { $0.name.lowercased() == eraName.lowercased() }?.artUrl
+    }
+
     private func loadPage() {
         let loaded = artistVM?.songPage(for: payload)
             ?? SongPage(strip: VersionStrip(ownVersionsOf: payload), payload: payload)
         let (entry, version) = loaded.open(active.version, id: active.entryID, eraName: active.eraName)
         page = loaded
+        related = artistVM?.relatedGroups(for: payload) ?? []
+        linkedSongs = artistVM?.linkedSongs(for: payload) ?? []
         open(entry, playing: version)
     }
 
@@ -105,10 +125,13 @@ struct SongDescriptionSheet: View {
     var body: some View {
         switch presentation {
         case .sheet:
-            NavigationStack {
+            NavigationStack(path: $path) {
                 pushable
                     .toolbar { chromeToolbar }
                     .navigationDestination(for: CreditRef.self) { CreditPageView(ref: $0) }
+                    .navigationDestination(for: Payload.self) {
+                        SongDescriptionSheet(payload: $0, presentation: .pushed) { path.append($0) }
+                    }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -117,6 +140,7 @@ struct SongDescriptionSheet: View {
         case .inspector:
             content
                 .sheet(item: $creditSheet) { CreditPageSheet(ref: $0) }
+                .sheet(item: $inspectedSong) { SongDescriptionSheet(payload: $0) }
                 .sheet(isPresented: $showsFileDetails) {
                     NavigationStack {
                         fileDetails.toolbar {
@@ -157,6 +181,11 @@ struct SongDescriptionSheet: View {
                         VStack(alignment: .leading, spacing: 20) {
                             header(page)
                             timeline(page)
+                            SongRelatedSection(
+                                groups: related, linkedSongs: linkedSongs, artistName: payload.artistName,
+                                artistSlug: payload.artistSlug ?? payload.artistName.slugified,
+                                eraArt: eraArt, onOpen: openSong
+                            )
                         }
                         .padding(20)
                     }

@@ -101,11 +101,10 @@ private struct ArtistContentView: View {
     }
 
     private func openLink(_ link: MiscLink) {
-        guard let url = URL(string: link.url) else { return }
-        if link.kind == .embed, let embedURL = MiscLinkClassifier.embedURL(for: link.url) {
-            embedItem = EmbedItem(originalURL: url, embedURL: embedURL, title: link.label)
+        if let embed = EmbedItem(link) {
+            embedItem = embed
         } else {
-            safariItem = SafariItem(url: url)
+            safariItem = URL(string: link.url).map(SafariItem.init)
         }
     }
 

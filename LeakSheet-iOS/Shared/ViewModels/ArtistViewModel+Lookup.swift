@@ -282,8 +282,14 @@ extension ArtistViewModel {
         versionOwners[payload.version.ownerKey(era: payload.eraName)] ?? payload.version.derivedBaseName
     }
 
-    func relatedVersions(for payload: SongDetailPayload) -> [CrossEraVersion] {
-        VersionStrip(entries: Self.versions(of: linkedRefs(for: payload)), isEvolution: false).entries
+    func linkedSongs(for payload: SongDetailPayload) -> [CrossEraVersion] {
+        var evolutions: Set<Int> = []
+        let songs = linkedRefs(for: payload).filter { ref in
+            ref.song.evolution.map { evolutions.insert($0).inserted } ?? true
+        }
+        return VersionStrip(
+            entries: songs.compactMap { Self.versions(of: [$0]).first }, isEvolution: false
+        ).entries
     }
 
     func linkedRefs(for payload: SongDetailPayload) -> [CrossEraRef] {

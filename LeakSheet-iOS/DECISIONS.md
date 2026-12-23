@@ -1240,6 +1240,12 @@ The header, the heart, the accent and the ⋯ menu follow the open row, so there
 and never two. A row's own play button queues only that song's versions in that era, like every
 other play button; the whole evolution plays from the bottom bar alone.
 
+## SongDescriptionSheet.swift::path — one way to push pages
+
+Song pages and credit pages push by value on one path. With `navigationDestination(item:)` for songs,
+a credit page opened from a pushed song landed underneath it. File details may use `isPresented`
+because nothing is pushed on top of them.
+
 ## SongPage.swift::init — a tapped entry opens a version when the audio is the same
 
 A stem or a recent play whose playable link stands on the timeline is that version, so the page
@@ -1373,11 +1379,13 @@ Before evolutions all of them shared one page, so without this their links would
 A tracker can list the same row twice, with no link and no number. Without the place both chips
 had one id, and SwiftUI drew the first one twice.
 
-## SongDescriptionSheet+Sections.swift::related — "Related" replaced "Also Known As"
+## SongRelatedSection.swift::groups — what belongs to a song without being a version
 
-The second strip holds songs that the tracker links but that are not the same song: a song
-that was merged in, a sample, another song of the same name. "Also Known As" promised that
-they were one.
+Entries of other tabs show in one closed group per tab, because one song can have 26 of them.
+Playing one queues its group, never the evolution. "Linked Songs" holds songs that the tracker
+links but that are not the same song: a song that was merged in, a sample, another song of the
+same name. Each is listed once, under the first title that matched, because its page shows the
+rest.
 
 ## VersionStrip.swift::playback — Play stays with one song
 
