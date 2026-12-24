@@ -766,7 +766,8 @@ plain values and hop to the main actor. A hopped callback queued before a track 
 not act on the next track, so each re-checks the current item (and track key) first. The
 `.status` observer can fire before a progressive or FLAC/VBR body knows its duration, so the
 duration observer is separate and ignores a zero, which would destroy the duration seeded from
-the tracker's length on a quality switch.
+the tracker's length on a quality switch. The player's own status hops the same way and carries the
+item it was observed for: a late "waiting" from a skipped zip switched the loading sign on again.
 
 ## AudioEngine+Observers.swift::stall-timeout — the load timeout is re-armed on a stall
 

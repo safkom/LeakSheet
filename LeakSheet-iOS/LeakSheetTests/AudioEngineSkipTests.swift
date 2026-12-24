@@ -4,7 +4,7 @@ import Testing
 @testable import LeakSheet
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .timeLimit(.minutes(1)))
 struct AudioEngineSkipTests {
     private let zipProblem = "This is a zip file, not audio"
 
@@ -101,6 +101,21 @@ struct AudioEngineSkipTests {
         #expect(engine.error == zipProblem)
         #expect(engine.currentTime == 0)
         engine.stopTrack()
+    }
+
+    @Test func `a late word from the player never restarts the loading sign`() async throws {
+        let files = try AudioFixture()
+        let list = [try files.zip("a"), try files.zip("b")].map(AudioFixture.item)
+        for _ in 0..<40 {
+            let engine = files.engine(zips: ["a", "b"])
+            engine.playInList(list, startAt: 0, skipping: true)
+            while engine.error != zipProblem { await Task.yield() }
+            for _ in 0..<200 {
+                try #require(!engine.loading && engine.loadingTimeoutTask == nil)
+                await Task.yield()
+            }
+            engine.stopTrack()
+        }
     }
 
     @Test func `a late answer about one song never moves the next`() async throws {

@@ -25,7 +25,7 @@ extension AudioEngine {
         player?.actionAtItemEnd = .none
         installTimeObserver()
         observeItem(item, restoreTime: restoreTime, autoPlay: autoPlay)
-        observeTimeControlStatus()
+        observeTimeControlStatus(for: ObjectIdentifier(item))
         installEndOfTrackObserver(for: item)
         if wasReady, let player { handleTimeControlStatus(player.timeControlStatus) }
     }
@@ -178,12 +178,13 @@ extension AudioEngine {
         }
     }
 
-    private func observeTimeControlStatus() {
+    private func observeTimeControlStatus(for itemID: ObjectIdentifier) {
         guard let player else { return }
         observations.append(player.observe(\.timeControlStatus, changeHandler: { @Sendable [weak self] player, _ in
             let status = player.timeControlStatus
             Task { @MainActor [weak self] in
-                self?.handleTimeControlStatus(status)
+                guard let self, self.isCurrentItem(itemID) else { return }
+                self.handleTimeControlStatus(status)
             }
         }))
     }
