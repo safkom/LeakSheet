@@ -8,32 +8,32 @@
   "eras": [
     {
       "name": "Before The College Dropout",
-      "songs": 110,
+      "songs": 106,
       "has_art": true
     },
     {
       "name": "The College Dropout",
-      "songs": 78,
-      "has_art": true
-    },
-    {
-      "name": "Late Registration",
-      "songs": 52,
-      "has_art": true
-    },
-    {
-      "name": "Graduation",
-      "songs": 67,
-      "has_art": true
-    },
-    {
-      "name": "808s & Heartbreak",
       "songs": 72,
       "has_art": true
     },
     {
+      "name": "Late Registration",
+      "songs": 48,
+      "has_art": true
+    },
+    {
+      "name": "Graduation",
+      "songs": 63,
+      "has_art": true
+    },
+    {
+      "name": "808s & Heartbreak",
+      "songs": 67,
+      "has_art": true
+    },
+    {
       "name": "Good Ass Job",
-      "songs": 150,
+      "songs": 134,
       "has_art": true
     },
     {
@@ -43,57 +43,57 @@
     },
     {
       "name": "Watch The Throne",
-      "songs": 72,
+      "songs": 66,
       "has_art": true
     },
     {
       "name": "Cruel Summer",
-      "songs": 56,
+      "songs": 53,
       "has_art": true
     },
     {
       "name": "Yeezus",
-      "songs": 118,
+      "songs": 115,
       "has_art": true
     },
     {
       "name": "Cruel Winter [V1]",
-      "songs": 16,
-      "has_art": true
-    },
-    {
-      "name": "Yeezus 2",
-      "songs": 159,
-      "has_art": true
-    },
-    {
-      "name": "So Help Me God",
-      "songs": 99,
-      "has_art": true
-    },
-    {
-      "name": "SWISH",
-      "songs": 81,
-      "has_art": true
-    },
-    {
-      "name": "The Life Of Pablo",
-      "songs": 65,
-      "has_art": true
-    },
-    {
-      "name": "Turbo Grafx 16",
-      "songs": 63,
-      "has_art": true
-    },
-    {
-      "name": "Cruel Winter [V2]",
       "songs": 15,
       "has_art": true
     },
     {
+      "name": "Yeezus 2",
+      "songs": 153,
+      "has_art": true
+    },
+    {
+      "name": "So Help Me God",
+      "songs": 92,
+      "has_art": true
+    },
+    {
+      "name": "SWISH",
+      "songs": 79,
+      "has_art": true
+    },
+    {
+      "name": "The Life Of Pablo",
+      "songs": 64,
+      "has_art": true
+    },
+    {
+      "name": "Turbo Grafx 16",
+      "songs": 59,
+      "has_art": true
+    },
+    {
+      "name": "Cruel Winter [V2]",
+      "songs": 14,
+      "has_art": true
+    },
+    {
       "name": "Hitler",
-      "songs": 163,
+      "songs": 151,
       "has_art": true
     },
     {
@@ -113,47 +113,47 @@
     },
     {
       "name": "Yandhi [V1]",
-      "songs": 119,
+      "songs": 112,
       "has_art": true
     },
     {
       "name": "Yandhi [V2]",
-      "songs": 211,
+      "songs": 209,
       "has_art": true
     },
     {
       "name": "JESUS IS KING",
-      "songs": 99,
+      "songs": 92,
       "has_art": true
     },
     {
       "name": "JESUS IS KING: The Dr. Dre Version",
-      "songs": 24,
+      "songs": 23,
       "has_art": true
     },
     {
       "name": "God's Country",
-      "songs": 283,
+      "songs": 281,
       "has_art": true
     },
     {
       "name": "DONDA [V1]",
-      "songs": 188,
+      "songs": 176,
       "has_art": true
     },
     {
       "name": "Donda [V2]",
-      "songs": 202,
+      "songs": 196,
       "has_art": true
     },
     {
       "name": "Donda [V3]",
-      "songs": 111,
+      "songs": 106,
       "has_art": true
     },
     {
       "name": "DONDA 2 [V1]",
-      "songs": 285,
+      "songs": 278,
       "has_art": true
     },
     {
@@ -163,22 +163,22 @@
     },
     {
       "name": "YEBU",
-      "songs": 117,
+      "songs": 113,
       "has_art": true
     },
     {
       "name": "¥$",
-      "songs": 139,
+      "songs": 135,
       "has_art": true
     },
     {
       "name": "VULTURES 1",
-      "songs": 96,
+      "songs": 93,
       "has_art": true
     },
     {
       "name": "VULTURES 2",
-      "songs": 96,
+      "songs": 93,
       "has_art": true
     },
     {
@@ -188,7 +188,7 @@
     },
     {
       "name": "BULLY [V1]",
-      "songs": 77,
+      "songs": 74,
       "has_art": true
     },
     {
@@ -198,17 +198,17 @@
     },
     {
       "name": "CUCK",
-      "songs": 80,
+      "songs": 76,
       "has_art": true
     },
     {
       "name": "DONDA 2 [V2]",
-      "songs": 36,
+      "songs": 35,
       "has_art": true
     },
     {
       "name": "IN A PERFECT WORLD",
-      "songs": 65,
+      "songs": 63,
       "has_art": true
     },
     {
