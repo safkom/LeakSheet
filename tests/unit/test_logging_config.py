@@ -1,7 +1,7 @@
 
 import logging
 
-import leaksheet.api
+from leaksheet import app_logging
 
 _DSN = "https://key@glitchtip.invalid/1"
 
@@ -17,7 +17,7 @@ def test_per_request_library_logs_stay_quiet():
 
 
 def test_no_http_status_becomes_an_issue():
-    for integration in leaksheet.api._sentry_options(_DSN)["integrations"]:
+    for integration in app_logging._sentry_options(_DSN)["integrations"]:
         assert not integration.failed_request_status_codes, type(integration).__name__
 
 
@@ -25,7 +25,7 @@ def test_client_ip_and_admin_token_headers_are_scrubbed():
     ip = "203.0.113.9"
     headers = {"cf-connecting-ip": ip, "true-client-ip": ip, "x-admin-token": "t", "user-agent": "ua"}
     event = {"request": {"headers": dict(headers)}}
-    leaksheet.api._sentry_options(_DSN)["event_scrubber"].scrub_event(event)
+    app_logging._sentry_options(_DSN)["event_scrubber"].scrub_event(event)
     scrubbed = event["request"]["headers"]
     assert scrubbed["user-agent"] == "ua"
     for name in ("cf-connecting-ip", "true-client-ip", "x-admin-token"):
@@ -33,7 +33,7 @@ def test_client_ip_and_admin_token_headers_are_scrubbed():
 
 
 def test_release_names_the_version():
-    assert leaksheet.api._sentry_options(_DSN)["release"] == f"leaksheet-api@{leaksheet.api.VERSION}"
+    assert app_logging._sentry_options(_DSN)["release"] == f"leaksheet-api@{app_logging.VERSION}"
 
 
 _KEY = "AIzaTestOnlyNotARealKey000000000000000"
@@ -47,7 +47,7 @@ def _contains_key(payload) -> bool:
 
 def test_the_google_key_is_scrubbed_by_value_everywhere(monkeypatch):
     monkeypatch.setenv("LEAKSHEET_GOOGLE_API_KEY", _KEY)
-    options = leaksheet.api._sentry_options(_DSN)
+    options = app_logging._sentry_options(_DSN)
     event = {
         "exception": {"values": [{"value": f"boom {_KEY}", "stacktrace": {"frames": [
             {"vars": {"headers": f"[(b'x-goog-api-key', b'{_KEY}')]", "n": 3}}]}}]},
@@ -73,7 +73,7 @@ def test_a_real_error_event_never_carries_the_key(monkeypatch):
         def capture_envelope(self, envelope):
             sent.extend(item.get_bytes() for item in envelope.items)
 
-    client = sentry_sdk.Client(**leaksheet.api._sentry_options(_DSN), transport=Capture())
+    client = sentry_sdk.Client(**app_logging._sentry_options(_DSN), transport=Capture())
 
     def failing(api_key_header=[(b"x-goog-api-key", _KEY.encode())], innocuous=_KEY):  # noqa: B006, B008
         raise RuntimeError("transport bug")
@@ -91,7 +91,7 @@ def test_a_real_error_event_never_carries_the_key(monkeypatch):
 
 def _line(message: str, exc_info=None) -> str:
     record = logging.LogRecord("leaksheet.api", logging.WARNING, __file__, 1, message, None, exc_info)
-    return leaksheet.api._OneLineFormatter(leaksheet.api._LOG_FORMAT).format(record)
+    return app_logging._OneLineFormatter(app_logging._LOG_FORMAT).format(record)
 
 
 def test_a_log_line_starts_with_its_time():

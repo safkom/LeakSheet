@@ -34,8 +34,8 @@ from leaksheet.models import (
     VERSION_TAG_JOIN,
     VERSION_TAG_PATTERN,
     descriptive_tags,
-    _CREDIT_PART_RE,
-    _split_alt_aliases,
+    CREDIT_PART_RE,
+    split_alt_aliases,
     extract_badge,
     strip_leading_symbols,
     extract_og_filenames,
@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_HEADER_SCAN_ROWS = 11
 
-_MAX_UNMATCHED_ROWS = 50
+MAX_UNMATCHED_ROWS = 50
 
 _TAGGED_HEADING_LOOKAHEAD = 8
 
@@ -68,7 +68,7 @@ _MAX_COLSPAN = 1000
 _ZERO_WIDTH = str.maketrans("", "", "\u200b\u200c\u200e\u200f\u2060\ufeff")
 
 
-class _Cell:
+class Cell:
     __slots__ = ("text", "links", "link_lines", "images", "emptied")
 
     def __init__(
@@ -130,12 +130,12 @@ class _TdWalk:
             self.link_lines.append(self.newlines)
 
 
-def _cell_from_td(td) -> _Cell:
+def _cell_from_td(td) -> Cell:
     if not len(td):
-        return _Cell(text=(td.text or "").strip())
+        return Cell(text=(td.text or "").strip())
     w = _TdWalk()
     w.walk(td)
-    return _Cell(text="".join(w.parts).strip(), links=w.links, link_lines=w.link_lines, images=w.images)
+    return Cell(text="".join(w.parts).strip(), links=w.links, link_lines=w.link_lines, images=w.images)
 
 
 def _colspan(raw: str | None) -> int:
@@ -145,7 +145,7 @@ def _colspan(raw: str | None) -> int:
         return 1
 
 
-def extract_table(html_content: str) -> list[list[_Cell]]:
+def extract_table(html_content: str) -> list[list[Cell]]:
     html_content = _XML_PROLOG.sub("", html_content, count=1)
     if not html_content.strip():
         return []
@@ -153,15 +153,15 @@ def extract_table(html_content: str) -> list[list[_Cell]]:
         doc = _lxml_html.fromstring(html_content)
     except etree.ParserError:
         return []
-    rows: list[list[_Cell]] = []
+    rows: list[list[Cell]] = []
     for tr in doc.iter("tr"):
-        current: list[_Cell] = []
+        current: list[Cell] = []
         for td in tr:
             if td.tag != "td":
                 continue
             current.append(_cell_from_td(td))
             if colspan := td.get("colspan"):
-                current.extend(_Cell() for _ in range(_colspan(colspan) - 1))
+                current.extend(Cell() for _ in range(_colspan(colspan) - 1))
         if current:
             rows.append(current)
     return rows
@@ -193,18 +193,18 @@ def _grid_link(uri: str) -> str:
     return "https://www.google.com/url?q=" + quote(uri, safe="")
 
 
-def _grid_cell(value: dict) -> _Cell:
+def _grid_cell(value: dict) -> Cell:
     raw = value.get("formattedValue") or ""
     if ((value.get("dataValidation") or {}).get("condition") or {}).get("type") == "BOOLEAN":
         raw = ""
     text = _grid_text(raw).strip()
     if hyperlink := value.get("hyperlink"):
-        return _Cell(text=text, links=[_grid_link(hyperlink)], link_lines=[_grid_text(raw).count("\n")])
+        return Cell(text=text, links=[_grid_link(hyperlink)], link_lines=[_grid_text(raw).count("\n")])
     spans = _grid_link_spans(value, raw)
     if not spans:
-        return _Cell(text=text)
+        return Cell(text=text)
     breaks = _line_breaks_before(raw)
-    return _Cell(
+    return Cell(
         text=text,
         links=[_grid_link(uri) for _start, _end, uri in spans],
         link_lines=[breaks[min(end, len(raw))] for _start, end, _uri in spans],
@@ -252,17 +252,17 @@ def _grid_covered(merges: list, row_meta: list, n_rows: int, n_cols: int) -> set
     return covered
 
 
-def _grid_row(r: int, cols: list[int], covered: set[tuple[int, int]], frozen_cols: int, cell_of) -> list[_Cell]:
-    row: list[_Cell] = []
+def _grid_row(r: int, cols: list[int], covered: set[tuple[int, int]], frozen_cols: int, cell_of) -> list[Cell]:
+    row: list[Cell] = []
     placed = not frozen_cols
     for c in cols:
         if not placed and c >= frozen_cols:
-            row.append(_Cell())
+            row.append(Cell())
             placed = True
         if (r, c) not in covered:
             row.append(cell_of(c))
     if not placed:
-        row.append(_Cell())
+        row.append(Cell())
     return row
 
 
@@ -273,10 +273,10 @@ def _grid_parts(sheet: dict) -> tuple[dict, list, list, list]:
 
 
 def _grid_cell_of(values: list):
-    return lambda c: _grid_cell(values[c]) if c < len(values) else _Cell()
+    return lambda c: _grid_cell(values[c]) if c < len(values) else Cell()
 
 
-def extract_grid(sheet: dict) -> list[list[_Cell]]:
+def extract_grid(sheet: dict) -> list[list[Cell]]:
     grid, row_data, row_meta, col_meta = _grid_parts(sheet)
     n_rows = max(grid.get("rowCount", 0), len(row_data))
     n_cols = grid.get("columnCount", 0)
@@ -289,7 +289,7 @@ def extract_grid(sheet: dict) -> list[list[_Cell]]:
         frozen_cols=grid.get("frozenColumnCount", 0),
     )
     frozen = grid.get("frozenRowCount", 0)
-    rows: list[list[_Cell]] = []
+    rows: list[list[Cell]] = []
     for r in range(n_rows):
         if frozen and r == frozen:
             if bar := place(-1, cell_of=_grid_cell_of([])):
@@ -334,7 +334,7 @@ def _header_key(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower().rstrip(":").strip()
 
 
-def detect_columns(header_row: list[_Cell]) -> dict[str, int]:
+def detect_columns(header_row: list[Cell]) -> dict[str, int]:
     col_map: dict[str, int] = {}
     for idx, cell in enumerate(header_row):
         canonical = _header_cell_column(cell.text)
@@ -349,7 +349,7 @@ _NAME_WORD_RE = re.compile(r"\b(title|name)\b", re.IGNORECASE)
 
 
 def _infer_name_column(
-    header_row: list[_Cell], col_map: dict[str, int]
+    header_row: list[Cell], col_map: dict[str, int]
 ) -> dict[str, int]:
     taken = set(col_map.values())
     for idx, cell in enumerate(header_row):
@@ -360,7 +360,7 @@ def _infer_name_column(
     return {}
 
 
-def _header_label(cell: _Cell) -> str:
+def _header_label(cell: Cell) -> str:
     first_line = cell.text.strip().split("\n")[0].strip()
     paren = first_line.find("(")
     if paren > 0:
@@ -369,7 +369,7 @@ def _header_label(cell: _Cell) -> str:
 
 
 def detect_dropped_columns(
-    header_row: list[_Cell], col_map: dict[str, int]
+    header_row: list[Cell], col_map: dict[str, int]
 ) -> tuple[list[str], list[str]]:
     mapped = set(col_map.values())
     unknown: list[str] = []
@@ -407,7 +407,7 @@ def _is_alert_line(line: str) -> bool:
     return False
 
 
-def _line_links(cell: _Cell) -> dict[int, str]:
+def _line_links(cell: Cell) -> dict[int, str]:
     out: dict[int, str] = {}
     for link_idx, line_num in enumerate(cell.link_lines):
         if link_idx < len(cell.links):
@@ -441,8 +441,8 @@ class _NoticeCollector:
 
 
 def _extract_header_notices(
-    header_row: list[_Cell],
-    pre_header_rows: list[list[_Cell]],
+    header_row: list[Cell],
+    pre_header_rows: list[list[Cell]],
     artist_name: str,
 ) -> list[Notice]:
     collector = _NoticeCollector()
@@ -458,7 +458,7 @@ def _extract_header_notices(
     return collector.notices
 
 
-def _add_pre_header_notices(collector: _NoticeCollector, cell: _Cell, artist_lower: str) -> None:
+def _add_pre_header_notices(collector: _NoticeCollector, cell: Cell, artist_lower: str) -> None:
     text = cell.text.strip()
     if not text or text.lower() == artist_lower or ("tracker" in text.lower() and len(text) < 40):
         return
@@ -575,7 +575,7 @@ _NAME_FOOTER_KEYWORDS: frozenset[str] = frozenset({
 _NUMERIC_STAT_RE = re.compile(r"^\d+\s")
 
 
-def _names_an_era(cell: _Cell) -> bool:
+def _names_an_era(cell: Cell) -> bool:
     text = cell.text.strip()
     if not text:
         return False
@@ -589,7 +589,7 @@ def _names_an_era(cell: _Cell) -> bool:
     )
 
 
-def _is_era_header(row: list[_Cell]) -> bool:
+def _is_era_header(row: list[Cell]) -> bool:
     if not row:
         return False
     text = row[0].text
@@ -712,7 +712,7 @@ def _looks_like_era_name(text: str) -> bool:
     return not _is_non_era_label(first_line) and bool(first_line.split())
 
 
-def _is_section_separator(row: list[_Cell]) -> bool:
+def _is_section_separator(row: list[Cell]) -> bool:
     non_empty = [c for c in row if c.text.strip()]
     if len(non_empty) <= 2:
         for cell in non_empty:
@@ -736,7 +736,7 @@ def _carries_song_data(version: "SongVersion") -> bool:
 
 
 def _is_section_label_version(
-    version: "SongVersion", row: list[_Cell], era_col: int
+    version: "SongVersion", row: list[Cell], era_col: int
 ) -> bool:
     if _carries_song_data(version):
         return False
@@ -749,7 +749,7 @@ def _is_section_label_version(
     return non_era_filled <= 1
 
 
-def _is_dynamic_section_label(row: list[_Cell], col_map: dict[str, int]) -> str | None:
+def _is_dynamic_section_label(row: list[Cell], col_map: dict[str, int]) -> str | None:
     non_empty = [(i, c) for i, c in enumerate(row) if c.text.strip()]
     if not (1 <= len(non_empty) <= 2):
         return None
@@ -778,7 +778,7 @@ def _is_range_cell(text: str) -> bool:
     return bool(lines) and len(parse_timeline(text)) == len(lines)
 
 
-def _sub_era_heading(row: list[_Cell], col_map: dict[str, int]) -> tuple[list[str], str] | None:
+def _sub_era_heading(row: list[Cell], col_map: dict[str, int]) -> tuple[list[str], str] | None:
     non_empty = [(i, c) for i, c in enumerate(row) if c.text.strip()]
     if len(non_empty) != 2 or any(c.links for _, c in non_empty):
         return None
@@ -794,7 +794,7 @@ def _sub_era_heading(row: list[_Cell], col_map: dict[str, int]) -> tuple[list[st
     return lines, ranges[0][1].text.strip()
 
 
-def _is_empty_row(row: list[_Cell]) -> bool:
+def _is_empty_row(row: list[Cell]) -> bool:
     return all(not c.text.strip() for c in row)
 
 
@@ -944,7 +944,7 @@ _FOOTER_KEYWORDS_RE = re.compile(
 _FOOTER_LINE_LEAD_RE = re.compile(r"^[\W\d_]+")
 
 
-def _is_tracker_footer(row: list[_Cell]) -> bool:
+def _is_tracker_footer(row: list[Cell]) -> bool:
     for cell in row:
         for line in cell.text.lower().split("\n"):
             if _FOOTER_KEYWORDS_RE.match(_FOOTER_LINE_LEAD_RE.sub("", line, count=1)):
@@ -1152,7 +1152,7 @@ def _split_links(url: str) -> list[str]:
     return list(dict.fromkeys(links))
 
 
-def _extract_links_from_cell(cell: _Cell) -> list[str]:
+def _extract_links_from_cell(cell: Cell) -> list[str]:
     return [link for raw in cell.links for link in _split_links(raw)]
 
 
@@ -1271,7 +1271,7 @@ def _typed_url(raw: str) -> str:
     return url
 
 
-def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
+def _text_links(cell: Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
     if "://" not in cell.text:
         return []
     held = _KeptKeys(_link_key(u) for u in kept)
@@ -1287,7 +1287,7 @@ def _text_links(cell: _Cell, kept: Iterable[str]) -> list[tuple[str, int]]:
     return found
 
 
-def _cell_links(cell: _Cell) -> list[str]:
+def _cell_links(cell: Cell) -> list[str]:
     hrefs = _extract_links_from_cell(cell)
     return hrefs + [url for url, _ in _text_links(cell, hrefs)]
 
@@ -1300,7 +1300,7 @@ def _set_part_keys(parts: Iterable[str], era: Era, target: dict[str, Era]) -> No
 
 
 def _era_alias_parts(alt: str) -> list[str]:
-    parts = _split_alt_aliases(alt)
+    parts = split_alt_aliases(alt)
     return parts if all(len(p) >= 3 for p in parts) else [alt]
 
 
@@ -1356,19 +1356,19 @@ def _era_own_keys(era: Era) -> set[str]:
     return keys
 
 
-def _get_cell_text(row: list[_Cell], idx: int) -> str:
+def _get_cell_text(row: list[Cell], idx: int) -> str:
     if 0 <= idx < len(row):
         return row[idx].text.strip()
     return ""
 
 
-def _get_cell(row: list[_Cell], idx: int) -> _Cell:
+def _get_cell(row: list[Cell], idx: int) -> Cell:
     if 0 <= idx < len(row):
         return row[idx]
-    return _Cell()
+    return Cell()
 
 
-def _detect_header_row(rows: list[list[_Cell]]) -> tuple[int, dict[str, int]]:
+def _detect_header_row(rows: list[list[Cell]]) -> tuple[int, dict[str, int]]:
     col_map = detect_columns(rows[0])
     if len(col_map) >= 2:
         return 0, col_map
@@ -1379,7 +1379,7 @@ def _detect_header_row(rows: list[list[_Cell]]) -> tuple[int, dict[str, int]]:
     return 0, col_map
 
 
-def _first_row_image(row: list[_Cell], prefer_idx: int | None = None) -> str | None:
+def _first_row_image(row: list[Cell], prefer_idx: int | None = None) -> str | None:
     if prefer_idx is not None:
         cell = _get_cell(row, prefer_idx)
         if cell.images:
@@ -1392,7 +1392,7 @@ def _first_row_image(row: list[_Cell], prefer_idx: int | None = None) -> str | N
     return None
 
 
-def _era_header_extras(row: list[_Cell], art_url: str | None, notes_col: int) -> tuple[str | None, list[str], str | None]:
+def _era_header_extras(row: list[Cell], art_url: str | None, notes_col: int) -> tuple[str | None, list[str], str | None]:
     highlighted_producers: list[str] = []
     desc_candidates: list[str] = []
     for cell in row[notes_col + 1:]:
@@ -1447,7 +1447,7 @@ def _era_header_credits(era_name_full: str) -> list[str]:
 
 
 def _parse_era_header_row(
-    row: list[_Cell], col_map: dict[str, int]
+    row: list[Cell], col_map: dict[str, int]
 ) -> tuple[Era, bool]:
     era_name_col = col_map.get("name", 1)
     notes_col = col_map.get("notes", 2)
@@ -1491,7 +1491,7 @@ _MIN_MUSICOLOGY_SIGNS = 2
 _GLOSSARY_COLUMNS = frozenset({"available_length", "quality"})
 
 
-def is_song_tab(header_row: list[_Cell], col_map: dict[str, int]) -> bool:
+def is_song_tab(header_row: list[Cell], col_map: dict[str, int]) -> bool:
     labels = {
         " ".join(c.text.split()).strip().lower().rstrip(":").strip('"')
         for c in header_row
@@ -1596,7 +1596,7 @@ def _resolve_row_era(
     return _fuzzy_row_era(norm, stripped, current_era, era_by_key, era_by_key_fallback)
 
 
-def _first_era_value_below(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
+def _first_era_value_below(rows: list[list[Cell]], row_idx: int, era_col: int) -> str | None:
     for row in rows[row_idx + 1 : row_idx + 1 + _TAGGED_HEADING_LOOKAHEAD]:
         if _is_empty_row(row) or _is_section_separator(row):
             continue
@@ -1610,14 +1610,14 @@ def _first_era_value_below(rows: list[list[_Cell]], row_idx: int, era_col: int) 
     return None
 
 
-def _lookahead_era_tag(rows: list[list[_Cell]], row_idx: int, era_col: int) -> str | None:
+def _lookahead_era_tag(rows: list[list[Cell]], row_idx: int, era_col: int) -> str | None:
     row_era = _first_era_value_below(rows, row_idx, era_col)
     return _era_tag_key(row_era) if row_era else None
 
 
 def _heads_tagged_era(
     label: str,
-    rows: list[list[_Cell]],
+    rows: list[list[Cell]],
     row_idx: int,
     col_map: dict[str, int],
     current_era: Era,
@@ -1634,7 +1634,7 @@ def _heads_tagged_era(
     return _lookahead_era_tag(rows, row_idx, col_map.get("era", 0)) == tag_key
 
 
-def _stats_less_era(row: list[_Cell], name: str, col_map: dict[str, int]) -> Era:
+def _stats_less_era(row: list[Cell], name: str, col_map: dict[str, int]) -> Era:
     timeline_raw = _get_cell_text(row, col_map.get("notes", 2)) or _get_cell_text(
         row, col_map.get("name", 1)
     )
@@ -1646,8 +1646,8 @@ def _stats_less_era(row: list[_Cell], name: str, col_map: dict[str, int]) -> Era
     )
 
 
-def _sample_unmatched(sample: list[str], row_idx: int, row: list[_Cell]) -> None:
-    if len(sample) < _MAX_UNMATCHED_ROWS:
+def _sample_unmatched(sample: list[str], row_idx: int, row: list[Cell]) -> None:
+    if len(sample) < MAX_UNMATCHED_ROWS:
         row_text = " | ".join(c.text.strip() for c in row if c.text.strip())[:200]
         if row_text:
             sample.append(f"Row {row_idx}: {row_text}")
@@ -1655,7 +1655,7 @@ def _sample_unmatched(sample: list[str], row_idx: int, row: list[_Cell]) -> None
 
 class _SheetWalk:
 
-    def __init__(self, rows: list[list[_Cell]], header_row_idx: int, col_map: dict[str, int], notices: list[Notice]):
+    def __init__(self, rows: list[list[Cell]], header_row_idx: int, col_map: dict[str, int], notices: list[Notice]):
         self.rows = rows
         self.header_row_idx = header_row_idx
         self.col_map = col_map
@@ -1698,7 +1698,7 @@ class _SheetWalk:
         _register_era_keys(era, key_text, self.era_by_key if primary is None else primary, self.era_by_key_fallback)
         self.current_era = era
 
-    def _unmatched(self, row_idx: int, row: list[_Cell]) -> None:
+    def _unmatched(self, row_idx: int, row: list[Cell]) -> None:
         self.skipped_rows += 1
         self.unmatched_total += 1
         _sample_unmatched(self.unmatched_rows, row_idx, row)
@@ -1709,7 +1709,7 @@ class _SheetWalk:
                 continue
             self._row(row_idx, row)
 
-    def _row(self, row_idx: int, row: list[_Cell]) -> None:
+    def _row(self, row_idx: int, row: list[Cell]) -> None:
         if self.current_era is None and (self._meta_banner(row) or self._banner_footer(row)):
             return
         if self._era_header(row) or self._section_separator(row) or self._footer(row):
@@ -1729,7 +1729,7 @@ class _SheetWalk:
             return
         self._unmatched(row_idx, row)
 
-    def _banner_footer(self, row: list[_Cell]) -> bool:
+    def _banner_footer(self, row: list[Cell]) -> bool:
         if not _is_tracker_footer(row):
             return False
         name_cell = row[self.col_map.get("name", 1)] if len(row) > self.col_map.get("name", 1) else None
@@ -1743,7 +1743,7 @@ class _SheetWalk:
                 self.notices.append(Notice(text=text, link=(_clean_link(c.links[0]) or None) if c.links else None, kind="info"))
         return True
 
-    def _meta_banner(self, row: list[_Cell]) -> bool:
+    def _meta_banner(self, row: list[Cell]) -> bool:
         filled = [c for c in row if c.text.strip()]
         if len(filled) != 1:
             return False
@@ -1755,7 +1755,7 @@ class _SheetWalk:
             self.notices.append(Notice(text=text, link=(_clean_link(cell.links[0]) or None) if cell.links else None, kind="info"))
         return True
 
-    def _era_header(self, row: list[_Cell]) -> bool:
+    def _era_header(self, row: list[Cell]) -> bool:
         if not _is_era_header(row):
             return False
         self.in_footer = False
@@ -1766,7 +1766,7 @@ class _SheetWalk:
             self.needs_name_backfill.add(id(era))
         return True
 
-    def _section_separator(self, row: list[_Cell]) -> bool:
+    def _section_separator(self, row: list[Cell]) -> bool:
         if not _is_section_separator(row):
             return False
         if self.current_era is not None:
@@ -1776,7 +1776,7 @@ class _SheetWalk:
                 self.current_era.sections.append(Section(name=label))
         return True
 
-    def _footer(self, row: list[_Cell]) -> bool:
+    def _footer(self, row: list[Cell]) -> bool:
         name_col_text = _get_cell_text(row, self.col_map.get("name", 1)).strip().lower()
         if name_col_text in _NAME_FOOTER_KEYWORDS or _is_tracker_footer(row):
             self.in_footer = True
@@ -1784,7 +1784,7 @@ class _SheetWalk:
             self.footer_rows += 1
         return self.in_footer
 
-    def _backfill_era_name(self, row: list[_Cell], row_era: str) -> bool:
+    def _backfill_era_name(self, row: list[Cell], row_era: str) -> bool:
         era = self.current_era
         if era is None or id(era) not in self.needs_name_backfill:
             return False
@@ -1796,7 +1796,7 @@ class _SheetWalk:
             self._add(era, version)
         return True
 
-    def _era_column_row(self, row_idx: int, row: list[_Cell], row_era: str, era_col: int) -> None:
+    def _era_column_row(self, row_idx: int, row: list[Cell], row_era: str, era_col: int) -> None:
         matched_era, fuzzy, sibling = _resolve_row_era(
             row_era, self.current_era, self.eras, self.era_by_key, self.era_by_key_fallback,
             self.era_own_keys_cache, self.tag_index,
@@ -1815,7 +1815,7 @@ class _SheetWalk:
         else:
             self._unknown_era_first(row_idx, row, row_era)
 
-    def _is_known_label(self, version: SongVersion, row: list[_Cell], era_col: int) -> bool:
+    def _is_known_label(self, version: SongVersion, row: list[Cell], era_col: int) -> bool:
         name = version.name.strip().lower()
         if name not in self.label_names or _carries_song_data(version):
             return False
@@ -1826,7 +1826,7 @@ class _SheetWalk:
     def _era_like(self, row_era: str) -> bool:
         return _looks_like_era_name(row_era) or (row_era.isdigit() and self.era_value_counts[row_era] > 1)
 
-    def _unknown_era_under_current(self, row: list[_Cell], row_era: str, current: Era) -> None:
+    def _unknown_era_under_current(self, row: list[Cell], row_era: str, current: Era) -> None:
         current_key = era_match_key(current.name) if current.name else ""
         version = _parse_song_row(row, self.col_map)
         if current_key and era_match_key(row_era) == current_key:
@@ -1854,7 +1854,7 @@ class _SheetWalk:
             self._open_era(Era(name=row_era, sections=[Section()]), row_era)
             self._add(self.current_era, version)
 
-    def _unknown_era_first(self, row_idx: int, row: list[_Cell], row_era: str) -> None:
+    def _unknown_era_first(self, row_idx: int, row: list[Cell], row_era: str) -> None:
         if not self._era_like(row_era):
             self._unmatched(row_idx, row)
             return
@@ -1865,7 +1865,7 @@ class _SheetWalk:
         else:
             self._open_era(_stats_less_era(row, row_era, self.col_map), row_era)
 
-    def _name_column_row(self, row_idx: int, row: list[_Cell], name_val: str) -> bool:
+    def _name_column_row(self, row_idx: int, row: list[Cell], name_val: str) -> bool:
         if sum(1 for c in row if c.text.strip()) > 3:
             return False
         name_first_line = name_val.split("\n")[0].strip()
@@ -1908,7 +1908,7 @@ class _SheetWalk:
             name_first_line, self.rows, row_idx, self.col_map, self.current_era, self.declared_keys
         )
 
-    def _stats_less_header(self, row: list[_Cell], name_val: str, name_first_line: str, heads_tagged: bool) -> None:
+    def _stats_less_header(self, row: list[Cell], name_val: str, name_first_line: str, heads_tagged: bool) -> None:
         name_col_idx = self.col_map.get("name", 1)
         desc_text = _get_cell_text(row, self.col_map.get("notes", 2))
         new_era = Era(
@@ -1920,7 +1920,7 @@ class _SheetWalk:
         self._open_era(new_era, name_val, self.era_by_key_fallback if heads_tagged else None)
         self.header_eras.add(id(new_era))
 
-    def _section_or_spill(self, row: list[_Cell]) -> bool:
+    def _section_or_spill(self, row: list[Cell]) -> bool:
         era = self.current_era
         if era is None:
             return False
@@ -1942,7 +1942,7 @@ class _SheetWalk:
             return True
         return False
 
-    def _positional_song(self, row: list[_Cell]) -> bool:
+    def _positional_song(self, row: list[Cell]) -> bool:
         if self.current_era is None:
             return False
         version = _parse_song_row(row, self.col_map)
@@ -2030,7 +2030,7 @@ def parse_sheet(
     return Artist(
         name=artist_name,
         slug=slugify(artist_name),
-        eras=_disambiguate_era_names(eras),
+        eras=disambiguate_era_names(eras),
         tracker_stats=tracker_stats,
         parse_metadata=metadata,
         notices=notices,
@@ -2141,7 +2141,7 @@ def _derived_era_names(eras: list[Era]) -> list[str | None]:
     ]
 
 
-def _disambiguate_era_names(eras: list[Era]) -> list[Era]:
+def disambiguate_era_names(eras: list[Era]) -> list[Era]:
     taken: set[str] = set()
     out: list[Era] = []
     derived = _derived_era_names(eras)
@@ -2164,7 +2164,7 @@ _GLOBAL_STAT_GROUPS = (
 )
 
 
-def _global_stats_of_row(row: list[_Cell]) -> TrackerStats | None:
+def _global_stats_of_row(row: list[Cell]) -> TrackerStats | None:
     texts = dict.fromkeys(("links", "quality", "availability", "highlights"), "")
     for cell in row:
         for group, labels in _GLOBAL_STAT_GROUPS:
@@ -2177,7 +2177,7 @@ def _global_stats_of_row(row: list[_Cell]) -> TrackerStats | None:
     return stats
 
 
-def _find_global_stats(rows: list[list[_Cell]]) -> TrackerStats | None:
+def _find_global_stats(rows: list[list[Cell]]) -> TrackerStats | None:
     for row in reversed(rows):
         if any("Total Link" in c.text or "Total Full" in c.text for c in row):
             stats = _global_stats_of_row(row)
@@ -2225,7 +2225,7 @@ def _split_compound_availability(text: str) -> tuple[str, str | None, int | None
     return text, quality, rating
 
 
-def _opt_col(row: list[_Cell], col_map: dict[str, int], key: str) -> str | None:
+def _opt_col(row: list[Cell], col_map: dict[str, int], key: str) -> str | None:
     return _get_cell_text(row, col_map.get(key, -1)) or None
 
 
@@ -2254,7 +2254,7 @@ def _song_title(after_badge: str, title: str, alt_titles: list[str]) -> tuple[st
     return title, VERSION_TAG_JOIN.join(all_tags) or None, alt_titles
 
 
-def _song_notes(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell) -> tuple[str | None, list[str], list]:
+def _song_notes(row: list[Cell], col_map: dict[str, int], notes_cell: Cell) -> tuple[str | None, list[str], list]:
     notes_text = notes_cell.text.strip() if notes_cell.text else None
     og_filenames = extract_og_filenames(notes_text) if notes_text else []
     samples = extract_samples(notes_text) if notes_text else []
@@ -2267,7 +2267,7 @@ def _song_notes(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell) ->
     return notes_text, og_filenames, samples
 
 
-def _song_sources(row: list[_Cell], sources_idx: int | None, has_link_column: bool) -> tuple[list[SourceRef], list[str]]:
+def _song_sources(row: list[Cell], sources_idx: int | None, has_link_column: bool) -> tuple[list[SourceRef], list[str]]:
     sources: list[SourceRef] = []
     listen: list[str] = []
     if sources_idx is None:
@@ -2291,7 +2291,7 @@ def _route_source(url: str, label: str, has_link_column: bool, sources: list[Sou
         sources.append(SourceRef(label=label, url=url))
 
 
-def _song_availability(row: list[_Cell], col_map: dict[str, int]) -> tuple[str, str, bool | None, int | None]:
+def _song_availability(row: list[Cell], col_map: dict[str, int]) -> tuple[str, str, bool | None, int | None]:
     avail_text = _get_cell_text(row, col_map.get("available_length", -1))
     quality_text = _get_cell_text(row, col_map.get("quality", -1))
     streaming_text = _get_cell_text(row, col_map.get("streaming", -1)).strip().lower()
@@ -2302,7 +2302,7 @@ def _song_availability(row: list[_Cell], col_map: dict[str, int]) -> tuple[str, 
     return avail_text, quality_text, {"yes": True, "no": False}.get(streaming_text), rating
 
 
-def _song_links(row: list[_Cell], col_map: dict[str, int], notes_cell: _Cell, source_listen: list[str]) -> list[str]:
+def _song_links(row: list[Cell], col_map: dict[str, int], notes_cell: Cell, source_listen: list[str]) -> list[str]:
     cells = {key: _get_cell(row, col_map[key]) for key in ("links", "alt_links") if key in col_map}
     hrefs = {key: _extract_links_from_cell(cell) for key, cell in cells.items()}
     note_hrefs = _extract_links_from_cell(notes_cell)
@@ -2324,7 +2324,7 @@ def _move_unplayable_to_sources(links: list[str], sources: list[SourceRef]) -> l
 _LINK_COLUMNS = ("name", "notes", "links", "alt_links", "sources")
 
 
-def _add_stray_sources(row: list[_Cell], col_map: dict[str, int], sources: list[SourceRef]) -> None:
+def _add_stray_sources(row: list[Cell], col_map: dict[str, int], sources: list[SourceRef]) -> None:
     claimed = {col_map.get(key) for key in _LINK_COLUMNS}
     known = {s.url for s in sources}
     for idx, cell in enumerate(row):
@@ -2340,7 +2340,7 @@ def _add_stray_sources(row: list[_Cell], col_map: dict[str, int], sources: list[
                     sources.append(SourceRef(label=label, url=url))
 
 
-def _parse_song_row(row: list[_Cell], col_map: dict[str, int]) -> SongVersion | None:
+def _parse_song_row(row: list[Cell], col_map: dict[str, int]) -> SongVersion | None:
     raw_name = _get_cell_text(row, col_map.get("name", 1))
     unnamed = not raw_name and _get_cell(row, col_map.get("name", 1)).emptied
     if not raw_name and not unnamed:
@@ -2458,7 +2458,7 @@ def _grouping_alts(version: SongVersion) -> list[str]:
     return [
         a for alt in version.alt_titles or []
         if (a := alt.strip()) and len(song_match_key(a)) >= 3
-        and not _CREDIT_PART_RE.match(a) and not _ENGINEER_ALT_RE.match(a) and not is_placeholder_name(a)
+        and not CREDIT_PART_RE.match(a) and not _ENGINEER_ALT_RE.match(a) and not is_placeholder_name(a)
     ]
 
 
@@ -2767,7 +2767,7 @@ def _looks_like_section_label(text: str) -> bool:
     return len(text) <= 40 and not text.startswith(("<", "-", "*")) and not text.endswith((".", ":"))
 
 
-def _misc_header(rows: list[list[_Cell]]) -> tuple[int, dict[str, int]]:
+def _misc_header(rows: list[list[Cell]]) -> tuple[int, dict[str, int]]:
     for idx, row in enumerate(rows[: _MAX_HEADER_SCAN_ROWS]):
         candidate: dict[str, int] = {}
         for c_idx, cell in enumerate(row):
@@ -2781,7 +2781,7 @@ def _misc_header(rows: list[list[_Cell]]) -> tuple[int, dict[str, int]]:
     return -1, {}
 
 
-def _misc_cell_text(row: list[_Cell], col_map: dict[str, int], field: str) -> str:
+def _misc_cell_text(row: list[Cell], col_map: dict[str, int], field: str) -> str:
     idx = col_map.get(field, -1)
     if idx < 0 or idx >= len(row):
         return ""
@@ -2789,7 +2789,7 @@ def _misc_cell_text(row: list[_Cell], col_map: dict[str, int], field: str) -> st
 
 
 def _misc_known_eras(
-    rows: list[list[_Cell]], header_idx: int, col_map: dict[str, int], artist_eras: Iterable[str]
+    rows: list[list[Cell]], header_idx: int, col_map: dict[str, int], artist_eras: Iterable[str]
 ) -> set[str]:
     known: set[str] = {k for k in map(era_match_key, artist_eras) if k}
     era_col = col_map.get("era", -1)
@@ -2803,7 +2803,7 @@ def _misc_known_eras(
     return known
 
 
-def _misc_links(row: list[_Cell], col_map: dict[str, int]) -> list[str]:
+def _misc_links(row: list[Cell], col_map: dict[str, int]) -> list[str]:
     out: list[str] = []
     for field, idx in sorted(col_map.items(), key=lambda kv: kv[1]):
         if field.startswith(("links", "alt_links")) and idx < len(row):
@@ -2845,10 +2845,10 @@ class _MiscWalk:
         self.current_era = ""
         self.current_section = ""
 
-    def _text(self, row: list[_Cell], field: str) -> str:
+    def _text(self, row: list[Cell], field: str) -> str:
         return _misc_cell_text(row, self.col_map, field)
 
-    def _header_era(self, row: list[_Cell], era: str) -> None:
+    def _header_era(self, row: list[Cell], era: str) -> None:
         self._set_era(era)
         if self.era_art is not None and era and not self.era_art.get(era):
             self.era_art[era] = next((url for cell in row for url in cell.images), "")
@@ -2858,7 +2858,7 @@ class _MiscWalk:
             self.current_section = ""
         self.current_era = era
 
-    def row(self, row: list[_Cell]) -> None:
+    def row(self, row: list[Cell]) -> None:
         if all(not c.text.strip() for c in row) or self._badge_separator(row):
             return
         era_text = self._text(row, "era")
@@ -2870,7 +2870,7 @@ class _MiscWalk:
         if name:
             self._named_row(row, era_text, name)
 
-    def _badge_separator(self, row: list[_Cell]) -> bool:
+    def _badge_separator(self, row: list[Cell]) -> bool:
         if not self.is_badge_tab:
             return False
         lone = [c.text.strip() for c in row if c.text.strip()]
@@ -2882,7 +2882,7 @@ class _MiscWalk:
         self.current_section = label
         return True
 
-    def _named_row(self, row: list[_Cell], era_text: str, name: str) -> None:
+    def _named_row(self, row: list[Cell], era_text: str, name: str) -> None:
         first_line = name.split("\n")[0].strip()
         name_key = era_match_key(first_line)
         era_key = era_match_key(era_text.split("\n")[0].strip()) if era_text else ""
@@ -2908,7 +2908,7 @@ class _MiscWalk:
             return
         self.entries.append(entry)
 
-    def _entry(self, row: list[_Cell], first_line: str) -> MiscEntry:
+    def _entry(self, row: list[Cell], first_line: str) -> MiscEntry:
         def opt(field: str) -> str | None:
             return _misc_optional(field, self._text(row, field))
 
@@ -2938,7 +2938,7 @@ class _MiscWalk:
 
 
 def parse_misc_tab(
-    html: str | list[list[_Cell]], kind: str, artist_eras: Iterable[str] = (),
+    html: str | list[list[Cell]], kind: str, artist_eras: Iterable[str] = (),
     era_art: dict[str, str] | None = None,
 ) -> list[MiscEntry]:
     rows = extract_table(html) if isinstance(html, str) else html
@@ -2966,7 +2966,7 @@ class ArtMap(dict):
         self.synthetic: set[str] = set()
 
 
-def _art_header_columns(row: list[_Cell]) -> tuple[int | None, int | None]:
+def _art_header_columns(row: list[Cell]) -> tuple[int | None, int | None]:
     era_idx = type_idx = None
     type_rank = len(_ART_TYPE_HEADERS)
     for c_idx, cell in enumerate(row):
@@ -2979,7 +2979,7 @@ def _art_header_columns(row: list[_Cell]) -> tuple[int | None, int | None]:
     return era_idx, type_idx
 
 
-def _art_tab_columns(rows: list[list[_Cell]]) -> tuple[int | None, int | None, int]:
+def _art_tab_columns(rows: list[list[Cell]]) -> tuple[int | None, int | None, int]:
     for idx, row in enumerate(rows[:5]):
         if any(cell.images for cell in row):
             break
@@ -2999,12 +2999,12 @@ class _ArtCollector:
         self.base_keys: dict[str, str] = {}
         self.last_era_name = ""
 
-    def _era_name(self, row: list[_Cell]) -> str:
+    def _era_name(self, row: list[Cell]) -> str:
         if self.era_idx is not None:
             return _get_cell_text(row, self.era_idx).strip() or self.last_era_name
         return next((cell.text.strip() for cell in row if cell.text.strip()), "")
 
-    def add(self, row: list[_Cell]) -> None:
+    def add(self, row: list[Cell]) -> None:
         img_url = next((cell.images[0] for cell in row if cell.images), None)
         era_name = self._era_name(row) if img_url else ""
         if not era_name:

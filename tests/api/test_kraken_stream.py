@@ -3,7 +3,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-import leaksheet.api as api
+from leaksheet import metadata
 import leaksheet.streaming as streaming
 from leaksheet import host_health
 
@@ -40,8 +40,8 @@ def kraken(monkeypatch):
         )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
-    monkeypatch.setattr(api, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
+    monkeypatch.setattr(metadata, "get_shared_client", lambda: client)
     return seen, behaviour
 
 

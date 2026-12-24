@@ -27,7 +27,7 @@ from leaksheet.fetcher import (
     _get_art_tab_gid,
     _get_content_tabs,
     _get_unreleased_tab_gid,
-    _normalize_url,
+    normalize_url,
     async_fetch_and_parse,
 )
 from tests._health import live_violations
@@ -117,7 +117,7 @@ async def sweep_one(
     async with sem:
         t0 = time.monotonic()
         try:
-            base = await client.get(_normalize_url(entry.url), timeout=30)
+            base = await client.get(normalize_url(entry.url), timeout=30)
             base.raise_for_status()
             named_tabs = _discover_named_tabs(base.text)
             result["tabs"] = classify_tabs(named_tabs)
@@ -213,24 +213,24 @@ async def harvest_art(artist, tracker_url: str) -> dict:
 
     from PIL import Image
 
-    import leaksheet.api as api
+    from leaksheet import covers
 
     async with _ART_LOCK:
-        saved = api.CACHE_DIR
+        saved = covers.CACHE_DIR
         scratch = Path(tempfile.mkdtemp(prefix="sweep-art-"))
-        api.CACHE_DIR = scratch
+        covers.CACHE_DIR = scratch
         try:
-            await api._warm_era_art(artist, tracker_url)
+            await covers.warm_era_art(artist, tracker_url)
             sizes: dict[str, tuple[int, int]] = {}
             for era in artist.eras:
-                got = api._read_image_cache(
-                    api._image_cache_key(api._era_art_base(tracker_url, era.name), None)
+                got = covers._read_image_cache(
+                    covers.image_cache_key(covers.era_art_base(tracker_url, era.name), None)
                 )
                 if got:
                     with Image.open(io.BytesIO(got[0])) as img:
                         sizes[era.name] = img.size
         finally:
-            api.CACHE_DIR = saved
+            covers.CACHE_DIR = saved
             shutil.rmtree(scratch, ignore_errors=True)
     widths = [w for w, _ in sizes.values()]
     return {

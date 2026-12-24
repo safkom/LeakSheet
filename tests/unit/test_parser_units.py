@@ -18,7 +18,7 @@ from leaksheet.models import (
     extract_version_tag,
     parse_song_credits,
 )
-from leaksheet.parser import _Cell, era_match_key, detect_columns, extract_table
+from leaksheet.parser import Cell, era_match_key, detect_columns, extract_table
 from scripts.tools.local_trackers import parse_file
 from tests.conftest import table
 
@@ -159,9 +159,9 @@ class TestFetcherHelpers:
         assert _sheet_page_path(url) == "/spreadsheets/d/1-FxUYaxBqav0G6txAAixy7bhTGs86sItN_0_F8ekeKQ/htmlview"
 
     def test_normalize_url(self):
-        from leaksheet.fetcher import _normalize_url
-        assert _normalize_url("yetracker.net/").startswith("https://")
-        assert _normalize_url("https://yetracker.net/") == "https://yetracker.net/"
+        from leaksheet.fetcher import normalize_url
+        assert normalize_url("yetracker.net/").startswith("https://")
+        assert normalize_url("https://yetracker.net/") == "https://yetracker.net/"
 
 
 class TestEraStatsParsing:
@@ -1633,8 +1633,8 @@ class TestFuzzyEraMatch:
 
 class TestSectionLabelDetection:
     def _row(self, texts):
-        from leaksheet.parser import _Cell
-        return [_Cell(text=t) for t in texts]
+        from leaksheet.parser import Cell
+        return [Cell(text=t) for t in texts]
 
     def test_sparse_song_with_notes_is_not_section_label(self):
         from leaksheet.models import SongVersion
@@ -1650,8 +1650,8 @@ class TestSectionLabelDetection:
         assert _is_section_label_version(v, self._row(["Some Era", "Pre-VMA", ""]), era_col=0)
 
     def test_dynamic_label_rejects_linked_rows(self):
-        from leaksheet.parser import _Cell, _is_dynamic_section_label
-        row = [_Cell(text=""), _Cell(text="WLR Higher Bitrate Files", links=["https://x.test/f"]), _Cell(text="")]
+        from leaksheet.parser import Cell, _is_dynamic_section_label
+        row = [Cell(text=""), Cell(text="WLR Higher Bitrate Files", links=["https://x.test/f"]), Cell(text="")]
         assert _is_dynamic_section_label(row, {"name": 1}) is None
 
 
@@ -1752,8 +1752,8 @@ class TestExtractTableCells:
 class TestColumnHeaderNormalization:
 
     def _detect(self, *headers):
-        from leaksheet.parser import _Cell, detect_columns
-        return detect_columns([_Cell(text=h) for h in headers])
+        from leaksheet.parser import Cell, detect_columns
+        return detect_columns([Cell(text=h) for h in headers])
 
     def test_trailing_colon_stripped(self):
         col_map = self._detect("Era:", "Track Titles:", "Notes:", "Links:")
@@ -1836,13 +1836,13 @@ class TestSweepDrivenAliases2026_08:
         ("Date Made", "file_date", "2019"),
     ])
     def test_header_now_resolves(self, header, field, value):
-        from leaksheet.parser import _Cell, detect_columns
-        col_map = detect_columns([_Cell(text="Era"), _Cell(text="Name"), _Cell(text=header)])
+        from leaksheet.parser import Cell, detect_columns
+        col_map = detect_columns([Cell(text="Era"), Cell(text="Name"), Cell(text=header)])
         assert col_map.get(field) == 2, f"{header!r} should map to {field}"
 
     def test_a_track_number_column_is_still_not_the_title(self):
-        from leaksheet.parser import _Cell, detect_columns
-        col_map = detect_columns([_Cell(text="#"), _Cell(text="Project & Track Title"), _Cell(text="Notes")])
+        from leaksheet.parser import Cell, detect_columns
+        col_map = detect_columns([Cell(text="#"), Cell(text="Project & Track Title"), Cell(text="Notes")])
         assert col_map["name"] == 1
 
 
@@ -1968,8 +1968,8 @@ class TestMiscEntryIdentity:
 
 class TestDroppedColumns:
     def test_unknown_header_surfaced(self):
-        from leaksheet.parser import _Cell, detect_dropped_columns
-        header = [_Cell(text="Era"), _Cell(text="Name"), _Cell(text="Bit Rate"), _Cell(text="Quality")]
+        from leaksheet.parser import Cell, detect_dropped_columns
+        header = [Cell(text="Era"), Cell(text="Name"), Cell(text="Bit Rate"), Cell(text="Quality")]
         col_map = detect_columns(header)
         unknown, duplicate = detect_dropped_columns(header, col_map)
         assert "Bit Rate" in unknown
@@ -1978,13 +1978,13 @@ class TestDroppedColumns:
         assert duplicate == []
 
     def test_fully_mapped_header_drops_nothing(self):
-        from leaksheet.parser import _Cell, detect_dropped_columns
-        header = [_Cell(text="Era"), _Cell(text="Name"), _Cell(text="Notes"), _Cell(text="Quality")]
+        from leaksheet.parser import Cell, detect_dropped_columns
+        header = [Cell(text="Era"), Cell(text="Name"), Cell(text="Notes"), Cell(text="Quality")]
         assert detect_dropped_columns(header, detect_columns(header)) == ([], [])
 
     def test_a_second_column_for_a_claimed_field_is_a_duplicate_not_a_gap(self):
-        from leaksheet.parser import _Cell, detect_dropped_columns
-        header = [_Cell(text="Era"), _Cell(text="Name"), _Cell(text="Song"), _Cell(text="Bit Rate")]
+        from leaksheet.parser import Cell, detect_dropped_columns
+        header = [Cell(text="Era"), Cell(text="Name"), Cell(text="Song"), Cell(text="Bit Rate")]
         unknown, duplicate = detect_dropped_columns(header, detect_columns(header))
         assert unknown == ["Bit Rate"]
         assert duplicate == ["Song"]
@@ -2429,10 +2429,10 @@ class TestArtTabCoverSelection:
         assert art == {"moon tape": "https://tab.example/p/a.png", "sun tape": "HTTPS://img.example/b.png"}
 
     def test_an_unversioned_row_keeps_its_own_cover_over_a_versions(self):
-        from leaksheet.parser import _ArtCollector, _Cell
+        from leaksheet.parser import _ArtCollector, Cell
         collector = _ArtCollector(0, None)
         for era, image in (("Moon Tape [V1]", "v1.png"), ("Moon Tape", "plain.png")):
-            collector.add([_Cell(text=era), _Cell(images=[image])])
+            collector.add([Cell(text=era), Cell(images=[image])])
         art = collector.result(None)
         assert dict(art) == {"moon tape [v1]": "v1.png", "moon tape": "plain.png"}
         assert art.synthetic == set()
@@ -2527,9 +2527,9 @@ class TestEngineerAndLocationColumns:
         assert v.recording_location == "Studio North"
 
     def test_studio_and_recorded_at_aliases(self):
-        from leaksheet.parser import _Cell, detect_columns
-        assert detect_columns([_Cell(text=h) for h in ("Era", "Name", "Studio")]).get("recording_location") == 2
-        assert detect_columns([_Cell(text=h) for h in ("Era", "Name", "Engineers")]).get("engineer") == 2
+        from leaksheet.parser import Cell, detect_columns
+        assert detect_columns([Cell(text=h) for h in ("Era", "Name", "Studio")]).get("recording_location") == 2
+        assert detect_columns([Cell(text=h) for h in ("Era", "Name", "Engineers")]).get("engineer") == 2
 
 
 def test_tagged_stub_merge_keys_each_era_once(monkeypatch):
@@ -2577,31 +2577,31 @@ def test_a_one_off_number_is_still_not_an_era():
 
 class TestCellHelpers:
     def test_get_cell_is_zero_based_and_total(self):
-        from leaksheet.parser import _Cell, _get_cell
-        row = [_Cell(text="a"), _Cell(text="b")]
+        from leaksheet.parser import Cell, _get_cell
+        row = [Cell(text="a"), Cell(text="b")]
         assert _get_cell(row, 0) is row[0]
         assert _get_cell(row, 1) is row[1]
         assert _get_cell(row, 2).text == ""
         assert _get_cell(row, -1).text == ""
 
     def test_first_row_image_skips_the_preferred_cell_only_after_trying_it(self):
-        from leaksheet.parser import _Cell, _first_row_image
-        row = [_Cell(), _Cell(images=["b.png"]), _Cell(images=["c.png"])]
+        from leaksheet.parser import Cell, _first_row_image
+        row = [Cell(), Cell(images=["b.png"]), Cell(images=["c.png"])]
         assert _first_row_image(row, prefer_idx=0) == "b.png"
         assert _first_row_image(row, prefer_idx=2) == "c.png"
-        assert _first_row_image([_Cell(images=["a.png"]), _Cell(images=["b.png"])], prefer_idx=0) == "a.png"
+        assert _first_row_image([Cell(images=["a.png"]), Cell(images=["b.png"])], prefer_idx=0) == "a.png"
 
     def test_line_links_maps_each_line_to_its_cleaned_link(self):
-        from leaksheet.parser import _Cell, _line_links
-        cell = _Cell(links=["https://www.google.com/url?q=https%3A%2F%2Fa.example%2F1&sa=D", "https://a.example/2"],
+        from leaksheet.parser import Cell, _line_links
+        cell = Cell(links=["https://www.google.com/url?q=https%3A%2F%2Fa.example%2F1&sa=D", "https://a.example/2"],
                      link_lines=[0, 2])
         assert _line_links(cell) == {0: "https://a.example/1", 2: "https://a.example/2"}
-        assert _line_links(_Cell(links=["https://a.example/1"], link_lines=[0, 1])) == {0: "https://a.example/1"}
+        assert _line_links(Cell(links=["https://a.example/1"], link_lines=[0, 1])) == {0: "https://a.example/1"}
 
     def test_song_links_merge_links_alt_links_listen_links_and_notes_in_that_order(self):
-        from leaksheet.parser import _Cell, _song_links
-        row = [_Cell(links=["https://a.example/1"]), _Cell(links=["https://a.example/2"])]
-        notes = _Cell(links=["https://a.example/4"])
+        from leaksheet.parser import Cell, _song_links
+        row = [Cell(links=["https://a.example/1"]), Cell(links=["https://a.example/2"])]
+        notes = Cell(links=["https://a.example/4"])
         col_map = {"links": 0, "alt_links": 1}
         assert _song_links(row, col_map, notes, ["https://a.example/3"]) == [
             "https://a.example/1", "https://a.example/2", "https://a.example/3", "https://a.example/4"]
@@ -2647,8 +2647,8 @@ class TestHeaderCells:
 class TestSongTabSignatures:
     @staticmethod
     def _is_song_tab(labels, col_map=None):
-        from leaksheet.parser import _Cell, is_song_tab
-        return is_song_tab([_Cell(text=t) for t in labels], col_map or {})
+        from leaksheet.parser import Cell, is_song_tab
+        return is_song_tab([Cell(text=t) for t in labels], col_map or {})
 
     @pytest.mark.parametrize("labels", [
         ["Cover Art", "Designer"],
@@ -2714,8 +2714,8 @@ class TestNormalizeUnicode:
 
 
 def _misc_rows(*rows):
-    from leaksheet.parser import _Cell
-    return [[c if isinstance(c, _Cell) else _Cell(text=c) for c in row] for row in rows]
+    from leaksheet.parser import Cell
+    return [[c if isinstance(c, Cell) else Cell(text=c) for c in row] for row in rows]
 
 
 class TestMiscHelpers:
@@ -2751,8 +2751,8 @@ class TestMiscHelpers:
         assert _misc_known_eras(_misc_rows(["Era", "x"], ["Era One"]), 0, {"era": 0}, []) == {era_match_key("Era One")}
 
     def test_links_come_from_the_links_column_only(self):
-        from leaksheet.parser import _Cell, _misc_links
-        row = [_Cell(links=["https://a.example/0"]), _Cell(links=["https://a.example/1"])]
+        from leaksheet.parser import Cell, _misc_links
+        row = [Cell(links=["https://a.example/0"]), Cell(links=["https://a.example/1"])]
         assert _misc_links(row, {"links": 0}) == ["https://a.example/0"]
         assert _misc_links(row, {"links": 1}) == ["https://a.example/1"]
         assert _misc_links(row, {}) == []
@@ -2763,8 +2763,8 @@ class TestMiscHelpers:
         ("https://a.example/x", ["https://a.example/x"]),
     ])
     def test_a_links_cell_without_anchors_falls_back_to_url_text(self, text, links):
-        from leaksheet.parser import _Cell, _misc_links
-        assert _misc_links([_Cell(text=text)], {"links": 0}) == links
+        from leaksheet.parser import Cell, _misc_links
+        assert _misc_links([Cell(text=text)], {"links": 0}) == links
 
     @pytest.mark.parametrize(("field", "value", "kept"), [
         ("date", "Jan 1, 2020", True),
@@ -2788,8 +2788,8 @@ class TestMiscWalk:
         return parse_misc_tab(_misc_rows(self.HEADER, *rows), kind, artist_eras, era_art)
 
     def test_an_entry_carries_every_column(self):
-        from leaksheet.parser import _Cell
-        link = _Cell(text="", links=["https://a.example/1"])
+        from leaksheet.parser import Cell
+        link = Cell(text="", links=["https://a.example/1"])
         entries = self._parse(
             ["Era One", "Entry A\nsecond line", "n", "Video", "Jan 1, 2020", "3:14", "Full", "CD", "Yes", link],
             ["", "Entry B", "n", "", "", "", "", "", " no ", ""],
@@ -2836,18 +2836,18 @@ class TestMiscWalk:
         assert [(e.era_name, e.section) for e in entries] == [("", "Grails")]
 
     def test_an_era_header_records_its_first_image_and_a_later_image_does_not_replace_it(self):
-        from leaksheet.parser import _Cell
+        from leaksheet.parser import Cell
         art: dict[str, str] = {}
         self._parse(
             ["2 Released", "Alpha", "", "", "", "", "", "", "", ""],
-            ["2 Released", _Cell(text="Alpha", images=["https://i.example/a.png"]), "", "", "", "", "", "", "", ""],
+            ["2 Released", Cell(text="Alpha", images=["https://i.example/a.png"]), "", "", "", "", "", "", "", ""],
             ["2 Released", "Beta", "", "", "", "", "", "", "", ""],
             era_art=art,
         )
         assert art == {"Alpha": "https://i.example/a.png", "Beta": ""}
         self._parse(
-            ["2 Released", _Cell(text="Alpha", images=["https://i.example/a.png"]), "", "", "", "", "", "", "", ""],
-            ["2 Released", _Cell(text="Alpha", images=["https://i.example/b.png"]), "", "", "", "", "", "", "", ""],
+            ["2 Released", Cell(text="Alpha", images=["https://i.example/a.png"]), "", "", "", "", "", "", "", ""],
+            ["2 Released", Cell(text="Alpha", images=["https://i.example/b.png"]), "", "", "", "", "", "", "", ""],
             era_art=art,
         )
         assert art["Alpha"] == "https://i.example/a.png"
@@ -2871,9 +2871,9 @@ class TestArtTabColumns:
         assert self._columns(["t"], ["t"], ["t"], ["t"], ["t"], ["Era", "Type"]) == (None, None, 1)
 
     def test_without_a_header_the_data_starts_after_a_text_only_first_row(self):
-        from leaksheet.parser import _Cell
+        from leaksheet.parser import Cell
         assert self._columns(["Title"], ["x"]) == (None, None, 1)
-        assert self._columns([_Cell(text="x", images=["i.png"])]) == (None, None, 0)
+        assert self._columns([Cell(text="x", images=["i.png"])]) == (None, None, 0)
         assert self._columns() == (None, None, 0)
 
 
@@ -2914,8 +2914,8 @@ class TestColumnAliasMatching:
 class TestNameColumnInference:
     @staticmethod
     def _detect(*headers):
-        from leaksheet.parser import _Cell
-        return detect_columns([_Cell(text=h) for h in headers])
+        from leaksheet.parser import Cell
+        return detect_columns([Cell(text=h) for h in headers])
 
     def test_an_alias_name_column_is_not_displaced_by_a_title_header(self):
         assert self._detect("Era", "Name", "Notes", "Working Title") == {"era": 0, "name": 1, "notes": 2}
@@ -3031,10 +3031,10 @@ class TestSampleUnmatched:
         assert self._sample([], 5, "", " ") == []
 
     def test_the_sample_stops_at_the_cap(self):
-        from leaksheet.parser import _MAX_UNMATCHED_ROWS
-        full = ["r"] * _MAX_UNMATCHED_ROWS
+        from leaksheet.parser import MAX_UNMATCHED_ROWS
+        full = ["r"] * MAX_UNMATCHED_ROWS
         assert self._sample(full, 5, "a") == full
-        assert len(self._sample(full[:-1], 5, "a")) == _MAX_UNMATCHED_ROWS
+        assert len(self._sample(full[:-1], 5, "a")) == MAX_UNMATCHED_ROWS
 
 
 def _walk(*rows, col_map, header_row_idx=0):
@@ -3286,10 +3286,10 @@ class TestNamesAnEra:
         ("12 Full\n3 Snippets", False),
     ])
     def test_the_first_line_decides_whether_a_cell_holds_a_name(self, text, expected):
-        assert bool(parser._names_an_era(_Cell(text=text))) is expected
+        assert bool(parser._names_an_era(Cell(text=text))) is expected
 
     def test_an_image_alone_is_a_name(self):
-        assert parser._names_an_era(_Cell(text="12 Full", images=["https://example.test/a.png"]))
+        assert parser._names_an_era(Cell(text="12 Full", images=["https://example.test/a.png"]))
 
 
 class TestIsEraHeader:
@@ -3299,13 +3299,13 @@ class TestIsEraHeader:
         assert not parser._is_era_header(_row_of("#REF!", "12 Full"))
 
     def test_a_broken_stats_formula_takes_an_image_for_a_name(self):
-        assert parser._is_era_header([_Cell(text="#REF!"), _Cell(text="", images=["https://example.test/a.png"])])
+        assert parser._is_era_header([Cell(text="#REF!"), Cell(text="", images=["https://example.test/a.png"])])
 
     def test_a_broken_stats_formula_in_the_only_cell_is_no_header(self):
         assert not parser._is_era_header(_row_of("#REF!"))
 
     def test_the_name_is_read_from_the_first_line_of_a_cell(self):
-        assert not parser._is_era_header([_Cell(text="#REF!"), _Cell(text="\nOrchard Hour")])
+        assert not parser._is_era_header([Cell(text="#REF!"), Cell(text="\nOrchard Hour")])
         assert not parser._is_era_header(_row_of("#REF!", "12 Full\nOrchard Hour"))
 
     def test_stats_with_a_name_cell_are_an_era_header(self):
@@ -3407,7 +3407,7 @@ class TestSubEraHeading:
         assert self._heading("Orchard Sessions\nCut Reels", self.RANGE, "extra") is None
 
     def test_a_link_makes_it_a_song_row(self):
-        row = [_Cell(text="Orchard Sessions\nCut Reels", links=["https://example.test/a"]), _Cell(text=self.RANGE)]
+        row = [Cell(text="Orchard Sessions\nCut Reels", links=["https://example.test/a"]), Cell(text=self.RANGE)]
         assert parser._sub_era_heading(row, {}) is None
 
     def test_each_label_line_may_run_to_sixty_characters(self):
@@ -3640,7 +3640,7 @@ class TestEraHeaderExtras:
         assert parser._era_header_extras(_row_of("", "", "", text), None, 2) == (None, [], text)
 
     def test_a_cell_image_stands_in_when_the_era_has_no_art(self):
-        row = [_Cell(), _Cell(), _Cell(), _Cell(text="note", images=["https://example.test/a.png"])]
+        row = [Cell(), Cell(), Cell(), Cell(text="note", images=["https://example.test/a.png"])]
         assert parser._era_header_extras(row, None, 2)[0] == "https://example.test/a.png"
         assert parser._era_header_extras(row, "https://example.test/own.png", 2)[0] == "https://example.test/own.png"
 
@@ -3680,11 +3680,11 @@ class TestParseEraHeaderRow:
         assert (era.stats_raw, era.stats) == (None, None)
 
     def test_a_name_cell_image_is_the_cover_when_text_names_the_era(self):
-        row = [_Cell("3 Full"), _Cell("Orchard Hour", images=[self.IMG, "https://example.test/second.png"])]
+        row = [Cell("3 Full"), Cell("Orchard Hour", images=[self.IMG, "https://example.test/second.png"])]
         assert parser._parse_era_header_row(row, {})[0].art_url == self.IMG
 
     def test_a_parenthesised_name_with_an_image_is_a_title_not_a_cover(self):
-        row = [_Cell("3 Full"), _Cell("(Working Title)", images=[self.IMG])]
+        row = [Cell("3 Full"), Cell("(Working Title)", images=[self.IMG])]
         era, backfill = parser._parse_era_header_row(row, {})
         assert (era.art_url, era.alt_names, backfill) == (None, ["Working Title"], True)
 
@@ -3715,7 +3715,7 @@ class TestAbsolutizeEraArt:
         }
         for url, want in shapes.items():
             collector = parser._ArtCollector(None, None)
-            collector.add([_Cell(text="Moon Tape"), _Cell(images=[url])])
+            collector.add([Cell(text="Moon Tape"), Cell(images=[url])])
             assert dict(collector.result("https://tab.example/x")) == {"moon tape": want}
             era = Era(name="a", art_url=url)
             parser._absolutize_era_art([era], "https://tab.example/x")
@@ -3811,7 +3811,7 @@ class TestStatsLessEra:
         assert [e.date for e in parser._stats_less_era(row, "Orchard", {"name": 3}).timeline] == ["2001"]
 
     def test_the_era_takes_the_name_the_first_image_and_one_section(self):
-        row = [_Cell(), _Cell(text="n", images=["https://example.test/a.png"])]
+        row = [Cell(), Cell(text="n", images=["https://example.test/a.png"])]
         era = parser._stats_less_era(row, "Orchard", {})
         assert (era.name, era.art_url, era.sections) == ("Orchard", "https://example.test/a.png", [Section()])
 
@@ -3878,8 +3878,8 @@ class TestSheetWalkStatsLessHeader:
 
     def _cells(self):
         return [
-            _Cell(images=[self.A]), _Cell(images=[self.B]), _Cell(text="the notes"),
-            _Cell(text="Orchard Hour", images=[self.D]),
+            Cell(images=[self.A]), Cell(images=[self.B]), Cell(text="the notes"),
+            Cell(text="Orchard Hour", images=[self.D]),
         ]
 
     def test_the_era_art_prefers_the_image_in_the_name_column_the_map_names(self):
@@ -3936,11 +3936,11 @@ class TestSheetWalkSectionOrSpill:
 class TestDisambiguateEraNames:
     def test_duplicate_names_get_counted_suffixes(self):
         eras = [_era("Orchard"), _era("Orchard"), _era("Orchard")]
-        assert [e.name for e in parser._disambiguate_era_names(eras)] == ["Orchard", "Orchard (2)", "Orchard (3)"]
+        assert [e.name for e in parser.disambiguate_era_names(eras)] == ["Orchard", "Orchard (2)", "Orchard (3)"]
 
     def test_an_era_whose_name_is_already_unique_is_not_copied(self):
         eras = [_era("Orchard"), _era("Velvet Atlas")]
-        out = parser._disambiguate_era_names(eras)
+        out = parser.disambiguate_era_names(eras)
         assert out[0] is eras[0] and out[1] is eras[1]
 
 
@@ -3986,7 +3986,7 @@ class TestArtHeaderColumnCells:
 class TestArtCollectorEraName:
     def test_an_image_row_without_any_text_files_nothing_when_there_is_no_era_column(self):
         collector = parser._ArtCollector(None, None)
-        collector.add([_Cell(text="", images=["https://example.test/a.png"])])
+        collector.add([Cell(text="", images=["https://example.test/a.png"])])
         assert collector.era_info == {}
 
 
@@ -4022,17 +4022,17 @@ class TestEraArtCandidate:
 class TestHeaderLabel:
     def test_the_label_is_the_first_line_cut_at_the_first_parenthesis_and_capped(self):
         label = parser._header_label
-        assert label(_Cell(text=" Alpha \nBeta")) == "Alpha"
-        assert label(_Cell(text="Notes (a) (b)")) == "Notes"
-        assert label(_Cell(text="x(links)")) == "x"
-        assert label(_Cell(text="(links)")) == "(links)"
-        assert label(_Cell(text="a" * 61)) == "a" * 60
+        assert label(Cell(text=" Alpha \nBeta")) == "Alpha"
+        assert label(Cell(text="Notes (a) (b)")) == "Notes"
+        assert label(Cell(text="x(links)")) == "x"
+        assert label(Cell(text="(links)")) == "(links)"
+        assert label(Cell(text="a" * 61)) == "a" * 60
 
 
 class TestDroppedColumnKeys:
     def test_an_unmapped_header_is_judged_after_its_whitespace_and_trailing_colon_are_normalised(self):
-        header = [_Cell(text="Name"), _Cell(text="Notes"), _Cell(text="Notes:"), _Cell(text="Leak Date"),
-                  _Cell(text="Leak   Date")]
+        header = [Cell(text="Name"), Cell(text="Notes"), Cell(text="Notes:"), Cell(text="Leak Date"),
+                  Cell(text="Leak   Date")]
         unknown, duplicate = parser.detect_dropped_columns(header, detect_columns(header))
         assert unknown == []
         assert duplicate == ["Notes:", "Leak   Date"]
@@ -4076,7 +4076,7 @@ class TestNoticeCollector:
 
 class TestExtractHeaderNotices:
     def test_each_header_line_is_a_notice_with_the_link_of_its_own_line(self):
-        cell = _Cell(text="Name\nFirst notice line\nSecond notice line", links=["https://example.test/b"],
+        cell = Cell(text="Name\nFirst notice line\nSecond notice line", links=["https://example.test/b"],
                      link_lines=[2])
         notices = parser._extract_header_notices([cell], [], "")
         assert [(n.text, n.link) for n in notices] == [
@@ -4088,7 +4088,7 @@ class TestExtractHeaderNotices:
         assert [n.text for n in notices] == ["Another pre-header note"]
 
     def test_a_pre_header_cell_is_split_into_lines_with_per_line_links(self):
-        cell = _Cell(text="First pre-header line\nSecond pre-header line", links=["https://example.test/c"],
+        cell = Cell(text="First pre-header line\nSecond pre-header line", links=["https://example.test/c"],
                      link_lines=[1])
         notices = parser._extract_header_notices([], [[cell]], "x")
         assert [(n.text, n.link) for n in notices] == [

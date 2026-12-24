@@ -8,7 +8,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from leaksheet.models import Era, Section, SongVersion, extract_version_tag, version_sort_key
-from leaksheet.parser import _add_version_to_era, _Cell, _parse_song_row, song_match_key
+from leaksheet.parser import _add_version_to_era, Cell, _parse_song_row, song_match_key
 
 OLD_TAGS = ["V1", "v12", "V1-V3", "V2-25", "V1-V?", "V2-V??", "V5-??", "V?", "Alt", "Alt.", "Radio Mix", "Unfinished",
             "Master File", "MASTER", "CD VERSION", "Album", "Clean", "Song 2", "Demo", "Demo 7", "OG File", "Instrumental",
@@ -72,7 +72,7 @@ def test_a_joined_tag_still_sorts_by_its_first_recognised_tag_and_totally():
 
 
 def _row(text: str) -> SongVersion:
-    v = _parse_song_row([_Cell(text=text)], {"name": 0})
+    v = _parse_song_row([Cell(text=text)], {"name": 0})
     assert v is not None
     return v
 

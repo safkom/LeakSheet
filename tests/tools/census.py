@@ -19,7 +19,7 @@ from scripts.tools.local_trackers import discover_trackers, fetch_and_parse, par
 from leaksheet.fetcher import (
     FetchError,
     _get_cached,
-    _normalize_url,
+    normalize_url,
 )
 from leaksheet.models import Artist
 from leaksheet.parser import _PLACEHOLDER_BASE_NAMES
@@ -311,7 +311,7 @@ def _snapshot_live_html(
 ) -> str | None:
     from leaksheet.fetcher import CACHE_DIR, _cache_key
 
-    url_norm = _normalize_url(url)
+    url_norm = normalize_url(url)
     cached = _get_cached(url_norm, cache_ttl=10**9)
     if not cached:
         return None

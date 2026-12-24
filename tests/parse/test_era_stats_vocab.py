@@ -195,19 +195,19 @@ class TestStatsOnlyCells:
         assert not _is_stats_only_cell(cell)
 
     def test_a_real_era_header_survives_the_guard(self):
-        from leaksheet.parser import _Cell
+        from leaksheet.parser import Cell
         row = [
-            _Cell(text="3 Total\n1 Single\n2 Album Track"),
-            _Cell(text="First Light"),
+            Cell(text="3 Total\n1 Single\n2 Album Track"),
+            Cell(text="First Light"),
         ]
         assert _is_era_header(row)
 
     def test_a_counts_only_row_is_not_a_header(self):
-        from leaksheet.parser import _Cell
+        from leaksheet.parser import Cell
         row = [
-            _Cell(text="1352 Total\n99 Album Track\n221 Throwaway"),
-            _Cell(text=""),
-            _Cell(text="1353 Total\n798 Confirmed\n271 Full"),
-            _Cell(text="\u2b50 43 Best Of\n\U0001f3c6 42 Grails"),
+            Cell(text="1352 Total\n99 Album Track\n221 Throwaway"),
+            Cell(text=""),
+            Cell(text="1353 Total\n798 Confirmed\n271 Full"),
+            Cell(text="\u2b50 43 Best Of\n\U0001f3c6 42 Grails"),
         ]
         assert not _is_era_header(row)

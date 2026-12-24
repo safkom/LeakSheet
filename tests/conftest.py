@@ -23,7 +23,7 @@ SYNTHETIC_DIR = Path(__file__).parent / "fixtures" / "synthetic"
 
 @pytest.fixture(autouse=True)
 def _isolate_cache(tmp_path_factory, monkeypatch):
-    import leaksheet.api as api
+    from leaksheet import covers, metadata, rate_limit, sheet_routes, tracker_feed
     import leaksheet.config as config
     import leaksheet.fetcher as fetcher
     import leaksheet.sheets_api as sheets_api
@@ -31,14 +31,14 @@ def _isolate_cache(tmp_path_factory, monkeypatch):
 
     cache_dir = tmp_path_factory.mktemp("leaksheet-cache")
     monkeypatch.setattr(fetcher, "CACHE_DIR", cache_dir)
-    monkeypatch.setattr(api, "CACHE_DIR", cache_dir)
-    monkeypatch.setattr(api, "_revalidate_backoff", {})
-    monkeypatch.setattr(api, "_rate_hits", {})
-    monkeypatch.setattr(api, "_rate_last_prune", 0.0)
-    monkeypatch.setattr(api, "_metadata_cache", api.TTLCache(ttl=3600.0, max_entries=500))
-    monkeypatch.setattr(api, "_trackers_cache", api.TTLCache(ttl=3600.0, max_entries=1))
-    monkeypatch.setattr(api, "_trackers_stale", None)
-    monkeypatch.setattr(api, "_trackers_fail_until", 0.0)
+    monkeypatch.setattr(covers, "CACHE_DIR", cache_dir)
+    monkeypatch.setattr(sheet_routes, "_revalidate_backoff", {})
+    monkeypatch.setattr(rate_limit, "_rate_hits", {})
+    monkeypatch.setattr(rate_limit, "_rate_last_prune", 0.0)
+    monkeypatch.setattr(metadata, "_metadata_cache", metadata.TTLCache(ttl=3600.0, max_entries=500))
+    monkeypatch.setattr(tracker_feed, "_trackers_cache", tracker_feed.TTLCache(ttl=3600.0, max_entries=1))
+    monkeypatch.setattr(tracker_feed, "_trackers_stale", None)
+    monkeypatch.setattr(tracker_feed, "_trackers_fail_until", 0.0)
     monkeypatch.setattr(fetcher, "_host_refresh", None)
     monkeypatch.setattr(fetcher, "_last_sheet_evict", 0.0)
     monkeypatch.setattr(fetcher, "_gid_fetch_sems", weakref.WeakKeyDictionary())
@@ -70,13 +70,13 @@ def _no_network(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _fresh_shared_clients(monkeypatch):
-    import leaksheet.api as api
+    from leaksheet import covers
     import leaksheet.fetcher as fetcher
     import leaksheet.streaming as streaming
 
     monkeypatch.setattr(fetcher, "_sheets_client", None)
     monkeypatch.setattr(streaming, "_shared_client", None)
-    monkeypatch.setattr(api, "_proxy_client", None)
+    monkeypatch.setattr(covers, "_proxy_client", None)
 
 
 def read_synthetic(name: str) -> str:

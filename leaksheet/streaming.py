@@ -264,7 +264,7 @@ async def _cached_resolve(key: str, resolve: Callable[[], Awaitable[str]]) -> st
     task = _inflight_resolves.get(key)
     if task is None:
         ctx = contextvars.copy_context()
-        ctx.run(_client_override.set, None)
+        ctx.run(client_override.set, None)
         task = asyncio.create_task(resolve(), context=ctx)
         _inflight_resolves[key] = task
 
@@ -289,7 +289,7 @@ _AUDIO_MIMES = {
 
 
 _shared_client: httpx.AsyncClient | None = None
-_client_override: contextvars.ContextVar[httpx.AsyncClient | None] = contextvars.ContextVar(
+client_override: contextvars.ContextVar[httpx.AsyncClient | None] = contextvars.ContextVar(
     "stream_client_override", default=None
 )
 
@@ -304,9 +304,9 @@ def new_stream_client(max_connections: int = 50, max_keepalive: int = 10) -> htt
     )
 
 
-def _get_shared_client() -> httpx.AsyncClient:
+def get_shared_client() -> httpx.AsyncClient:
     global _shared_client
-    if (override := _client_override.get()) is not None:
+    if (override := client_override.get()) is not None:
         return override
     if _shared_client is None or _shared_client.is_closed:
         _shared_client = new_stream_client()
@@ -428,7 +428,7 @@ def is_kraken_view_url(url: str) -> bool:
 
 async def resolve_kraken_cdn_url(view_url: str) -> str:
     async def _do() -> str:
-        client = _get_shared_client()
+        client = get_shared_client()
         status, html = await _get_text_capped(
             client,
             view_url,
@@ -467,7 +467,7 @@ def _imgur_hosts(api_url: str) -> list[str]:
 
 async def _imgur_cdn_url_from(url: str, statuses: list[int]) -> str:
     try:
-        resp = await get_capped(_get_shared_client(), url, {"User-Agent": _STREAM_USER_AGENT})
+        resp = await get_capped(get_shared_client(), url, {"User-Agent": _STREAM_USER_AGENT})
     except httpx.PoolTimeout:
         raise
     except httpx.HTTPError as exc:
@@ -609,7 +609,7 @@ async def _gdrive_confirm_url(resp: httpx.Response) -> str:
 
 
 async def _fetch_gdrive(stream_url: str, headers: dict[str, str]) -> httpx.Response:
-    client = _get_shared_client()
+    client = get_shared_client()
     resp = await _gdrive_get(client, stream_url, headers)
     if resp.status_code == 403 or not _is_html_page(resp):
         return resp
@@ -665,7 +665,7 @@ async def stream_audio(
     # See docs/decisions.md::streaming.py::gdrive-interstitial-bypass
     if is_gdrive_stream_url(stream_url):
         return await _checked(await _fetch_gdrive(stream_url, _stream_headers(stream_url, range_header)), allow_403=True)
-    client = _get_shared_client()
+    client = get_shared_client()
     request = client.build_request("GET", stream_url, headers=_stream_headers(stream_url, range_header))
     resp = await client.send(request, stream=True)
     # See docs/decisions.md::streaming.py::redirect-vetting

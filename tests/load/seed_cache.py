@@ -20,7 +20,7 @@ def main(cache_dir: str) -> None:
     ]
     fetcher.CACHE_DIR = Path(cache_dir)
     fetcher.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    fetcher._set_cached_parsed(fetcher._normalize_url(SHEET_URL), artist)
+    fetcher._set_cached_parsed(fetcher.normalize_url(SHEET_URL), artist)
     body, etag = artist._wire
     print(f"seeded {SHEET_URL}: {len(artist.eras)} eras, {len(body) / 1e6:.1f} MB, etag {etag[:12]}")
 

@@ -5,7 +5,7 @@ import logging
 import httpx
 import pytest
 
-import leaksheet.api as api
+from leaksheet import covers, metadata
 import leaksheet.streaming as streaming
 
 _ENDPOINTS = {
@@ -38,9 +38,9 @@ def upstream(monkeypatch):
             return httpx.Response(answer.status_code, content=answer.content, headers=answer.headers)
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-        monkeypatch.setattr(api, "_get_shared_client", lambda: client)
-        monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
-        monkeypatch.setattr(api, "_get_proxy_client", lambda: client)
+        monkeypatch.setattr(metadata, "get_shared_client", lambda: client)
+        monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
+        monkeypatch.setattr(covers, "_get_proxy_client", lambda: client)
         return hits
 
     return install

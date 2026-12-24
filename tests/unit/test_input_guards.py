@@ -1,8 +1,8 @@
 import pytest
 
-from leaksheet.api import _is_raster_image
+from leaksheet.covers import _is_raster_image
 from leaksheet.models import Era
-from leaksheet.parser import _MAX_COLSPAN, _disambiguate_era_names, extract_table
+from leaksheet.parser import _MAX_COLSPAN, disambiguate_era_names, extract_table
 from leaksheet.streaming import _ip_is_public
 
 
@@ -28,7 +28,7 @@ def test_image_proxy_accepts_raster_types_only(ct, ok):
 
 def test_era_names_come_out_unique():
     names = ["Foo (2)", "Foo", "Foo", "", ""]
-    out = [e.name for e in _disambiguate_era_names([Era(name=n) for n in names])]
+    out = [e.name for e in disambiguate_era_names([Era(name=n) for n in names])]
     assert len(set(out)) == len(out)
     assert out[:2] == ["Foo (2)", "Foo"]
 

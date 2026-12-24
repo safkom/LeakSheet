@@ -5,7 +5,7 @@ from leaksheet import config, fetcher
 from leaksheet.config import (
     TRACKER_HOST_REFRESH_INTERVAL,
     curated_host_allowed,
-    _image_host_allowed,
+    image_host_allowed,
     register_tracker_hosts,
     sheet_host_allowed,
     tracker_hosts_are_stale,
@@ -38,7 +38,7 @@ class TestAllowlistMembership:
         assert not sheet_host_allowed("drive.google.com")
 
     def test_drive_host_stays_reachable_by_the_image_proxy(self):
-        assert _image_host_allowed("https://drive.google.com/thumbnail?id=abc")
+        assert image_host_allowed("https://drive.google.com/thumbnail?id=abc")
 
     def test_env_escape_hatch(self, monkeypatch):
         monkeypatch.setenv("LEAKSHEET_EXTRA_SHEET_HOSTS", "sheets.example, other.example")

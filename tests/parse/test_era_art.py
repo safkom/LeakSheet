@@ -4,7 +4,7 @@ from urllib.parse import urlparse
 
 import pytest
 
-from leaksheet.api import _image_host_allowed
+from leaksheet.config import image_host_allowed
 from leaksheet.parser import parse_sheet
 
 RELATIVE_ART_TAB = """
@@ -48,10 +48,10 @@ class TestImageProxyHosts:
         "https://img.youtube.com/vi/abc/0.jpg",
     ])
     def test_static_cdn_hosts_still_allowed(self, url):
-        assert _image_host_allowed(url)
+        assert image_host_allowed(url)
 
     def test_unknown_host_still_rejected(self):
-        assert not _image_host_allowed("https://evil.example.com/a.jpg")
+        assert not image_host_allowed("https://evil.example.com/a.jpg")
 
     def test_feed_registered_host_is_not_enough(self, monkeypatch):
         import leaksheet.config as config
@@ -60,14 +60,14 @@ class TestImageProxyHosts:
         url = "https://selfhosttracker.net/assets/deadbeef.jpg"
         config.register_tracker_hosts(["https://selfhosttracker.net/"])
         assert config.sheet_host_allowed("selfhosttracker.net")
-        assert not _image_host_allowed(url)
+        assert not image_host_allowed(url)
 
     def test_seeded_self_hosted_tracker_is_allowed(self):
-        assert _image_host_allowed("https://tylertracker.net/assets/deadbeef.jpg")
+        assert image_host_allowed("https://tylertracker.net/assets/deadbeef.jpg")
 
     def test_env_listed_host_is_allowed(self, monkeypatch):
         monkeypatch.setenv("LEAKSHEET_EXTRA_SHEET_HOSTS", "selfhosttracker.net")
-        assert _image_host_allowed("https://selfhosttracker.net/assets/deadbeef.jpg")
+        assert image_host_allowed("https://selfhosttracker.net/assets/deadbeef.jpg")
 
 
 class TestArtTabRelativeArt:

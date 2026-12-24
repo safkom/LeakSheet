@@ -2,12 +2,13 @@ import importlib
 import os
 import re
 import time
+from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="timed under mutmut")
 
-MODULES = ["leaksheet.config", "leaksheet.models", "leaksheet.parser", "leaksheet.fetcher", "leaksheet.evolution", "leaksheet.streaming", "leaksheet.api"]
+MODULES = [f"leaksheet.{p.stem}" for p in sorted(Path("leaksheet").glob("[!_]*.py"))]
 UNITS = [
     "1", "1 ", " ", "\n", "a\n", "(", "((", "[", "a ", "a,", "&", "-", "/", " /",
     "feat. ", "prod. ", "down ", "fix ", "Samples a's 'x ", '{name:"',
@@ -43,13 +44,13 @@ def test_pattern_is_linear(name, pattern):
 
 
 def _link_cell(hrefs=800, typed=400):
-    from leaksheet.parser import _Cell
+    from leaksheet.parser import Cell
 
     def hexid(n):
         return f"{n * 2654435761 % 2**128:032x}"
     links = [f"https://pillows.su/f/{hexid(n)}" for n in range(hrefs)]
     text = " ".join(f"https://pillows.su/f/{hexid(hrefs + n)}" for n in range(typed))
-    return _Cell(text, links=links)
+    return Cell(text, links=links)
 
 
 def _hot_calls():

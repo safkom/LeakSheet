@@ -1,16 +1,16 @@
 from leaksheet.models import Badge
-from leaksheet.parser import _Cell, _parse_song_row
+from leaksheet.parser import Cell, _parse_song_row
 from tests.conftest import table
 
 
 def test_credit_only_name_cell_keeps_a_title():
-    v = _parse_song_row([_Cell(text="(prod. Someone)")], {"name": 0})
+    v = _parse_song_row([Cell(text="(prod. Someone)")], {"name": 0})
     assert v is not None
     assert v.name
 
 
 def test_alt_title_promoted_when_title_empty():
-    v = _parse_song_row([_Cell(text="(feat. A)\n(Real Name)")], {"name": 0})
+    v = _parse_song_row([Cell(text="(feat. A)\n(Real Name)")], {"name": 0})
     assert v is not None
     assert v.name == "Real Name"
 
@@ -18,18 +18,18 @@ def test_alt_title_promoted_when_title_empty():
 def test_global_stats_needs_two_stat_cells():
     from leaksheet.parser import _find_global_stats
 
-    note = [[_Cell(text="Note: Total Full count excludes snippets")]]
+    note = [[Cell(text="Note: Total Full count excludes snippets")]]
     assert _find_global_stats(note) is None
-    footer = [[_Cell(text="10 Total Links\n2 Missing Links"), _Cell(text="5 Lossless"), _Cell(text="7 Total Full")]]
+    footer = [[Cell(text="10 Total Links\n2 Missing Links"), Cell(text="5 Lossless"), Cell(text="7 Total Full")]]
     assert _find_global_stats(footer) is not None
-    one_cell = [[_Cell(text="3 Total Links\n2 Lossless\n4 Total Full")]]
+    one_cell = [[Cell(text="3 Total Links\n2 Lossless\n4 Total Full")]]
     assert _find_global_stats(one_cell) is not None
 
 
 def test_confirmed_only_stats_cell_is_an_era_header():
     from leaksheet.parser import _is_era_header
 
-    row = [_Cell(text="1 Confirmed"), _Cell(images=["https://x.test/a.png"]), _Cell(text="(2009) (Era)")]
+    row = [Cell(text="1 Confirmed"), Cell(images=["https://x.test/a.png"]), Cell(text="(2009) (Era)")]
     assert _is_era_header(row)
 
 
@@ -107,7 +107,7 @@ def test_artistgrid_csv_best_and_flags_and_order():
 
 
 def _cell(text="", **kw):
-    return _Cell(text=text, **kw)
+    return Cell(text=text, **kw)
 
 
 _FULL_MAP = {

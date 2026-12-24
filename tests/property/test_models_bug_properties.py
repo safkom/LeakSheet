@@ -227,7 +227,7 @@ def test_fix_spellings_map_under_case_padding_and_colon(spelling, case, pad, col
 
 @given(st.lists(st.sampled_from(sorted(_FIX_SPELLINGS)), min_size=1, max_size=6, unique=True))
 def test_an_aliased_header_is_never_reported_dropped(spellings):
-    row = [parser._Cell(text) for text in spellings]
+    row = [parser.Cell(text) for text in spellings]
     col_map = parser.detect_columns(row)
     unknown, _duplicate = parser.detect_dropped_columns(row, col_map)
     for cell in row:

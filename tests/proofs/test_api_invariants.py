@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from leaksheet import api
-from leaksheet.fetcher import _normalize_url, _set_cache, _set_cached_parsed, serialize_artist
+from leaksheet import api, sheet_routes
+from leaksheet.fetcher import normalize_url, _set_cache, _set_cached_parsed, serialize_artist
 from leaksheet.models import Artist, slugify
 from leaksheet.parser import parse_sheet
 from tests.conftest import read_synthetic
@@ -19,7 +19,7 @@ _NAMES = st.none() | st.text(st.characters(blacklist_categories=("Cs",)), max_si
 
 
 def _seed(name: str = "Moon Tape") -> None:
-    url = _normalize_url(URL)
+    url = normalize_url(URL)
     _set_cache(url, "<html></html>", "Moon Tape Tracker")
     _set_cached_parsed(url, parse_sheet(read_synthetic("main_tab"), name))
 
@@ -43,11 +43,11 @@ def test_a_served_etag_always_validates(name):
 @example("Ana Vex", "x" * 5000)
 def test_display_name_splice_equals_a_json_round_trip(display, page_name):
     raw, etag = serialize_artist(Artist(name=page_name or "Moon Tape", slug=slugify(page_name or "Moon Tape"), eras=[]))
-    spliced, tagged = api._with_display_name(raw, etag, display)
+    spliced, tagged = sheet_routes._with_display_name(raw, etag, display)
     want = {**json.loads(raw), "name": display, "slug": slugify(display)}
     assert json.loads(spliced) == want
-    assert tagged == api._display_etag(etag, display)
-    assert api._with_display_name(spliced, etag, display)[0] == spliced
+    assert tagged == sheet_routes._display_etag(etag, display)
+    assert sheet_routes._with_display_name(spliced, etag, display)[0] == spliced
 
 
 @given(_TABLE)
@@ -73,8 +73,8 @@ def test_a_request_name_never_reaches_the_shared_parse(monkeypatch, name):
     async def no_covers(*_args):
         return None
 
-    monkeypatch.setattr(api, "async_fetch_and_parse", fetch)
-    monkeypatch.setattr(api, "_warm_era_art", no_covers)
+    monkeypatch.setattr(sheet_routes, "async_fetch_and_parse", fetch)
+    monkeypatch.setattr(sheet_routes, "warm_era_art", no_covers)
     url = f"https://docs.google.com/spreadsheets/d/COLD{next(_COLD)}/htmlview"
     with TestClient(api.app) as client:
         response = client.post("/sheet", json={"url": url, "artist_name": name})

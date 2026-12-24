@@ -64,7 +64,7 @@ async def test_transport_rejects_a_redirect_hop_to_a_private_host(monkeypatch):
 
 
 def test_stream_client_uses_the_guarded_transport():
-    assert isinstance(streaming._get_shared_client()._transport, PublicOnlyAsyncTransport)
+    assert isinstance(streaming.get_shared_client()._transport, PublicOnlyAsyncTransport)
 
 
 async def test_redirect_to_plain_http_is_rejected_and_closed():
@@ -99,7 +99,7 @@ async def test_gdrive_request_asks_for_identity_encoding(monkeypatch):
         return httpx.Response(200, headers={"content-type": "audio/mpeg"}, content=b"ID3")
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
     resp = await streaming.stream_audio("https://drive.google.com/uc?export=download&id=abc")
     await resp.aclose()
     await client.aclose()
@@ -280,7 +280,7 @@ async def test_stream_audio_sends_a_streaming_get_with_its_headers_and_checks_th
         return httpx.Response(200, headers={"content-type": "audio/mpeg"}, stream=_Endless())
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True)
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
     async with asyncio.timeout(5):
         resp = await streaming.stream_audio("https://api.pillows.su/api/get/abc", range_header="bytes=1-")
     await resp.aclose()
@@ -297,7 +297,7 @@ async def test_stream_audio_names_itself_when_the_final_url_is_plain_http(monkey
         return httpx.Response(200, headers={"content-type": "audio/mpeg"})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True)
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
     with pytest.raises(ValueError, match="^stream upstream redirected to non-https URL"):
         await streaming.stream_audio("https://api.pillows.su/api/get/abc")
 
@@ -310,7 +310,7 @@ async def test_stream_audio_relays_a_private_gdrive_403_with_the_range(monkeypat
         return httpx.Response(403, headers={"content-type": "text/html"}, content=b"<html>denied</html>")
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), follow_redirects=True)
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
     resp = await streaming.stream_audio("https://drive.google.com/uc?export=download&id=abc123XYZ", range_header="bytes=9-")
     assert resp.status_code == 403
     assert seen[0].headers["range"] == "bytes=9-"

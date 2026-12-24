@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 
 from leaksheet import config, fetcher, streaming
 from leaksheet.api import app
-from leaksheet.fetcher import InvalidURLError, _assert_sheet_host_allowed, _normalize_url
+from leaksheet.fetcher import InvalidURLError, _assert_sheet_host_allowed, normalize_url
 from leaksheet.streaming import PublicOnlyAsyncTransport, _ip_is_public
 
 _V4_BLOCKED = [
@@ -137,7 +137,7 @@ def _no_refresh():
 def test_sheet_fetch_host_is_always_an_allowlisted_one(host, decor, scheme):
     raw = f"{scheme}://{decor.format(host)}/spreadsheets/d/abcdefghij/htmlview"
     try:
-        url = _normalize_url(raw)
+        url = normalize_url(raw)
         httpx_host = httpx.URL(url).host.lower()
     except (InvalidURLError, httpx.InvalidURL):
         return

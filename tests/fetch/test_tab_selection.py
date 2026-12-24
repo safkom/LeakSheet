@@ -379,7 +379,7 @@ class TestBaseHtmlCacheIsNotTheBasePage:
         first = await async_fetch_and_parse(URL, use_cache=True, write_cache=True)
         assert len(first.misc_entries) == 2
 
-        key = fetcher._cache_key(fetcher._normalize_url(URL))
+        key = fetcher._cache_key(fetcher.normalize_url(URL))
         (fetcher.CACHE_DIR / f"{key}.parsed.json").unlink()
 
         second = await async_fetch_and_parse(URL, use_cache=True, write_cache=True)

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import leaksheet.api as api
+from leaksheet import stream_proxy
 from leaksheet import host_health, streaming
 
 PILLOWS = "https://pillows.su/f/abc123"
@@ -36,7 +36,7 @@ def test_a_down_provider_is_refused_without_an_upstream_call(api_client, monkeyp
     async def must_not_run(url, *, range_header=None):
         raise AssertionError("upstream contacted for a provider known to be down")
 
-    monkeypatch.setattr(api, "stream_audio", must_not_run)
+    monkeypatch.setattr(stream_proxy, "stream_audio", must_not_run)
     r = api_client.get("/stream", params={"url": PILLOWS})
     assert r.status_code == 503
     assert r.headers["retry-after"] == "60"
@@ -50,7 +50,7 @@ def test_a_connect_failure_marks_the_provider_down(api_client, monkeypatch):
         calls.append(url)
         raise httpx.ConnectError("refused")
 
-    monkeypatch.setattr(api, "stream_audio", refused)
+    monkeypatch.setattr(stream_proxy, "stream_audio", refused)
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
     assert len(calls) == 1
@@ -60,7 +60,7 @@ def test_a_missing_file_does_not_mark_the_provider_down(api_client, monkeypatch)
     async def gone(url, *, range_header=None):
         raise streaming.UpstreamStatusError(404)
 
-    monkeypatch.setattr(api, "stream_audio", gone)
+    monkeypatch.setattr(stream_proxy, "stream_audio", gone)
     for _ in range(4):
         assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 404
     assert host_health.down("pillows") is None
@@ -74,7 +74,7 @@ def test_a_down_provider_is_retried_after_the_half_open_wait(api_client, monkeyp
         calls.append(url)
         return AudioResponse()
 
-    monkeypatch.setattr(api, "stream_audio", serves)
+    monkeypatch.setattr(stream_proxy, "stream_audio", serves)
     clock[0] += 300 - 1
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
     assert calls == []
@@ -95,7 +95,7 @@ def test_a_failed_half_open_request_restarts_the_wait(api_client, monkeypatch, c
         calls.append(url)
         raise httpx.ConnectError("refused")
 
-    monkeypatch.setattr(api, "stream_audio", refused)
+    monkeypatch.setattr(stream_proxy, "stream_audio", refused)
     clock[0] += 300
     assert api_client.get("/stream", params={"url": PILLOWS}).status_code == 503
     assert len(calls) == 1
@@ -115,7 +115,7 @@ def test_other_upstream_4xx_is_relayed_and_never_marks_the_provider_down(api_cli
     async def refuses(url, *, range_header=None):
         raise streaming.UpstreamStatusError(code)
 
-    monkeypatch.setattr(api, "stream_audio", refuses)
+    monkeypatch.setattr(stream_proxy, "stream_audio", refuses)
     for link in (PILLOWS, PILLOWS, "https://pillows.su/f/def456"):
         r = api_client.get("/stream", params={"url": link})
         assert r.status_code == (424 if code in (401, 403) else code)
@@ -134,7 +134,7 @@ def test_non_media_bodies_never_mark_the_provider_down(api_client, monkeypatch, 
     client = httpx.AsyncClient(transport=httpx.MockTransport(
         lambda request: httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF-1.2")
     ))
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
     for link in (links[0], links[0], links[1]):
         assert api_client.get("/stream", params={"url": link}).status_code == 415
     assert host_health.down(provider) is None
@@ -152,7 +152,7 @@ RESOLVER_LINKS = [
 
 def _serve(monkeypatch, handler):
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
 
 
 @pytest.mark.parametrize(("provider", "links"), RESOLVER_LINKS)
@@ -193,7 +193,7 @@ def test_a_sniffed_non_media_body_never_marks_the_provider_down(api_client, monk
     async def serves(url, *, range_header=None):
         return PdfResponse()
 
-    monkeypatch.setattr(api, "stream_audio", serves)
+    monkeypatch.setattr(stream_proxy, "stream_audio", serves)
     for link in (PILLOWS, PILLOWS, "https://pillows.su/f/def456"):
         assert api_client.get("/stream", params={"url": link}).status_code == 415
     assert host_health.down("pillows") is None
@@ -208,7 +208,7 @@ def _stalls_after_headers(monkeypatch):
     async def serves(url, *, range_header=None):
         return Stalled()
 
-    monkeypatch.setattr(api, "stream_audio", serves)
+    monkeypatch.setattr(stream_proxy, "stream_audio", serves)
 
 
 def test_a_provider_that_stalls_after_its_headers_is_marked_down(api_client, monkeypatch):
@@ -227,7 +227,7 @@ def test_a_mid_file_range_counts_as_an_answer_without_a_sniff(api_client, monkey
     async def serves(url, *, range_header=None):
         return Middle()
 
-    monkeypatch.setattr(api, "stream_audio", serves)
+    monkeypatch.setattr(stream_proxy, "stream_audio", serves)
     monkeypatch.setattr(host_health, "record_success", lambda provider: recorded.append(provider))
     api_client.get("/stream", params={"url": PILLOWS}, headers={"Range": "bytes=1000-"})
     assert recorded == ["pillows"]
@@ -245,4 +245,4 @@ def test_hosts_endpoint(api_client):
 
 
 def test_stream_client_connect_timeout_is_short():
-    assert streaming._get_shared_client().timeout.connect == 10.0
+    assert streaming.get_shared_client().timeout.connect == 10.0

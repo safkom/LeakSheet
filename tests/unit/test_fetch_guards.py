@@ -125,7 +125,7 @@ async def test_concurrent_unknown_hosts_share_one_feed_refresh(monkeypatch):
     ("https://[::1]:8080/x", "https://[::1]:8080/x"),
 ])
 def test_only_the_schemes_own_default_port_is_dropped(url, expected):
-    assert fetcher._normalize_url(url) == expected
+    assert fetcher.normalize_url(url) == expected
 
 
 BASE_WITH_TABS = '<a href="#gid=1">A</a><a href="#gid=2">B</a>'

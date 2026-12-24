@@ -10,7 +10,7 @@ import time
 import httpx
 
 from leaksheet.config import USER_AGENT
-from leaksheet.parser import _Cell, extract_grid
+from leaksheet.parser import Cell, extract_grid
 
 logger = logging.getLogger(__name__)
 
@@ -69,8 +69,8 @@ def _pause(seconds: float) -> None:
     _backoff_until = time.monotonic() + seconds
 
 
-def _rows_by_gid(body: bytes, gids: set[str]) -> dict[str, list[list[_Cell]]]:
-    rows: dict[str, list[list[_Cell]]] = {}
+def _rows_by_gid(body: bytes, gids: set[str]) -> dict[str, list[list[Cell]]]:
+    rows: dict[str, list[list[Cell]]] = {}
     for sheet in json.loads(body).get("sheets") or []:
         gid = str((sheet.get("properties") or {}).get("sheetId"))
         if gid in gids:
@@ -146,7 +146,7 @@ async def fetch_tabs(
     *,
     timeout: float,  # NOSONAR(S7483)
     max_bytes: int,
-) -> dict[str, list[list[_Cell]]] | None:
+) -> dict[str, list[list[Cell]]] | None:
     key = api_key()
     if not key or not tabs or time.monotonic() < _backoff_until:
         return None

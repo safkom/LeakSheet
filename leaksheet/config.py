@@ -91,14 +91,14 @@ def _url_host(url: str) -> str | None:
 
 
 # See docs/decisions.md::config.py::curated_host_allowed
-def _image_host_allowed(url: str) -> bool:
-    if _is_allowed_domain(url, _IMAGE_ALLOWED_DOMAINS, _IMAGE_ALLOWED_PARENT_DOMAINS):
+def image_host_allowed(url: str) -> bool:
+    if is_allowed_domain(url, _IMAGE_ALLOWED_DOMAINS, _IMAGE_ALLOWED_PARENT_DOMAINS):
         return True
     host = _url_host(url)
     return host is not None and curated_host_allowed(host)
 
 
-def _is_allowed_domain(url: str, allowed: set[str], parent_domains: set[str] | None = None) -> bool:
+def is_allowed_domain(url: str, allowed: set[str], parent_domains: set[str] | None = None) -> bool:
     hostname = _url_host(url)
     if hostname is None:
         return False

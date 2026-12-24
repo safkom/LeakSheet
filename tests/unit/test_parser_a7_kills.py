@@ -6,7 +6,7 @@ import pytest
 from leaksheet.models import SourceRef
 from leaksheet.parser import (
     _add_stray_sources,
-    _Cell,
+    Cell,
     _is_contact_host,
     _link_key,
     _within_two_edits,
@@ -104,27 +104,27 @@ def _stray(row, col_map=None, sources=None):
 
 
 def test_stray_links_take_their_own_line_as_the_label():
-    cell = _Cell("Shots\nProof pic  \nsecond view", links=[X, Y], link_lines=[1, 2])
-    assert _stray([_Cell("Moon Tape"), cell]) == [SourceRef(label="Proof pic", url=X), SourceRef(label="second view", url=Y)]
+    cell = Cell("Shots\nProof pic  \nsecond view", links=[X, Y], link_lines=[1, 2])
+    assert _stray([Cell("Moon Tape"), cell]) == [SourceRef(label="Proof pic", url=X), SourceRef(label="second view", url=Y)]
 
 
 def test_a_stray_link_without_a_line_has_no_label():
-    cell = _Cell("Shots\nProof", links=[X, Y], link_lines=[0])
-    assert _stray([_Cell(), cell]) == [SourceRef(label="Shots", url=X), SourceRef(url=Y)]
+    cell = Cell("Shots\nProof", links=[X, Y], link_lines=[0])
+    assert _stray([Cell(), cell]) == [SourceRef(label="Shots", url=X), SourceRef(url=Y)]
 
 
 @pytest.mark.parametrize("lines", [[5], [2], [-1], []])
 def test_a_stray_link_with_a_line_out_of_range_has_no_label(lines):
-    assert _stray([_Cell(), _Cell("Shots\nProof", links=[X], link_lines=lines)]) == [SourceRef(url=X)]
+    assert _stray([Cell(), Cell("Shots\nProof", links=[X], link_lines=lines)]) == [SourceRef(url=X)]
 
 
 def test_a_stray_label_is_its_line_not_a_word():
-    cell = _Cell("Proof of leak\nmore", links=[X], link_lines=[0])
-    assert _stray([_Cell(), cell])[0].label == "Proof of leak"
+    cell = Cell("Proof of leak\nmore", links=[X], link_lines=[0])
+    assert _stray([Cell(), cell])[0].label == "Proof of leak"
 
 
 def test_stray_links_skip_claimed_columns_and_known_urls():
-    row = [_Cell("n", links=[Y], link_lines=[0]), _Cell("a", links=[X], link_lines=[0]), _Cell("b", links=[X], link_lines=[0])]
+    row = [Cell("n", links=[Y], link_lines=[0]), Cell("a", links=[X], link_lines=[0]), Cell("b", links=[X], link_lines=[0])]
     sources = _stray(row, {"name": 0}, [SourceRef(url=Y)])
     assert sources == [SourceRef(url=Y), SourceRef(label="a", url=X)]
 
@@ -135,7 +135,7 @@ def _join(*rows: str):
 
     era, index = Era(name="E"), {}
     for text in rows:
-        v = _parse_song_row([_Cell(text=text)], {"name": 0})
+        v = _parse_song_row([Cell(text=text)], {"name": 0})
         assert v is not None
         _add_version_to_era(era, v, index)
     _join_aliased_songs(era)
@@ -346,7 +346,7 @@ def test_a_prefix_splits_at_its_first_separator_only():
 
 def test_text_links_report_the_line_of_each_url_and_each_url_once():
     from leaksheet.parser import _text_links
-    cell = _Cell("see this and that\nhttps://x.example/a https://x.example/a")
+    cell = Cell("see this and that\nhttps://x.example/a https://x.example/a")
     assert _text_links(cell, []) == [("https://x.example/a", 1)]
 
 
@@ -373,7 +373,7 @@ def test_kept_copy_ignores_short_and_oversized_ids():
 
 def test_a_row_without_a_name_column_uses_the_second_cell_for_an_invisible_name():
     from leaksheet.parser import _parse_song_row
-    row = [_Cell("x"), _Cell("\u200e"), _Cell("04:11")]
+    row = [Cell("x"), Cell("\u200e"), Cell("04:11")]
     version = _parse_song_row(row, {"track_length": 2})
     assert version is not None and version.name == "???"
 

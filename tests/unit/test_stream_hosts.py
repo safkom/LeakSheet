@@ -3,11 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from leaksheet.api import (
-    _is_allowed_domain,
-    _media_kind_from_mime,
-    _parse_pixeldrain_metadata,
-)
+from leaksheet.config import is_allowed_domain
+from leaksheet.metadata import _media_kind_from_mime, _parse_pixeldrain_metadata
 from leaksheet.host_health import provider_for
 from leaksheet.streaming import (
     ALLOWED_STREAM_HOSTS,
@@ -45,7 +42,7 @@ class TestPillowsStreamResolution:
 
     def test_resolved_host_passes_the_stream_allowlist(self):
         resolved = resolve_stream_url("https://pillows.su/f/abc123")
-        assert _is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS)
+        assert is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS)
 
 
 class TestFrosteStreamResolution:
@@ -61,7 +58,7 @@ class TestFrosteStreamResolution:
 
     def test_resolved_host_passes_the_stream_allowlist(self):
         resolved = resolve_stream_url("https://music.froste.lol/song/deadbeef01")
-        assert _is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS)
+        assert is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS)
 
 
 class TestPixeldrainStreamResolution:
@@ -166,7 +163,7 @@ class TestImgurResolution:
 
     def test_resolved_host_is_allowlisted(self):
         resolved = resolve_stream_url("https://imgur.gg/f/002XdG5")
-        assert _is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS) is True
+        assert is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS) is True
 
     def test_mp4_container_is_playable(self):
         assert _is_audio_content_type("video/mp4") is True
@@ -227,14 +224,14 @@ def test_drive_query_forms_need_a_clean_http_url(link):
 
 
 def test_whole_string_validators_reject_a_trailing_newline():
-    from leaksheet import api, streaming
+    from leaksheet import covers, streaming
 
     assert streaming._GDRIVE_ID_RE.fullmatch("1AbC-x_9")
     assert not streaming._GDRIVE_ID_RE.fullmatch("1AbC-x_9\n")
     assert streaming._GDRIVE_USERCONTENT_RE.match("doc-0k.googleusercontent.com")
     assert not streaming._GDRIVE_USERCONTENT_RE.match("doc-0k.googleusercontent.com\n")
-    assert api._GOOGLE_RESIZABLE_HOST_RE.match("lh3.googleusercontent.com")
-    assert not api._GOOGLE_RESIZABLE_HOST_RE.match("lh3.googleusercontent.com\n")
+    assert covers._GOOGLE_RESIZABLE_HOST_RE.match("lh3.googleusercontent.com")
+    assert not covers._GOOGLE_RESIZABLE_HOST_RE.match("lh3.googleusercontent.com\n")
 
 
 def test_metadata_matches_in_any_case_too():
@@ -258,23 +255,23 @@ class TestStreamAllowlist:
 
     @pytest.mark.parametrize("host", sorted(ALLOWED_STREAM_HOSTS))
     def test_allowed_hosts_pass(self, host):
-        assert _is_allowed_domain(f"https://{host}/some/path", ALLOWED_STREAM_HOSTS) is True
+        assert is_allowed_domain(f"https://{host}/some/path", ALLOWED_STREAM_HOSTS) is True
 
     def test_evil_domain_rejected(self):
-        assert _is_allowed_domain("https://evil.com/x", ALLOWED_STREAM_HOSTS) is False
+        assert is_allowed_domain("https://evil.com/x", ALLOWED_STREAM_HOSTS) is False
 
     @pytest.mark.parametrize("url", ["", "file:///etc/hosts", "https:///path"])
     def test_a_url_without_a_hostname_is_rejected(self, url):
-        assert _is_allowed_domain(url, ALLOWED_STREAM_HOSTS) is False
-        assert _is_allowed_domain(url, ALLOWED_STREAM_HOSTS, {"google.com"}) is False
+        assert is_allowed_domain(url, ALLOWED_STREAM_HOSTS) is False
+        assert is_allowed_domain(url, ALLOWED_STREAM_HOSTS, {"google.com"}) is False
 
     def test_pixeldrain_lookalike_subdomain_rejected(self):
-        assert _is_allowed_domain(
+        assert is_allowed_domain(
             "https://pixeldrain.com.evil.com/u/x", ALLOWED_STREAM_HOSTS
         ) is False
 
     def test_gdrive_lookalike_subdomain_rejected(self):
-        assert _is_allowed_domain(
+        assert is_allowed_domain(
             "https://drive.google.com.evil.com/uc", ALLOWED_STREAM_HOSTS
         ) is False
 
@@ -326,7 +323,7 @@ def test_every_host_spelling_resolves_allowlisted_with_its_whole_id(prefix, path
         pytest.skip("froste has no www host")
     resolved = resolve_stream_url(prefix + path + suffix)
     assert resolved is not None
-    assert _is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS)
+    assert is_allowed_domain(resolved, ALLOWED_STREAM_HOSTS)
     assert file_id in resolved
 
 

@@ -1,12 +1,8 @@
 
 import pytest
 
-from leaksheet.api import (
-    _parse_if_none_match,
-    _plan_synthesized_range,
-    _RangePlan,
-    _slice_byte_stream,
-)
+from leaksheet.http_helpers import parse_if_none_match
+from leaksheet.stream_proxy import _plan_synthesized_range, _RangePlan, _slice_byte_stream
 
 
 @pytest.mark.parametrize(
@@ -63,9 +59,9 @@ class TestNormalizeUrlCacheKeys:
         ],
     )
     def test_variants_share_a_key(self, a, b):
-        from leaksheet.fetcher import _cache_key, _normalize_url
+        from leaksheet.fetcher import _cache_key, normalize_url
 
-        assert _cache_key(_normalize_url(a)) == _cache_key(_normalize_url(b))
+        assert _cache_key(normalize_url(a)) == _cache_key(normalize_url(b))
 
     @pytest.mark.parametrize(
         ("a", "b"),
@@ -76,15 +72,15 @@ class TestNormalizeUrlCacheKeys:
         ],
     )
     def test_distinct_resources_get_distinct_keys(self, a, b):
-        from leaksheet.fetcher import _cache_key, _normalize_url
+        from leaksheet.fetcher import _cache_key, normalize_url
 
-        assert _cache_key(_normalize_url(a)) != _cache_key(_normalize_url(b))
+        assert _cache_key(normalize_url(a)) != _cache_key(normalize_url(b))
 
     def test_an_invalid_port_is_a_url_error(self):
-        from leaksheet.fetcher import InvalidURLError, _normalize_url
+        from leaksheet.fetcher import InvalidURLError, normalize_url
 
         with pytest.raises(InvalidURLError):
-            _normalize_url("https://docs.google.com:99999/spreadsheets/d/ABC123/edit")
+            normalize_url("https://docs.google.com:99999/spreadsheets/d/ABC123/edit")
 
 
 @pytest.mark.parametrize(
@@ -105,7 +101,7 @@ class TestNormalizeUrlCacheKeys:
     ],
 )
 def test_parse_if_none_match(header_value: str, expected: str) -> None:
-    assert _parse_if_none_match(header_value) == expected
+    assert parse_if_none_match(header_value) == expected
 
 
 async def _chunks(*parts: bytes):
@@ -225,6 +221,6 @@ def test_infer_artist_name_aliases(title, expected):
     ],
 )
 def test_a_short_probe_is_sniffed_like_the_full_head(head, mime):
-    from leaksheet.api import _sniff_audio_format
+    from leaksheet.media_types import sniff_audio_format
 
-    assert _sniff_audio_format(head) == mime
+    assert sniff_audio_format(head) == mime

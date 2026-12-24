@@ -8,7 +8,7 @@ import logging
 import httpx
 import pytest
 
-import leaksheet.api as api
+from leaksheet import metadata
 
 PILLOWS_BLOB = (
     "FILE FORMAT INFO:CONTAINER: FLACCODEC: FLACDURATION: 210.5s"
@@ -55,7 +55,7 @@ class FakeClient:
 
 def _install(monkeypatch, resp):
     fake = FakeClient(resp)
-    monkeypatch.setattr(api, "_get_shared_client", lambda: fake)
+    monkeypatch.setattr(metadata, "get_shared_client", lambda: fake)
     return fake
 
 
@@ -133,17 +133,17 @@ class TestMetadataIsBounded:
         assert fake.timeout == httpx.Timeout(10.0, connect=5.0)
 
     def test_hanging_provider_is_503_and_not_an_error_log(self, api_client, monkeypatch, caplog):
-        monkeypatch.setattr(api, "_METADATA_DEADLINE_S", 0.05)
-        monkeypatch.setattr(api, "_get_shared_client", lambda: _HangingClient())
+        monkeypatch.setattr(metadata, "_METADATA_DEADLINE_S", 0.05)
+        monkeypatch.setattr(metadata, "get_shared_client", lambda: _HangingClient())
         with caplog.at_level(logging.INFO):
             r = api_client.get("/metadata", params={"url": "https://music.froste.lol/song/deadbeef"})
         assert r.status_code == 503
         assert not [rec for rec in caplog.records if rec.levelno >= logging.ERROR]
 
     def test_hanging_head_fallback_is_503(self, api_client, monkeypatch):
-        monkeypatch.setattr(api, "_METADATA_DEADLINE_S", 0.05)
+        monkeypatch.setattr(metadata, "_METADATA_DEADLINE_S", 0.05)
         monkeypatch.setattr(
-            api, "_get_shared_client", lambda: _HangingClient(FakeResp(text="", status=404))
+            metadata, "get_shared_client", lambda: _HangingClient(FakeResp(text="", status=404))
         )
         r = api_client.get("/metadata", params={"url": "https://pillows.su/f/abc"})
         assert r.status_code == 503

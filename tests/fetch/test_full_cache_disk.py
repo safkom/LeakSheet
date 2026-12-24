@@ -19,7 +19,7 @@ def _full(monkeypatch):
     def refuse(path, data):
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(fetcher, "_atomic_write_bytes", refuse)
+    monkeypatch.setattr(fetcher, "atomic_write_bytes", refuse)
 
 
 def _read_only(monkeypatch):
