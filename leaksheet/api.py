@@ -23,14 +23,13 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.datastructures import Headers
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from leaksheet.config import (
     ARTISTGRID_URL,
     USER_AGENT,
+    COMMIT,
     VERSION,
-    _IMAGE_ALLOWED_DOMAINS,  # noqa: F401
-    _IMAGE_ALLOWED_PARENT_DOMAINS,  # noqa: F401
     _image_host_allowed,
     _is_allowed_domain,
 )
@@ -84,8 +83,19 @@ from leaksheet.streaming import (
     _get_shared_client,
 )
 
-logging.basicConfig(format="%(levelname)s %(name)s pid=%(process)d %(message)s")
-logging.getLogger().setLevel(os.environ.get("LEAKSHEET_LOG_LEVEL", "INFO").upper())
+_LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s pid=%(process)d %(message)s"
+_CONTROL_CHARS = {c: f"\\x{c:02x}" for c in (*range(32), 127, 0x85, 0x2028, 0x2029)}
+
+
+class _OneLineFormatter(logging.Formatter):
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        return super().formatMessage(record).translate(_CONTROL_CHARS)
+
+
+_log_handler = logging.StreamHandler()
+_log_handler.setFormatter(_OneLineFormatter(_LOG_FORMAT))
+logging.basicConfig(handlers=[_log_handler])
+logging.getLogger().setLevel((os.environ.get("LEAKSHEET_LOG_LEVEL") or "INFO").upper())
 for _noisy in ("httpx", "httpcore", "uvicorn.access"):
     logging.getLogger(_noisy).setLevel(logging.WARNING)
 
@@ -132,6 +142,7 @@ def _sentry_options(dsn: str) -> dict:
     return {
         "dsn": dsn,
         "release": f"leaksheet-api@{VERSION}",
+        "dist": COMMIT,
         "enable_logs": True,
         "traces_sample_rate": 0.0,
         "send_default_pii": False,
@@ -485,15 +496,16 @@ async def _background_revalidate(url: str) -> None:
     _, age = await asyncio.to_thread(cached_state, url)
     if age is not None and age < DEFAULT_CACHE_TTL:
         return
+    timer = PhaseTimer()
     try:
-        artist, warm = await _parse_once(url, cache_ttl=0, use_cache=True, write_cache=True)
+        artist, warm = await _parse_once(url, cache_ttl=0, use_cache=True, write_cache=True, timer=timer)
         await asyncio.shield(warm)
         if artist._wire is None:
             _revalidate_backoff[key] = time.monotonic() + _REVALIDATE_BACKOFF_S
-        logger.info("Background revalidation complete: %s", url[:80])
+        logger.info("sheet_timing url=%s status=refresh %s", url[:80], timer.log_line())
     except Exception as e:
         _revalidate_backoff[key] = time.monotonic() + _REVALIDATE_BACKOFF_S
-        logger.warning("Background revalidation failed for %s: %s", url[:80], e)
+        logger.warning("Background revalidation failed for %s: %r %s", url[:80], e, timer.log_line())
         if isinstance(e, (SignedOutError, SourceGoneError)):
             try:
                 await asyncio.to_thread(drop_cached_entry, url)
@@ -538,6 +550,11 @@ class SheetRequest(BaseModel):
     artist_name: str | None = Field(None, max_length=300, description="Override inferred artist name")
     use_cache: bool = Field(True, description="Whether to use cached data")
     force_refresh: bool = Field(False, description="Force a fresh fetch, ignoring cache")
+
+    @field_validator("url", "artist_name", mode="before")
+    @classmethod
+    def _replace_lone_surrogates(cls, value: object) -> object:
+        return value.encode("utf-8", "replace").decode() if isinstance(value, str) else value
 
 
 def _sheet_headers(etag: str, status: str, timer: PhaseTimer | None = None) -> dict[str, str]:
@@ -627,7 +644,7 @@ async def parse_sheet(
     try:
         _normalize_url(req.url)
     except InvalidURLError as e:
-        raise HTTPException(status_code=400, detail=f"Invalid URL: {e}") from e
+        raise _sheet_http_error(req, e) from e
     if use_cache:
         cached = await _validated_304(req, request, bg) or await _cached_sheet(req, request, bg)
         if cached is not None:
@@ -724,6 +741,7 @@ def _sheet_http_error(req: SheetRequest, e: Exception) -> HTTPException:
     if isinstance(e, HTTPException):
         return e
     if isinstance(e, InvalidURLError):
+        logger.info("sheet link refused for %s: %s", req.url[:120], e)
         return HTTPException(status_code=400, detail=f"Invalid URL: {e}")
     if isinstance(e, AccessDeniedError):
         logger.info("sheet access denied for %s", req.url[:120])
@@ -732,6 +750,7 @@ def _sheet_http_error(req: SheetRequest, e: Exception) -> HTTPException:
             detail="This tracker is private or has been taken down.",
         )
     if isinstance(e, (httpx.InvalidURL, UnicodeError)):
+        logger.info("sheet link refused for %s: %r", req.url[:120], e)
         return HTTPException(status_code=400, detail="Invalid URL")
     if isinstance(e, TimeoutError):
         logger.warning("sheet parse exceeded %ss for %s", _PARSE_DEADLINE_S, req.url[:120])
@@ -745,7 +764,7 @@ def _sheet_http_error(req: SheetRequest, e: Exception) -> HTTPException:
     if isinstance(e, (ParseError, ValueError)):
         logger.warning("sheet parse error for %s: %s", req.url[:120], e)
         return HTTPException(status_code=422, detail="Could not parse this tracker.")
-    logger.error("Unhandled error during sheet parse: %s", e, exc_info=e)
+    logger.error("Unhandled error during the parse of %s: %r", req.url[:120], e, exc_info=e)
     return HTTPException(status_code=500, detail="Internal error")
 
 
@@ -988,20 +1007,25 @@ def _evict_image_cache() -> None:
     _trim_image_entries(originals, _IMAGE_ORIGINALS_MAX_BYTES)
 
 
-async def _cap_original(data: bytes, content_type: str) -> tuple[bytes, str]:
+async def _cap_original(data: bytes, content_type: str, source: str = "") -> tuple[bytes, str]:
     if not data:
         return data, content_type
     async with _resize_slot():
-        data, content_type = await asyncio.to_thread(
-            _resize_image_bytes, data, _IMAGE_SIZE_BUCKETS[-1], content_type
-        )
-    if len(data) > _IMAGE_ORIGINAL_MAX_BYTES:
-        logger.info("era original not stored: %d bytes after the cap", len(data))
-        return b"", ""
-    return data, content_type
+        for width in reversed(_IMAGE_SIZE_BUCKETS):
+            capped, capped_type = await asyncio.to_thread(
+                _resize_image_bytes, data, width, content_type, _IMAGE_ORIGINAL_MAX_BYTES
+            )
+            if len(capped) <= _IMAGE_ORIGINAL_MAX_BYTES:
+                return capped, capped_type
+            if capped is data:
+                break
+    logger.info("era original not stored: %d bytes from %r", len(data), source[:120])
+    return b"", ""
 
 
-def _resize_image_bytes(data: bytes, w: int, content_type: str) -> tuple[bytes, str]:
+def _resize_image_bytes(
+    data: bytes, w: int, content_type: str, max_bytes: int | None = None
+) -> tuple[bytes, str]:
     if len(data) > _IMAGE_RESIZE_INPUT_CAP:
         return data, content_type
 
@@ -1011,7 +1035,7 @@ def _resize_image_bytes(data: bytes, w: int, content_type: str) -> tuple[bytes, 
         img = Image.open(io.BytesIO(data))
         if img.width * img.height > _IMAGE_MAX_DECODE_PIXELS:
             return data, content_type
-        if img.width <= w:
+        if img.width <= w and (max_bytes is None or len(data) <= max_bytes):
             return data, content_type
         img.load()
     except Exception as exc:
@@ -1169,7 +1193,7 @@ class _EraArtWarm:
         full = _full_size_cover_url(url)
         got = await self._download(full)
         got = got if got[0] or full == url else await self._download(url)
-        return await _cap_original(*got)
+        return await _cap_original(*got, source=url)
 
     async def warm(self, era_name: str, url: str) -> None:
         fps = _Fingerprints()
@@ -1219,7 +1243,7 @@ async def _warm_era_art(artist, tracker_url: str) -> None:
 
 async def _store_slot_original(slot: str, data: bytes, ct: str) -> None:
     try:
-        orig, orig_ct = await _cap_original(data, ct)
+        orig, orig_ct = await _cap_original(data, ct, source=slot)
         key = _image_cache_key(slot, None)
         if orig and not await asyncio.to_thread(_read_image_cache, key):
             await asyncio.to_thread(_write_image_cache, key, orig, orig_ct, original=True)
@@ -1591,6 +1615,10 @@ async def _fetch_metadata(url: str, meta_url: str, provider: str) -> Response:
             result = await _pillows_stream_head_fallback(url) if provider == "pillows" else None
             if result is None:
                 gone = resp.status_code in (404, 410)
+                logger.log(
+                    logging.INFO if gone else logging.WARNING,
+                    "Metadata provider %s answered %d for %s", provider, resp.status_code, meta_url[:120],
+                )
                 raise HTTPException(
                     status_code=404 if gone else 503, detail=f"Provider returned {resp.status_code}"
                 )
@@ -1634,7 +1662,7 @@ _SEED_PAYLOAD = json.dumps([
 async def health() -> Response:
     """Liveness probe for the container HEALTHCHECK."""
     return Response(
-        content=json.dumps({"status": "ok", "version": VERSION}, separators=(",", ":")),
+        content=json.dumps({"status": "ok", "version": VERSION, "commit": COMMIT}, separators=(",", ":")),
         media_type=_MIME_JSON,
         headers={"Cache-Control": "no-store"},
     )
@@ -1895,7 +1923,6 @@ async def _open_stream(url: str, stream_url: str, provider: str | None, range_he
         _log_upstream_failure("Stream error", stream_url, e)
         await _record_stream_outcome(provider, url, e)
         raise HTTPException(status_code=503, detail=_UPSTREAM_ERROR) from e
-    await _record_stream_outcome(provider, url, None)
     return resp
 
 
@@ -2011,6 +2038,9 @@ async def proxy_stream(
     stream_url, provider = await _stream_target(url)
     range_header, range_start, is_suffix_range = _client_range(request.headers.get("range"))
     resp = await _open_stream(url, stream_url, provider, range_header)
+    sniffs = resp.status_code == 200 or (resp.status_code == 206 and range_start == 0 and not is_suffix_range)
+    if not sniffs:
+        await _record_stream_outcome(provider, url, None)
     refusal = await _refusal_response(resp)
     if refusal is not None:
         return refusal
@@ -2020,17 +2050,19 @@ async def proxy_stream(
     )
     total_size = _parse_content_length(resp.headers.get("content-length"))
     body = _UpstreamBody(resp)
-    if resp.status_code == 200 or (range_start == 0 and not is_suffix_range):
+    if sniffs:
         try:
             head = await body.sniff(url)
         except HTTPException:
             await _record_stream_outcome(provider, url, httpx.ReadError("no first chunk"))
             raise
+        await _record_stream_outcome(provider, url, None)
         sniffed = _sniff_audio_format(head[:_SNIFF_BYTES])
         if sniffed:
             ct = sniffed
         elif _is_non_media(head):
             await resp.aclose()
+            logger.warning("stream is not media: %s starts with %r", url[:120], head[:16])
             raise HTTPException(status_code=415, detail="Not an audio or video file")
 
     if resp.status_code == 206:

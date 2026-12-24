@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import fcntl
 import json
 import logging
 import time
-from contextlib import contextmanager
 from urllib.parse import urlparse
 
 import httpx
@@ -78,7 +78,7 @@ def _read() -> dict:
 
 
 # See docs/decisions.md::host_health.py::shared-state
-@contextmanager
+@contextlib.contextmanager
 def _locked_state():
     global _cache
     fetcher.CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -168,9 +168,8 @@ async def _answers(link: str) -> bool:
         return False
     try:
         async with asyncio.timeout(_PROBE_TIMEOUT_S):
-            resp = await stream_audio(stream_url, range_header="bytes=0-0")
-        if hasattr(resp, "aclose"):
-            await resp.aclose()
+            async with contextlib.aclosing(await stream_audio(stream_url, range_header="bytes=0-0")) as resp:
+                await anext(resp.aiter_bytes(), None)
         return True
     except UpstreamStatusError as e:
         return e.status_code < 500

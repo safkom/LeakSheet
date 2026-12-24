@@ -3,7 +3,10 @@
 name: leaksheet-dev
 services:
   api:
-    build: .
+    build:
+      context: .
+      args:
+        LEAKSHEET_COMMIT: "${LEAKSHEET_COMMIT:-dev}"
     image: leaksheet-api:latest
     restart: unless-stopped
     env_file:

@@ -1,7 +1,10 @@
 
 from __future__ import annotations
 
+import os
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -67,3 +70,30 @@ def test_deploy_refuses_a_rate_limit_without_trusted_hops(rate, hops, ok):
 def test_web_is_published_on_ipv4_only():
     web = COMPOSE.split("  web:", 1)[1]
     assert 'host_ip: "0.0.0.0"' in web.split("networks:", 1)[0]
+
+
+def test_the_deploy_bakes_the_commit_into_the_api_image():
+    build = (ROOT / "docker-compose.yml").read_text().split("  web:", 1)[0]
+    assert 'LEAKSHEET_COMMIT: "${LEAKSHEET_COMMIT:-dev}"' in build
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert "ARG LEAKSHEET_COMMIT=dev" in dockerfile
+    assert "ENV LEAKSHEET_COMMIT=$LEAKSHEET_COMMIT" in dockerfile
+    assert "LEAKSHEET_COMMIT=$(git rev-parse --short HEAD) docker compose build" in DEPLOY
+
+
+SETTINGS = sorted(set(re.findall(r"^#? ?([A-Z_]+)=", (ROOT / ".env.example").read_text(), re.MULTILINE)))
+
+
+@pytest.mark.parametrize("name", SETTINGS)
+def test_a_documented_setting_reaches_the_container(name):
+    assert name in COMPOSE, f"pass {name} in the environment block of ops/casaos/leaksheet.yml"
+    if f"${{{name}}}" in COMPOSE:
+        assert f'{name}="${{{name}:-}}"' in DEPLOY, f"export {name} in ops/deploy.sh, or its literal placeholder ships"
+
+
+def test_the_api_starts_when_every_setting_is_empty():
+    done = subprocess.run(
+        [sys.executable, "-c", "import leaksheet.api"],
+        cwd=ROOT, env=os.environ | dict.fromkeys(SETTINGS, ""), capture_output=True, text=True,
+    )
+    assert done.returncode == 0, done.stderr

@@ -1439,12 +1439,11 @@ parsed them 5 % faster than 3.11, which is inside run-to-run noise.
 | selectolax instead of lxml | only part of the 55 % in `extract_table` | 1.0 API break (2026-10); parity risk |
 
 Cold loads wait on Google, so the levers are the request plan and the data source (see
-fetcher.py::data-source), not the runtime. Move off 3.11 before its security support ends in
-2027-10 for the support window, not for speed. Revisit a port when `sheet_timing` shows parse
+fetcher.py::data-source), not the runtime. Revisit a port when `sheet_timing` shows parse
 above half of cold time, or the Python runtime itself becomes the operational problem.
 Research: `docs/reviews/2026-10-16/` (local, untracked).
 
-## fetcher.py::data-source — htmlview stays; Sheets API v4 is the candidate (ADR, proposed)
+## fetcher.py::data-source — Sheets API v4 for content tabs, htmlview for covers (ADR, adopted)
 
 Measured 2026-10-16 on three public workbooks, per path, against the htmlview HTML:
 
@@ -1461,10 +1460,10 @@ XLSX is rejected: too large, refused by download-disabled sheets, and it drops l
 is the fastest and richest path for cell data, but it cannot see covers. It needs an API key
 (anonymous calls get 403) with quotas of 300 reads/min per project and 60 per user, no daily
 cap. Mirror domains (yetracker.net, `*tracker.net`) are not Google URLs, so the API cannot read
-them. The decision is to keep htmlview, and prototype a hybrid behind the existing cell
+them. The decision is a hybrid behind the existing cell
 model: the API for every tab's cells and links, htmlview only for tabs that carry covers. That
-cuts a cold load from 8-16 Google page fetches to one API call plus one or two pages. Adopt it
-only if the hybrid's output matches htmlview on the accuracy labels and the yetracker diff.
+cuts a cold load from 8-16 Google page fetches to one API call plus one or two pages. `sheets_api.py`
+has run it since 2026-10; any API failure falls back to htmlview.
 
 ## fetcher.py::cache-entry-locks — files shared by three workers
 
@@ -1733,8 +1732,9 @@ them took 142 MB of that. Variants stay under `_IMAGE_CACHE_MAX_BYTES`; original
 oldest first, past `_IMAGE_ORIGINALS_MAX_BYTES` (2 GB, so images are bounded at 2.2 GB). The limit was
 600 MB until `prewarm.py::claim_due`: 150 trackers hold about 1.2 GB of originals (7.7 MB each over a
 sample of 8), and a smaller budget would evict the covers of the trackers in use.
-Originals are capped to 1600 px and 3 MB (`_IMAGE_ORIGINAL_MAX_BYTES`); larger images are not stored and the
-cover already cached stays. 1600 px is the widest bucket the app requests (Now Playing), before they are
+Originals are capped to 1600 px and 3 MB (`_IMAGE_ORIGINAL_MAX_BYTES`); a heavier image is
+re-encoded, then narrowed bucket by bucket until it fits, because a dropped cover was downloaded and
+dropped again on every refresh. 1600 px is the widest bucket the app requests (Now Playing), before they are
 stored, so a sheet of huge images cannot fill the budget; the cap is applied before the re-warm
 comparison so an unchanged picture stays byte-equal. An original expires like any entry: after
 `_IMAGE_CACHE_TTL` (7 days) `_read_image_cache` misses it, and the eviction scan deletes it. One written
@@ -2033,8 +2033,8 @@ only if no worker rewrote it since the scan stat it.
 A resize returns the input when the image already fits (a header-only check, cheap enough
 for the event loop), is too large to decode safely, or does not decode; the last case logs,
 because a systematically undecodable source would otherwise be invisible. `_cap_original`
-returns empty bytes when an original is still over its size limit, and callers then keep
-the cover already stored.
+returns empty bytes only for an original over its size limit that cannot be decoded, and
+callers then keep the cover already stored.
 
 ## api.py::_image_base_headers — cover responses are readable and inert
 
@@ -2143,6 +2143,11 @@ A host that answered counts, whatever it answered. Our own pool being saturated 
 nothing, since the host was never asked; no connection at all means the host is
 unreachable; a bug of ours says nothing about the host. A provider known to be down is
 refused at once until a retry is due (`host_health.py`).
+
+A 200, or a 206 from byte 0, counts as a success only once its first bytes arrive, because a host that
+sends headers and then stalls used to mark itself up on every attempt. A mid-file range is not sniffed, so
+its headers are the verdict. `host_health.py::_answers` reads one chunk for the same reason: a probe that
+trusted headers would undo the failure 60 seconds later.
 
 ## api.py::_open_stream — failures a client can act on
 
@@ -2800,6 +2805,11 @@ The `Collaboration with X` / `exec. prod. X` prefix every such era shares names 
 ignores it. The two scoring helpers run once per era key for every unmatched row, which is millions of calls
 on a big tracker over heavily repeating keys, so they are cached.
 
+Above `_MAX_FUZZY_ERAS` (500) distinct eras only exact names match, because each unmatched row compares
+against every era. The largest saved tracker has 88. `_MAX_ALIAS_PIECES` (10) bounds
+`_rejoin_split_aliases` in the same way: a real alias was split into at most 4 pieces, and 800 aliases in
+one cell took 25 seconds without the limit.
+
 ## parser.py::_register_era_keys — comma and slash aliases
 
 An era name with a comma (`Glass Hour, Neon City`) is one alias, not two. Slash parts go to the fallback
@@ -2906,6 +2916,10 @@ A version without a number is placed by its file date, then its leak date, then 
 version numbers of neighbouring versions, file dates are out of order 2% of the time and leak dates 34%:
 early demos often leak last. So the leak date only orders versions inside one era.
 
+`read_date` takes `3/14/20` and `3-14-20` as month first: in 855 cached tabs the second number was above 12
+in 2,324 dashed dates and the first number in one. Two digits below 70 are 20xx. A first number above 12
+leaves only the year.
+
 ## evolution.py::_with_demos_in_song_order — a demo's own number beats its date
 
 "Demo 1" and "Demo 2" have no version number, so dates place them. Trackers often date only some demos,
@@ -2947,3 +2961,14 @@ leak would shift the order of every later version and none of them would match.
 CVE-2026-137940 is a crash in Pillow's `ImageMath` integer division. Every release up to 13.0.0 has it, so no
 update clears it, and a job that is always red hides the next real finding. The API never uses `ImageMath`, and
 `tests/unit/test_audit_skip.py` fails if that changes. Drop `--ignore-vuln` when Pillow 13.1.0 is locked.
+
+## fetcher.py::_survives_a_full_disk — a full cache disk costs speed, not the answer
+
+The parse is already in memory when the cache write fails, so the request is served and the failure is
+logged with the tracker. The wrapper covers all of `_route_gid`, because a read-only disk refuses the unlink
+there as well. The server's disk was full for half an hour on 2026-12-19.
+
+## api.py::_OneLineFormatter — a request cannot write its own log line
+
+URLs from requests go into the log. A line break in one would start a line that looks like the API's own,
+so control characters are escaped in the message. Tracebacks are added afterwards and keep their lines.

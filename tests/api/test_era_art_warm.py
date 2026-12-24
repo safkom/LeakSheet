@@ -628,3 +628,47 @@ class TestTitleArt:
         era = self._finalized("Unwarmed")
         assert era.art_url.startswith("leaksheet:art/v2/")
         assert era.title_art_url is None
+
+
+def _noisy_png(width: int, mode: str) -> bytes:
+    import random
+
+    pixels = random.Random(7).randbytes(width * width * len(mode))
+    buf = io.BytesIO()
+    Image.frombytes(mode, (width, width), pixels).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(("mode", "width"), [("RGB", 1100), ("RGBA", 1280), ("RGBA", 1000)])
+async def test_a_cover_over_the_byte_cap_is_shrunk_instead_of_dropped(mode, width):
+    heavy = _noisy_png(width, mode)
+    assert len(heavy) > api._IMAGE_ORIGINAL_MAX_BYTES
+    data, content_type = await api._cap_original(heavy, "image/png")
+    assert 0 < len(data) <= api._IMAGE_ORIGINAL_MAX_BYTES
+    assert content_type == ("image/jpeg" if mode == "RGB" else "image/png")
+
+
+async def test_a_heavy_image_that_cannot_be_decoded_is_still_dropped():
+    junk = b"\x89PNG\r\n\x1a\n" + b"\0" * (api._IMAGE_ORIGINAL_MAX_BYTES + 1)
+    assert await api._cap_original(junk, "image/png") == (b"", "")
+
+
+async def test_a_narrow_photo_keeps_its_width_when_only_its_bytes_are_too_many():
+    data, _ = await api._cap_original(_noisy_png(1100, "RGB"), "image/png")
+    with Image.open(io.BytesIO(data)) as img:
+        assert img.width == 1100
+
+
+@pytest.mark.parametrize(("transparent", "stored_as"), [(True, "image/png"), (False, "image/jpeg")])
+def test_a_palette_cover_keeps_its_transparency(transparent, stored_as):
+    img = Image.new("P", (400, 400))
+    img.putpalette([200, 30, 30, 30, 200, 30] + [0] * 762)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", **({"transparency": 0} if transparent else {}))
+    data, content_type = api._resize_image_bytes(buf.getvalue(), 100, "image/png")
+    assert content_type == stored_as
+    with Image.open(io.BytesIO(data)) as small:
+        assert small.width == 100
+        pixel = small.convert("RGBA").getpixel((50, 50))
+    assert (pixel[3] == 0) is transparent
+    assert transparent or pixel[0] > 150

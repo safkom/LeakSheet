@@ -11,6 +11,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-cache
 
 COPY leaksheet ./leaksheet
+ARG LEAKSHEET_COMMIT=dev
+ENV LEAKSHEET_COMMIT=$LEAKSHEET_COMMIT
 
 # The venv uv builds, so `gunicorn` and `python` below resolve to it.
 ENV PATH="/app/.venv/bin:$PATH"

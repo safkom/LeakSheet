@@ -16,11 +16,18 @@ deploy() {
       docker tag "$image:latest" "$image:previous" 2>/dev/null || true
     done
   fi
-  docker compose build -q api web
+  LEAKSHEET_COMMIT=$(git rev-parse --short HEAD) docker compose build -q api web
   set -a; [ -f .env ] && . ./.env; set +a
   export LEAKSHEET_TRUSTED_PROXY_HOPS="${LEAKSHEET_TRUSTED_PROXY_HOPS:-}" \
          LEAKSHEET_RATE_LIMIT_PER_MIN="${LEAKSHEET_RATE_LIMIT_PER_MIN:-}" SENTRY_DSN="${SENTRY_DSN:-}" \
-         LEAKSHEET_GOOGLE_API_KEY="${LEAKSHEET_GOOGLE_API_KEY:-}"
+         LEAKSHEET_GOOGLE_API_KEY="${LEAKSHEET_GOOGLE_API_KEY:-}" \
+         LEAKSHEET_ADMIN_TOKEN="${LEAKSHEET_ADMIN_TOKEN:-}" \
+         LEAKSHEET_EXTRA_SHEET_HOSTS="${LEAKSHEET_EXTRA_SHEET_HOSTS:-}" \
+         LEAKSHEET_LOG_LEVEL="${LEAKSHEET_LOG_LEVEL:-}" \
+         LEAKSHEET_SHEET_CACHE_MAX_BYTES="${LEAKSHEET_SHEET_CACHE_MAX_BYTES:-}" \
+         LEAKSHEET_GID_FETCH_CONCURRENCY="${LEAKSHEET_GID_FETCH_CONCURRENCY:-}" \
+         LEAKSHEET_HUB_LOAD_CONCURRENCY="${LEAKSHEET_HUB_LOAD_CONCURRENCY:-}" \
+         LEAKSHEET_IMAGE_RESIZE_CONCURRENCY="${LEAKSHEET_IMAGE_RESIZE_CONCURRENCY:-}"
   sh ops/check-env.sh
   python3 -c 'import os, sys; sys.stdout.write(os.path.expandvars(open(sys.argv[1]).read()))' \
     ops/casaos/leaksheet.yml |

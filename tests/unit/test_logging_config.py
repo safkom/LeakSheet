@@ -87,3 +87,29 @@ def test_a_real_error_event_never_carries_the_key(monkeypatch):
     client.flush()
     assert sent, "the event was not captured"
     assert not any(_KEY.encode() in body for body in sent)
+
+
+def _line(message: str, exc_info=None) -> str:
+    record = logging.LogRecord("leaksheet.api", logging.WARNING, __file__, 1, message, None, exc_info)
+    return leaksheet.api._OneLineFormatter(leaksheet.api._LOG_FORMAT).format(record)
+
+
+def test_a_log_line_starts_with_its_time():
+    import re
+
+    assert re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} WARNING leaksheet\.api pid=\d+ slow$", _line("slow"))
+
+
+def test_a_request_value_cannot_forge_a_log_line():
+    forged = _line("sheet refused for https://x/\nERROR leaksheet.api pid=1 disk gone\r\x1b[31m")
+    assert len(forged.splitlines()) == 1
+    assert "\x1b" not in forged
+
+
+def test_a_traceback_keeps_its_lines():
+    import sys
+
+    try:
+        raise RuntimeError("boom")
+    except RuntimeError:
+        assert "\nTraceback (most recent call last):\n" in _line("failed", sys.exc_info())
