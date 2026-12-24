@@ -23,7 +23,7 @@ _NON_MEDIA_SIGNATURES = (b"%PDF", b"PK\x03\x04", b"\x89PNG", b"\xff\xd8\xff", b"
 _NON_MEDIA_MIMES = frozenset({
     "application/zip", "application/x-zip-compressed", "application/x-7z-compressed",
     "application/vnd.rar", "application/x-rar-compressed", "application/x-rar",
-    "application/gzip", "application/x-gzip", "application/x-tar", "application/pdf", "text/plain",
+    "application/gzip", "application/x-gzip", "application/x-tar", "application/pdf", "application/rtf", "text/plain",
 })
 
 
