@@ -103,6 +103,66 @@ class TestMetadataEndpoint:
         assert r.status_code == 503
 
 
+class _HeadClient(FakeClient):
+    def __init__(self, resp, head):
+        super().__init__(resp)
+        self.head_answer = head
+
+    async def head(self, url, headers=None, timeout=None, follow_redirects=None):
+        if isinstance(self.head_answer, Exception):
+            raise self.head_answer
+        return self.head_answer
+
+
+class _Head:
+    def __init__(self, status, content_type=None):
+        self.status_code = status
+        self.headers = {"content-type": content_type} if content_type else {}
+
+
+class TestFilesThatCannotPlay:
+    PILLOWS = "https://pillows.su/f/abc"
+
+    def _ask(self, api_client, monkeypatch, client, url):
+        monkeypatch.setattr(metadata, "get_shared_client", lambda: client)
+        return api_client.get("/metadata", params={"url": url})
+
+    @pytest.mark.parametrize("mime", ["application/zip", "application/zip; charset=binary"])
+    def test_a_zip_on_pillows_is_not_media(self, api_client, monkeypatch, mime):
+        client = _HeadClient(FakeResp(status=404), _Head(200, mime))
+        r = self._ask(api_client, monkeypatch, client, self.PILLOWS)
+        assert (r.status_code, r.json()["media_kind"], r.json()["mime_type"]) == (200, "not_media", "application/zip")
+
+    @pytest.mark.parametrize(("url", "body"), [
+        ("https://imgur.gg/f/abc", {"type": "application/x-7z-compressed"}),
+        ("https://pixeldrain.com/u/abc", {"mime_type": "application/pdf"}),
+    ])
+    def test_other_hosts_name_the_type_too(self, api_client, monkeypatch, url, body):
+        r = self._ask(api_client, monkeypatch, FakeClient(FakeResp(json_data=body)), url)
+        assert r.json()["media_kind"] == "not_media"
+
+    @pytest.mark.parametrize("status", [404, 410])
+    @pytest.mark.parametrize("head", [404, 410])
+    def test_a_pillows_file_missing_on_both_checks_is_gone(self, api_client, monkeypatch, status, head):
+        r = self._ask(api_client, monkeypatch, _HeadClient(FakeResp(status=status), _Head(head)), self.PILLOWS)
+        assert r.status_code == 410
+
+    @pytest.mark.parametrize("head", [_Head(500), _Head(403), httpx.ConnectError("down")])
+    def test_missing_info_alone_never_means_gone(self, api_client, monkeypatch, head):
+        r = self._ask(api_client, monkeypatch, _HeadClient(FakeResp(status=404), head), self.PILLOWS)
+        assert r.status_code == 404
+
+    def test_a_provider_error_never_means_gone(self, api_client, monkeypatch):
+        r = self._ask(api_client, monkeypatch, _HeadClient(FakeResp(status=500), _Head(404)), self.PILLOWS)
+        assert r.status_code == 503
+
+    @pytest.mark.parametrize("url", ["https://imgur.gg/f/abc", "https://pixeldrain.com/u/abc"])
+    @pytest.mark.parametrize("status", [404, 410])
+    def test_a_deleted_file_on_a_host_with_file_info_is_gone(self, api_client, monkeypatch, url, status):
+        r = self._ask(api_client, monkeypatch, FakeClient(FakeResp(status=status)), url)
+        assert r.status_code == 410
+
+
 class _HangingClient:
     def __init__(self, get_resp=None):
         self.get_resp = get_resp

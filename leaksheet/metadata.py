@@ -11,6 +11,7 @@ from fastapi.responses import Response
 
 from leaksheet.config import USER_AGENT
 from leaksheet.http_helpers import ascii_int, CC_METADATA, log_upstream_failure, MIME_JSON
+from leaksheet.media_types import is_non_media_mime
 from leaksheet.streaming import (
     get_shared_client,
     get_capped,
@@ -67,7 +68,7 @@ def _media_kind_from_mime(mime: str | None) -> str:
         return "video"
     if m.startswith("audio/"):
         return "audio"
-    return "unknown"
+    return "not_media" if is_non_media_mime(m) else "unknown"
 
 
 def _derive_media_kind(container: str | None, codec: str | None) -> str:
@@ -150,7 +151,11 @@ def _parse_pixeldrain_metadata(data: dict) -> dict:
     return result
 
 
-async def _pillows_stream_head_fallback(file_url: str) -> dict | None:
+_GONE = (404, 410)
+_FILE_INFO_PROVIDERS = frozenset({"imgur", "pixeldrain"})
+
+
+async def _pillows_stream_head_fallback(file_url: str) -> dict | int | None:
     stream_url = resolve_stream_url(file_url)
     if not stream_url:
         return None
@@ -163,7 +168,7 @@ async def _pillows_stream_head_fallback(file_url: str) -> dict | None:
             timeout=_METADATA_TIMEOUT,
         )
         if resp.status_code != 200:
-            return None
+            return resp.status_code
         mime = resp.headers.get("content-type")
         result: dict = {
             "provider": "pillows",
@@ -219,21 +224,23 @@ async def _fetch_metadata(url: str, meta_url: str, provider: str) -> Response:
             result = _parse_metadata(provider, resp, meta_url)
         else:
             result = await _pillows_stream_head_fallback(url) if provider == "pillows" else None
-            if result is None:
-                gone = resp.status_code in (404, 410)
+            if not isinstance(result, dict):
+                gone = resp.status_code in _GONE
                 logger.log(
                     logging.INFO if gone else logging.WARNING,
                     "Metadata provider %s answered %d for %s", provider, resp.status_code, meta_url[:120],
                 )
+                deleted = gone and (provider in _FILE_INFO_PROVIDERS or result in _GONE)
                 raise HTTPException(
-                    status_code=404 if gone else 503, detail=f"Provider returned {resp.status_code}"
+                    status_code=410 if deleted else 404 if gone else 503,
+                    detail=f"Provider returned {resp.status_code}",
                 )
         payload = json.dumps(result)
         _metadata_cache.set(meta_url, payload)
         return _metadata_response(payload, "miss")
 
 
-@router.get("/metadata", responses={404: {"description": "Not Found"}, 503: {"description": "Service Unavailable"}})
+@router.get("/metadata", responses={404: {"description": "Not Found"}, 410: {"description": "Gone"}, 503: {"description": "Service Unavailable"}})
 async def proxy_metadata(
     url: str = Query(..., description="Original file-sharing link"),
 ):
