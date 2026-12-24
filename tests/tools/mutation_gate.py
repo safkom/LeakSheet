@@ -30,7 +30,10 @@ def scores(mutants_dir: Path = MUTANTS) -> dict[str, dict]:
 
 
 def regressions(current: dict[str, dict], baseline: dict[str, dict]) -> list[str]:
-    lines = []
+    lines = [
+        f"{module}: no baseline, so nothing guards its score; run --update after a clean full run"
+        for module in sorted(current.keys() - baseline.keys())
+    ]
     for module, base in sorted(baseline.items()):
         now = current.get(module)
         if now is None:
