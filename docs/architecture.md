@@ -9,7 +9,7 @@ and the source layout are in [AGENTS.md](../AGENTS.md), endpoints in the
 
 ```mermaid
 flowchart LR
-    apps["iOS / macOS / tvOS apps"] -->|HTTPS sheets.safko.eu| cf["Cloudflare edge<br/>WAF, rate limit on /api/sheet,<br/>cache rule for image-proxy, metadata, trackers"]
+    apps["iOS / macOS apps"] -->|HTTPS sheets.safko.eu| cf["Cloudflare edge<br/>WAF, rate limit on /api/sheet,<br/>cache rule for image-proxy, metadata, trackers"]
     cf --> tunnel["cloudflared tunnel"]
     tunnel --> web["leaksheet-web<br/>nginx: strips /api, access log"]
     web --> api["leaksheet-api<br/>gunicorn, 3 UvicornWorker processes"]
@@ -26,7 +26,7 @@ flowchart LR
 
 | Component | Where it runs | Notes |
 |---|---|---|
-| Apps | `LeakSheet-iOS/` | One Xcode project; `Shared/` is compiled into all three targets. |
+| Apps | `LeakSheet-iOS/` | One Xcode project; `Shared/` holds what iOS and macOS have in common. |
 | Cloudflare | `safko.eu` zone | Only `/api/image-proxy`, `/api/metadata` and `/api/trackers` are edge-cached; `/sheet` is POST and `/stream` must not be cached. |
 | cloudflared | Separate container on the host | Token-mode tunnel; ingress rules live in the Cloudflare dashboard. |
 | nginx | `leaksheet-web` (`web/nginx.conf`) | No HTML; unknown paths 404. Logs `rt`, `urt` and the CF-Ray per request. |
@@ -81,12 +81,8 @@ pixeldrain). `/image-proxy` resizes and caches covers from allowlisted image hos
 - **Deploy:** run `ops/deploy.sh` on the server. It resets the checkout to `origin/main`,
   builds both images, renders `ops/casaos/leaksheet.yml` with `~/LeakSheet/.env`, and
   restarts the CasaOS app. Never `docker compose up` in the checkout.
-- **Rollback:** a deploy of a new commit first tags the running images `:previous`. To go
-  back, on the server: `docker tag leaksheet-api:previous leaksheet-api:latest`, the same
-  for `leaksheet-web`, then
-  `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /var/lib/casaos/apps:/var/lib/casaos/apps -w /var/lib/casaos/apps/leaksheet docker:cli compose up -d --force-recreate`.
-  The checkout stays on the new commit, so the next `ops/deploy.sh` rebuilds it: fix or
-  revert `main` first.
+- **Rollback:** no old images are kept (owner's decision). Revert the change on `main`, wait for the
+  GitHub mirror, and run `ops/deploy.sh` again: it rebuilds both images.
 - **Timeouts:** gunicorn 90 s < nginx 120 s < Cloudflare 125 s, so a wedged worker is
   recycled before either proxy gives up.
 - **Signals:**
