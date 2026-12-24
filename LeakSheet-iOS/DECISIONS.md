@@ -1436,3 +1436,8 @@ Favourites and listening history treated any read error as "no file yet", and th
 the real file. iOS can start the app before the first unlock after a restart, when the file is still
 locked. A failed read now blocks saving. The next time the app becomes active it reads again, and only a
 second failure moves the file aside, so new plays and favourites can be saved.
+
+## SongInfoSections.swift::evidenceImage — the picture is an overlay
+
+An aspect-fill image reports its own width, so a wide screenshot made the whole song sheet wider than
+the screen. A clear frame sets the size and the picture fills it as an overlay.

@@ -313,18 +313,20 @@ struct EvidenceSection: View {
         Button {
             onOpenLink(url)
         } label: {
-            Group {
-                if let proxied = APIClient.shared.imageProxyURL(for: url.absoluteString, width: 640) {
-                    CachedImage(url: proxied, maxPixelSize: 640) {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 200)
+                .overlay {
+                    if let proxied = APIClient.shared.imageProxyURL(for: url.absoluteString, width: 640) {
+                        CachedImage(url: proxied, maxPixelSize: 640) {
+                            ArtworkPlaceholder(cornerRadius: 8)
+                        }
+                    } else {
                         ArtworkPlaceholder(cornerRadius: 8)
                     }
-                } else {
-                    ArtworkPlaceholder(cornerRadius: 8)
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 200)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Evidence image")
