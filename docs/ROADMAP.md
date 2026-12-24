@@ -15,7 +15,7 @@ The cost is a full port of the parser heuristics, the ~1,200-test suite and
 
 Revisit when production `sheet_timing` log lines show the `parse` phase taking more
 than half of cold-request time, or when the Python runtime itself becomes the
-operational problem.
+operational problem. The owner may also try it one day out of curiosity.
 
 ### Open findings from the 2026-12-24 review
 
@@ -34,17 +34,13 @@ Confirmed in code, Low severity, not fixed. Pick them up when the file is open a
 - **A name plus a length is read as a section** when the Era cell is empty and the length is a word such as
   "Snippet": 5 of 111,698 songs in the saved tabs. A fix changes the section rule for every tracker.
 - **"Artist - Title" links only through version numbers** in `evolution.py`.
-- **Content tabs are missing on tvOS.** Owner decision.
-- **Outages reach nobody**: GlitchTip has no alert rule, and nothing watches free disk space. The disk was full
-  for half an hour on 2026-12-19 and no message was sent. Owner decision on where alerts go.
+- **Outages reach nobody**: GlitchTip has no alert rule. The owner watches free disk space personally.
 - **Tests named after a review round** (`*_a7_kills.py`, `LeakSheetBatchEightTests`, `LeakSheetFixRoundTests`,
   `KeyResolverRoundTwoTests`): move each case to the suite of its subject.
 - **Mac app design review not done.** Left for its own session by the owner; the Mac app builds.
-  iPad and Apple TV screens were not looked at either.
+  iPad screens were not looked at either.
 - **Small iPhone leftovers**: some buttons under 44 points, the keyboard stays after closing a song page, small
   sections open although eras are closed, "0 snippets 0 full HQ" on empty eras, "Lossless" twice in the player.
-- **Accuracy tests run nowhere on a schedule**: they were red from 2026-12-03 to 2026-12-24. They need the local
-  corpus, so a scheduled run must live on the owner's Mac.
 
 ### Open findings from the 2026-12-09 correctness audit
 

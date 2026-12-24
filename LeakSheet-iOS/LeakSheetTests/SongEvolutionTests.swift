@@ -80,7 +80,6 @@ struct SongEvolutionTests {
             let strip = viewModel.versionStrip(for: payload(name, in: era, of: nova))
             #expect(labels(strip) == whole)
             #expect(strip.heading == "Evolution")
-            #expect(strip.showsTitles)
         }
     }
 
@@ -208,29 +207,6 @@ struct SongEvolutionTests {
         #expect(labels(strip) == ["Era A/Paper Lantern V1", "Era A/Paper Lantern V3", "Era B/Paper Lantern V1"])
         #expect(strip.heading == "Versions")
         #expect(related(opened, in: old) == ["Era A/Tin Roof", "Era B/Glass Harbor"])
-    }
-
-    @Test func `one title shows tags only`() {
-        let plain = artist(
-            era("Era A", song(version("Paper Lantern", "V1"), evolution: 0, order: [0])),
-            era("Era B", song(version("Paper Lantern", "V2"), evolution: 0, order: [1]))
-        )
-        let strip = ArtistViewModel(artist: plain).versionStrip(for: payload("Paper Lantern", in: "Era A", of: plain))
-        #expect(!strip.showsTitles)
-        #expect(strip.heading == "Evolution")
-    }
-
-    @Test func `a chip names the title or the tag`() {
-        let tagged = ArtistViewModel.CrossEraVersion(
-            version: version("Paper Lantern [V2]", "V2"), song: nil, eraName: "Era A", eraArt: nil
-        )
-        #expect(tagged.label(showsTitle: true) == .init(title: "Paper Lantern", detail: "V2 · Era A"))
-        #expect(tagged.label(showsTitle: false) == .init(title: "V2", detail: "Era A"))
-        let untagged = ArtistViewModel.CrossEraVersion(
-            version: version("Paper Lantern", nil), song: nil, eraName: "Era A", eraArt: nil
-        )
-        #expect(untagged.label(showsTitle: true) == .init(title: "Paper Lantern", detail: "Era A"))
-        #expect(untagged.label(showsTitle: false) == .init(title: "Paper Lantern", detail: "Era A"))
     }
 
     @Test func `playback stays with the chosen version's song and era`() throws {

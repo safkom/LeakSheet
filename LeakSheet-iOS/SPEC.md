@@ -1,39 +1,39 @@
 # LeakSheet Apple apps — Specification
 
 > Reference spec for the maintained native clients.
-> Targets: SwiftUI, iOS 27 / macOS 27 / tvOS 27, Swift 6, Liquid Glass design language.
+> Targets: SwiftUI, iOS 27 / macOS 27, Swift 6, Liquid Glass design language.
 
 ---
 
 ## Platform matrix
 
-One Xcode project, two app targets. `Shared/` (models, services, view models,
-platform-neutral views) belongs to both; each platform owns its own view tree.
+One Xcode project, one app target for both platforms. `Shared/` holds models,
+services, view models and platform-neutral views; each platform owns its own view tree.
 
-| | iOS | macOS | tvOS |
-|---|---|---|---|
-| Target | `LeakSheet` | `LeakSheet` | `LeakSheetTV` |
-| Shell | `NavigationStack` | `NavigationSplitView`, selection-driven detail | sidebar `TabView` |
-| Era browsing | accordion (`EraCardView`) | `LazyVGrid` of covers, drill-in | accordion |
-| Song list | flattened `LazyVStack` | `List(selection:)` | focus list |
-| Player bar | `safeAreaBar` | `safeAreaBar` (window bottom) | `safeAreaBar` |
-| Song actions | swipe + context menu | hover controls, double-click, right-click | detail screen |
-| Details | sheet | `.inspector` tab | detail screen |
-| Refresh | `.refreshable` | ⌘R | toolbar button |
-| Queue | sheet | `.inspector` tab (⌥⌘Q) | full-screen |
-| Now Playing | sheet | separate `Window` (⇧⌘0) | full-screen |
-| Settings | sheet | `Settings` scene (⌘,) | sidebar tab |
-| Appearance | system | system | system |
-| Web links | `SFSafariViewController` | `NSWorkspace` | QR code |
-| Embeds | `WKWebView` | `WKWebView` (AppKit) | QR code — no WebKit on tvOS |
-| Video | `AVPlayerLayer` + `AVPlayerViewController` | AVKit `VideoPlayer` | AVKit `VideoPlayer` |
-| Audio session | `AVAudioSession` | none (CoreAudio) | `AVAudioSession` |
-| Haptics | yes | no-op | no-op |
-| Clipboard | `UIPasteboard` | `NSPasteboard` | unavailable |
-| Sandbox | — | app sandbox + network client | — |
+| | iOS | macOS |
+|---|---|---|
+| Target | `LeakSheet` | `LeakSheet` |
+| Shell | `NavigationStack` | `NavigationSplitView`, selection-driven detail |
+| Era browsing | accordion (`EraCardView`) | `LazyVGrid` of covers, drill-in |
+| Song list | flattened `LazyVStack` | `List(selection:)` |
+| Player bar | `safeAreaBar` | `safeAreaBar` (window bottom) |
+| Song actions | swipe + context menu | hover controls, double-click, right-click |
+| Details | sheet | `.inspector` tab |
+| Refresh | `.refreshable` | ⌘R |
+| Queue | sheet | `.inspector` tab (⌥⌘Q) |
+| Now Playing | sheet | separate `Window` (⇧⌘0) |
+| Settings | sheet | `Settings` scene (⌘,) |
+| Appearance | system | system |
+| Web links | `SFSafariViewController` | `NSWorkspace` |
+| Embeds | `WKWebView` | `WKWebView` (AppKit) |
+| Video | `AVPlayerLayer` + `AVPlayerViewController` | AVKit `VideoPlayer` |
+| Audio session | `AVAudioSession` | none (CoreAudio) |
+| Haptics | yes | no-op |
+| Clipboard | `UIPasteboard` | `NSPasteboard` |
+| Sandbox | — | app sandbox + network client |
 
 Liquid Glass (`glassEffect`, `GlassEffectContainer`, `buttonStyle(.glass)`,
-`safeAreaBar`) is available on all three platforms and is used unchanged.
+`safeAreaBar`) is available on both platforms and is used unchanged.
 
 Platform divergence is confined to `Shared/Utilities/Platform.swift`,
 `Shared/Utilities/Metrics.swift` (control metrics per input device), the
@@ -54,7 +54,7 @@ See [DECISIONS.md](DECISIONS.md).
 ## 0. Architecture
 
 - **Language:** Swift 6 (strict concurrency)
-- **UI:** SwiftUI, iOS 27+ / macOS 27+ / tvOS 27+
+- **UI:** SwiftUI, iOS 27+ / macOS 27+
 - **Build settings:** `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`
 - **Navigation:** `NavigationStack(path:)` with type-safe `.navigationDestination(for: Artist.self)`
 - **State:** `@Observable` macro (Observation framework), `@Environment` injection

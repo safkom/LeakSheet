@@ -1,7 +1,5 @@
 import Foundation
-#if !os(tvOS)
 import MusicKit
-#endif
 
 nonisolated enum AppleMusicMatch {
     static func isMatch(artist: String, title: String, songArtist: String, songTitle: String) -> Bool {
@@ -17,9 +15,6 @@ actor AppleMusicCatalog {
     private var cache: [String: URL?] = [:]
 
     func songURL(artist: String, title: String) async -> URL? {
-        #if os(tvOS)
-        return nil
-        #else
         let key = LibraryMatcher.normalize(artist) + "|" + LibraryMatcher.normalize(title)
         if let cached = cache[key] { return cached }
         var request = MusicCatalogSearchRequest(
@@ -32,6 +27,5 @@ actor AppleMusicCatalog {
         }?.url
         cache[key] = url
         return url
-        #endif
     }
 }
