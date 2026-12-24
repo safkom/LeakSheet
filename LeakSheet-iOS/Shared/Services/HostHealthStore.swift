@@ -12,10 +12,6 @@ final class HostHealthStore {
     @ObservationIgnored private var generation = 0
     private static let minimumInterval: TimeInterval = 60
 
-    func isDown(link: String?) -> Bool {
-        downHost(for: link) != nil
-    }
-
     func downHost(for link: String?) -> String? {
         guard let link, let provider = StreamResolver.provider(for: link) else { return nil }
         return downHosts[provider]

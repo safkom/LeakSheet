@@ -1,13 +1,15 @@
 # AGENTS.md
 
 LeakSheet parses Google Sheets music-leak trackers into JSON (FastAPI, `leaksheet/`) for native
-SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
+SwiftUI apps (`LeakSheet-iOS/`: iOS and macOS from one project).
 
 ## Commands
 
 - `uv run pytest` — the offline gate: markers exclude `live`/`accuracy`/`slow`, and
   `tests/conftest.py` refuses network access.
 - `uv run pytest -m live` (real trackers) · `uv run pytest -m accuracy` (local corpus + labels)
+- `uv run python -m tests.tools.weekly_check` — accuracy, live and yetracker.cc checks together, with
+  a macOS notification. `--install` runs it every Sunday at 11:00 on this Mac (launchd).
 - `uv run ruff check .`
 - `cd LeakSheet-iOS && swiftlint lint --only-rule no_comments` — the Swift comment ban (the
   Python one is in the offline gate).
@@ -36,7 +38,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - CI runs these in the `nightly-hardening` job when `NIGHTLY=1` is set on a scheduled or web pipeline.
 - iOS: the Xcode MCP (`mcp__xcode__*`: BuildProject, RunAllTests) or
   `xcodebuild test -project LeakSheet-iOS/LeakSheet.xcodeproj -scheme LeakSheet -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`.
-  Also build the `My Mac` destination and the `LeakSheetTV` scheme: they compile their own views.
+  Also build the `My Mac` destination: it compiles its own views.
 - Deploy: `ops/deploy.sh` on the server. Never `docker compose up` in the checkout.
 
 ## Repositories
@@ -66,7 +68,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `tests/` — `unit/`, `parse/`, `fetch/`, `api/` (offline gate), `live/`, `quality/`
   (accuracy), `fixtures/synthetic/` (invented content only), `tools/`
 - `LeakSheet-iOS/Shared/` — models, services (APIClient, CacheService, AudioEngine,
-  PlaybackQueueLogic), view models; `LeakSheet/` iOS + macOS views; `LeakSheetTV/`
+  PlaybackQueueLogic), view models; `LeakSheet/` iOS + macOS views
 - `web/` — the nginx front (config only) · `ops/` — deploy script, CasaOS app definitions
 
 ## Invariants
@@ -88,14 +90,14 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - **Corrections become checks:** a correction to how code is written lands as a test or lint
   rule whose failure message says what to do instead. A rule here is the last resort; delete
   it once a check enforces it.
-- **View changes** show a simulator screenshot of each changed iOS, macOS or tvOS view in the
+- **View changes** show a simulator screenshot of each changed iOS or macOS view in the
   merge request, on synthetic content only.
 - **Commits:** subject line plus a body of at most 8 lines.
 - **Concurrency, caching and parsing changes** need a failing test first, and an
   adversarial review of the diff before merging, not another review round after it.
 - **Plans and reviews:** every plan names its quality focus. On every change that is functional
   suitability, security, reliability and maintainability (ISO 25010). It adds interaction capability
-  when the change touches iOS/macOS/tvOS views. Every review asks two questions. Does the change add
+  when the change touches iOS/macOS views. Every review asks two questions. Does the change add
   a layer leak (an upward import, or a module using another's `_private` names)? And for each
   network call, where does its failure show?
 - **Fix bug classes, not instances:** when one input shape breaks, add a test that covers

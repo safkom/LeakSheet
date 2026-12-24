@@ -1,8 +1,6 @@
 #!/usr/bin/env swift
-// swiftlint:disable file_length
 
 import CoreGraphics
-import CoreText
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -167,8 +165,7 @@ func drawMark(
     _ ctx: CGContext,
     size: CGSize,
     variant: Variant,
-    transform: CGAffineTransform,
-    drawNoteAsHole: Bool = true
+    transform: CGAffineTransform
 ) {
     let droplet = dropletPath().copy(using: [transform])!
 
@@ -180,16 +177,14 @@ func drawMark(
     fillGradient(ctx, in: droplet.boundingBox, from: variant.bodyTop, to: variant.bodyBottom)
     ctx.restoreGState()
 
-    if drawNoteAsHole {
-        ctx.saveGState()
-        ctx.setBlendMode(.destinationOut)
-        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
-        for component in noteComponents() {
-            ctx.addPath(component.copy(using: [transform])!)
-            ctx.fillPath()
-        }
-        ctx.restoreGState()
+    ctx.saveGState()
+    ctx.setBlendMode(.destinationOut)
+    ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+    for component in noteComponents() {
+        ctx.addPath(component.copy(using: [transform])!)
+        ctx.fillPath()
     }
+    ctx.restoreGState()
 
     ctx.endTransparencyLayer()
 
@@ -250,106 +245,6 @@ func renderMac(size: Int, variant: Variant) -> CGImage {
         .concatenating(CGAffineTransform(translationX: art.minX, y: art.minY))
     drawMark(ctx, size: art.size, variant: variant, transform: inner)
     ctx.restoreGState()
-
-    return ctx.makeImage()!
-}
-
-enum TVLayer: String, CaseIterable {
-    case back = "Back", middle = "Middle", front = "Front"
-}
-
-func renderTVLayer(_ layer: TVLayer, width: Int, height: Int, variant: Variant = .dark) -> CGImage {
-    let ctx = makeContext(width: width, height: height)
-    let rect = CGRect(x: 0, y: 0, width: width, height: height)
-    let transform = markTransform(size: rect.size, coverage: 0.78)
-
-    switch layer {
-    case .back:
-        ctx.setFillColor(color(variant.background))
-        ctx.fill(rect)
-        ctx.saveGState()
-        ctx.addRect(rect)
-        ctx.clip()
-        let g = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-            colors: [color(variant.bodyBottom, 0.30), color(variant.background, 0)] as CFArray,
-            locations: [0, 1]
-        )!
-        ctx.drawRadialGradient(
-            g,
-            startCenter: CGPoint(x: rect.midX, y: rect.midY),
-            startRadius: 0,
-            endCenter: CGPoint(x: rect.midX, y: rect.midY),
-            endRadius: rect.width * 0.6,
-            options: []
-        )
-        ctx.restoreGState()
-
-    case .middle:
-        drawMark(ctx, size: rect.size, variant: variant, transform: transform, drawNoteAsHole: false)
-
-    case .front:
-        ctx.setFillColor(color(variant.background))
-        for component in noteComponents() {
-            ctx.addPath(component.copy(using: [transform])!)
-            ctx.fillPath()
-        }
-    }
-
-    return ctx.makeImage()!
-}
-
-func renderTopShelf(width: Int, height: Int) -> CGImage {
-    let variant = Variant.dark
-    let ctx = makeContext(width: width, height: height)
-    let rect = CGRect(x: 0, y: 0, width: width, height: height)
-
-    ctx.setFillColor(color(variant.background))
-    ctx.fill(rect)
-    ctx.saveGState()
-    ctx.addRect(rect)
-    ctx.clip()
-    let g = CGGradient(
-        colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-        colors: [color(variant.bodyBottom, 0.28), color(variant.background, 0)] as CFArray,
-        locations: [0, 1]
-    )!
-    ctx.drawRadialGradient(
-        g,
-        startCenter: CGPoint(x: rect.width * 0.28, y: rect.midY),
-        startRadius: 0,
-        endCenter: CGPoint(x: rect.width * 0.28, y: rect.midY),
-        endRadius: rect.width * 0.45,
-        options: []
-    )
-    ctx.restoreGState()
-
-    let markSide = CGFloat(height) * 0.72
-    let markRect = CGRect(
-        x: rect.width * 0.22 - markSide / 2,
-        y: (rect.height - markSide) / 2,
-        width: markSide,
-        height: markSide
-    )
-    let transform = markTransform(size: markRect.size)
-        .concatenating(CGAffineTransform(translationX: markRect.minX, y: markRect.minY))
-    drawMark(ctx, size: markRect.size, variant: variant, transform: transform)
-
-    let fontSize = CGFloat(height) * 0.17
-    let font = CTFontCreateWithName("SFProDisplay-Semibold" as CFString, fontSize, nil)
-    let attrs: CFDictionary = [
-        kCTFontAttributeName as String: font,
-        kCTForegroundColorAttributeName as String: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.95)
-    ] as CFDictionary
-    let line = CTLineCreateWithAttributedString(
-        CFAttributedStringCreate(nil, "LeakSheet" as CFString, attrs)!
-    )
-    let bounds = CTLineGetBoundsWithOptions(line, .useOpticalBounds)
-    ctx.textPosition = CGPoint(
-        x: markRect.maxX + CGFloat(height) * 0.10,
-        y: rect.midY - bounds.height / 2 - bounds.minY
-    )
-    CTLineDraw(line, ctx)
 
     return ctx.makeImage()!
 }
@@ -429,78 +324,5 @@ for (points, scales) in [(16, [1, 2]), (32, [1, 2]), (128, [1, 2]), (256, [1, 2]
 }
 
 writeJSON(["images": appIconImages, "info": info], to: "\(appIconSet)/Contents.json")
-
-// MARK: - tvOS brand assets
-
-let brand = "LeakSheetTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
-print("tvOS → \(brand)")
-
-func writeImageStack(named name: String, at base: String, width: Int, height: Int) {
-    let stack = "\(base)/\(name).imagestack"
-    var layerRefs: [[String: String]] = []
-
-    for layer in TVLayer.allCases {
-        let dir = "\(stack)/\(layer.rawValue).imagestacklayer"
-        let imageset = "\(dir)/Content.imageset"
-        var images: [[String: Any]] = []
-        for scale in [1, 2] {
-            let file = "\(layer.rawValue)@\(scale)x.png"
-            write(
-                renderTVLayer(layer, width: width * scale, height: height * scale),
-                to: "\(imageset)/\(file)"
-            )
-            images.append(["filename": file, "idiom": "tv", "scale": "\(scale)x"])
-        }
-        writeJSON(["images": images, "info": info], to: "\(imageset)/Contents.json")
-        writeJSON(["info": info], to: "\(dir)/Contents.json")
-        layerRefs.append(["filename": "\(layer.rawValue).imagestacklayer"])
-    }
-
-    writeJSON(["info": info, "layers": Array(layerRefs.reversed())], to: "\(stack)/Contents.json")
-}
-
-writeImageStack(named: "App Icon", at: brand, width: 400, height: 240)
-writeImageStack(named: "App Icon - App Store", at: brand, width: 1280, height: 768)
-
-func writeTopShelf(named name: String, at base: String, width: Int, height: Int) {
-    let imageset = "\(base)/\(name).imageset"
-    var images: [[String: Any]] = []
-    for scale in [1, 2] {
-        let file = "\(name.replacingOccurrences(of: " ", with: "-"))@\(scale)x.png"
-        write(renderTopShelf(width: width * scale, height: height * scale), to: "\(imageset)/\(file)")
-        images.append(["filename": file, "idiom": "tv", "scale": "\(scale)x"])
-    }
-    writeJSON(["images": images, "info": info], to: "\(imageset)/Contents.json")
-}
-
-writeTopShelf(named: "Top Shelf Image", at: brand, width: 1920, height: 720)
-writeTopShelf(named: "Top Shelf Image Wide", at: brand, width: 2320, height: 720)
-
-writeJSON([
-    "assets": [
-        ["filename": "App Icon.imagestack", "idiom": "tv", "role": "primary-app-icon", "size": "400x240"],
-        ["filename": "App Icon - App Store.imagestack", "idiom": "tv", "role": "primary-app-icon", "size": "1280x768"],
-        ["filename": "Top Shelf Image.imageset", "idiom": "tv", "role": "top-shelf-image", "size": "1920x720"],
-        [
-            "filename": "Top Shelf Image Wide.imageset",
-            "idiom": "tv",
-            "role": "top-shelf-image-wide",
-            "size": "2320x720"
-        ]
-    ],
-    "info": info
-], to: "\(brand)/Contents.json")
-
-writeJSON([
-    "colors": [[
-        "color": [
-            "color-space": "srgb",
-            "components": ["alpha": "1.000", "blue": "0xF5", "green": "0x94", "red": "0x58"]
-        ],
-        "idiom": "universal"
-    ]],
-    "info": info
-], to: "LeakSheetTV/Assets.xcassets/AccentColor.colorset/Contents.json")
-writeJSON(["info": info], to: "LeakSheetTV/Assets.xcassets/Contents.json")
 
 print("done")

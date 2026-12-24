@@ -101,12 +101,10 @@ extension AudioEngine {
             }
             return .success
         }
-        #if !os(tvOS)
         commandCenter.togglePlayPauseCommand.addTarget { @Sendable [weak self] _ in
             Task { @MainActor in self?.togglePlay() }
             return .success
         }
-        #endif
         commandCenter.nextTrackCommand.addTarget { @Sendable [weak self] _ in
             Task { @MainActor in self?.playNext() }
             return .success

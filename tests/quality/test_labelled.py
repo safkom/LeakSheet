@@ -68,7 +68,7 @@ def _parse(label: dict):
         pytest.fail(f"accuracy run found no corpus in {CORPUS_DIR!r}; set LEAKSHEET_CORPUS")
     html = _tab_by_sha(label["sha256"])
     if html is None:
-        pytest.skip(
+        pytest.fail(
             f"{label['_file']}: no cached tab with sha256 {label['sha256'][:12]}… "
             f"in {CORPUS_DIR} (real tracker HTML is never committed)"
         )

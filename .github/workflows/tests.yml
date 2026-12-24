@@ -89,11 +89,9 @@ jobs:
             -scheme LeakSheet \
             -destination "id=$SIM_UDID" \
             CODE_SIGNING_ALLOWED=NO
-      # The macOS and tvOS targets share most code but compile their own views.
-      - name: xcodebuild build (macOS, tvOS)
+      # The Mac app shares most code but compiles its own views.
+      - name: xcodebuild build (macOS)
         working-directory: LeakSheet-iOS
         run: |
           xcodebuild build -project LeakSheet.xcodeproj -scheme LeakSheet \
             -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO
-          xcodebuild build -project LeakSheet.xcodeproj -scheme LeakSheetTV \
-            -destination 'generic/platform=tvOS Simulator' CODE_SIGNING_ALLOWED=NO

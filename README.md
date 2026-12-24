@@ -16,9 +16,9 @@ LeakSheet is split into three pieces:
 |---|---|---|
 | **Backend / parser** | `leaksheet/` | Python 3.14+, FastAPI, httpx, lxml |
 | **nginx front** | `web/` | Proxies `/api/*` to the backend; serves nothing else |
-| **Apple apps** | `LeakSheet-iOS/` | SwiftUI (iOS 27 / macOS 27 / tvOS 27), Swift 6 — see [LeakSheet-iOS/README.md](LeakSheet-iOS/README.md) |
+| **Apple apps** | `LeakSheet-iOS/` | SwiftUI (iOS 27 / macOS 27), Swift 6 — see [LeakSheet-iOS/README.md](LeakSheet-iOS/README.md) |
 
-The Apple apps are the clients — one Xcode project builds iPhone/iPad, Mac and Apple TV from a shared codebase — and all of them talk to the same FastAPI backend.
+The Apple apps are the clients — one Xcode project builds iPhone/iPad and Mac from a shared codebase — and all of them talk to the same FastAPI backend.
 
 ### iOS app (in short)
 

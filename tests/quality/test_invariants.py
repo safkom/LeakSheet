@@ -62,6 +62,7 @@ corpus_required = pytest.mark.skipif(
 )
 
 _PARSED: "list[tuple[str, object]] | None" = None
+_CRASHES: "list[str]" = []
 
 
 def parsed_corpus() -> "list[tuple[str, object]]":
@@ -71,8 +72,8 @@ def parsed_corpus() -> "list[tuple[str, object]]":
         for html, title, url in corpus_tabs():
             try:
                 out.append((title, parse_sheet(html, title, url or None)))
-            except Exception:
-                continue
+            except Exception as e:
+                _CRASHES.append(f"{title}: {e!r}")
         _PARSED = out
     return _PARSED
 
@@ -80,6 +81,10 @@ def parsed_corpus() -> "list[tuple[str, object]]":
 @pytest.mark.accuracy
 @corpus_required
 class TestCorpusInvariants:
+
+    def test_no_sheet_crashes_the_parser(self):
+        parsed_corpus()
+        assert _CRASHES == [], f"{len(_CRASHES)} sheets crash, e.g. {_CRASHES[:3]}"
 
     def test_no_relative_art_urls_anywhere(self):
         bad = [

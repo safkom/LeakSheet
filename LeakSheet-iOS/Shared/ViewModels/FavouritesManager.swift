@@ -189,16 +189,6 @@ final class FavouritesManager {
 
     // MARK: - Queries
 
-    func isFavourited(
-        artistSlug: String, eraName: String, baseName: String,
-        discriminator: String? = nil
-    ) -> Bool {
-        keyIndex.contains(Self.key(
-            artistSlug: identity(forSlug: artistSlug), eraName: eraName,
-            baseName: baseName, discriminator: discriminator
-        ))
-    }
-
     func isFavourited(song: Song, artistSlug: String, eraName: String) -> Bool {
         Self.favouriteKeys(for: song, identity: identity(forSlug: artistSlug), eraName: eraName)
             .contains { keyIndex.contains($0) }

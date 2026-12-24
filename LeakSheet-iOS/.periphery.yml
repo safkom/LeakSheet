@@ -1,4 +1,3 @@
 project: LeakSheet.xcodeproj
 schemes:
   - LeakSheet
-  - LeakSheetTV
