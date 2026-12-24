@@ -3,6 +3,7 @@ import SwiftUI
 struct TVQueueView: View {
     @Environment(PlayerViewModel.self) private var player
     @Environment(\.dismiss) private var dismiss
+    @State private var showClearConfirm = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -11,7 +12,14 @@ struct TVQueueView: View {
                     .font(.largeTitle.bold())
                 Spacer()
                 if !player.queue.isEmpty {
-                    Button("Clear", role: .destructive) { player.clearQueue() }
+                    Button("Clear", role: .destructive) { showClearConfirm = true }
+                        .confirmationDialog(
+                            "Clear all \(player.queue.count) queued tracks?",
+                            isPresented: $showClearConfirm, titleVisibility: .visible
+                        ) {
+                            Button("Clear", role: .destructive) { player.clearQueue() }
+                            Button("Cancel", role: .cancel) {}
+                        }
                 }
                 Button("Done") { dismiss() }
             }

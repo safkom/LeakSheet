@@ -114,6 +114,7 @@ struct MacRootView: View {
                     .foregroundStyle(Color.lsError)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
+                Button("Try Again") { uiState.refreshToken += 1 }
             } else {
                 if let phase = loader.loadPhase, let slug = uiState.selectedSlug,
                    loader.loadingURL == recents.trackers.first(where: { $0.slug == slug })?.sourceUrl {

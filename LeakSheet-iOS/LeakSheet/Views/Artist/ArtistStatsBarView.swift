@@ -28,7 +28,7 @@ struct ArtistStatsBarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(onTap == nil)
+        .allowsHitTesting(onTap != nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "\(stats.total) \(unit), \(stats.available) available, \(stats.snippets) snippets, \(stats.fullHQ) full HQ"

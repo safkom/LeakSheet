@@ -93,6 +93,7 @@ struct TVBrowseView: View {
     }
 
     private func open(_ url: String, name: String?) async {
+        guard !loader.loading else { return }
         loadingURL = url
         defer { loadingURL = "" }
         if let artist = await loader.load(url, artistName: name, recents: recents) {

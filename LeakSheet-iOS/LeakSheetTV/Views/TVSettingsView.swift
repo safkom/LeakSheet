@@ -7,6 +7,8 @@ struct TVSettingsView: View {
 
     @State private var cacheSizeBytes: Int64 = 0
     @State private var clearingCache = false
+    @State private var showClearConfirm = false
+    @State private var serverDraft = ""
     @State private var openedBaseURL = ""
 
     var body: some View {
@@ -38,21 +40,23 @@ struct TVSettingsView: View {
                     section("Storage") {
                         Text("Cached trackers: \(cacheSizeBytes.formatted(.byteCount(style: .file)))")
                         Button(role: .destructive) {
-                            clearingCache = true
-                            Task {
-                                await CacheService.shared.clearCache()
-                                await ImageCache.shared.clearAll()
-                                cacheSizeBytes = await CacheService.shared.cacheSizeBytes()
-                                clearingCache = false
-                            }
+                            showClearConfirm = true
                         } label: {
                             if clearingCache { ProgressView() } else { Text("Clear cache") }
                         }
                         .disabled(clearingCache)
+                        .confirmationDialog(
+                            "Clear every saved tracker and cover?",
+                            isPresented: $showClearConfirm, titleVisibility: .visible
+                        ) {
+                            Button("Clear cache", role: .destructive) { clearCache() }
+                            Button("Cancel", role: .cancel) {}
+                        }
                     }
 
                     section("Backend Server") {
-                        TextField(APIClient.defaultBaseURL, text: $customServerURL)
+                        TextField(APIClient.defaultBaseURL, text: $serverDraft)
+                            .onSubmit { customServerURL = serverDraft }
                             .autocorrectionDisabled()
                             .urlFieldTraits()
                             .frame(maxWidth: 900)
@@ -66,14 +70,28 @@ struct TVSettingsView: View {
             .background(Color.lsBackground)
             .navigationTitle("Settings")
             .task { cacheSizeBytes = await CacheService.shared.cacheSizeBytes() }
-            .onAppear { openedBaseURL = APIClient.baseURL }
+            .onAppear {
+                openedBaseURL = APIClient.baseURL
+                serverDraft = customServerURL
+            }
             .onDisappear {
+                customServerURL = serverDraft
                 guard APIClient.baseURL != openedBaseURL else { return }
                 Task {
                     await CacheService.shared.clearCache()
                     HostHealthStore.shared.reset()
                 }
             }
+        }
+    }
+
+    private func clearCache() {
+        clearingCache = true
+        Task {
+            await CacheService.shared.clearCache()
+            await ImageCache.shared.clearAll()
+            cacheSizeBytes = await CacheService.shared.cacheSizeBytes()
+            clearingCache = false
         }
     }
 

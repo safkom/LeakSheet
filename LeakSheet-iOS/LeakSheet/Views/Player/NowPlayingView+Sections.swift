@@ -110,7 +110,7 @@ extension NowPlayingView {
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glassProminent)
             .tint(accentColor ?? Color.lsAccent)
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
@@ -141,7 +141,7 @@ extension NowPlayingView {
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.glass)
@@ -166,7 +166,7 @@ extension NowPlayingView {
                 } label: {
                     Image(systemName: isFav ? "heart.fill" : "heart")
                         .font(.body)
-                        .foregroundStyle(isFav ? Color.lsFavourite : .secondary)
+                        .foregroundStyle(isFav ? Color.lsFavourite : .primary)
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.glass)
@@ -186,7 +186,7 @@ extension NowPlayingView {
             } label: {
                 Image(systemName: "info.circle")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.glass)
@@ -256,6 +256,7 @@ extension NowPlayingView {
             VideoSurfaceView(player: avPlayer)
                 .aspectRatio(player.videoAspectRatio ?? 16.0 / 9.0, contentMode: .fit)
                 .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal, 16)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

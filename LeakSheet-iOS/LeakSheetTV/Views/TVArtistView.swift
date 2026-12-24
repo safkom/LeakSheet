@@ -53,6 +53,12 @@ struct TVArtistView: View {
 
                 if viewModel.isSearching {
                     searchResults(viewModel)
+                } else if viewModel.content.eras.isEmpty {
+                    ContentUnavailableView(
+                        "No Matches", systemImage: "line.3.horizontal.decrease.circle",
+                        description: Text("Nothing matches the current filters.")
+                    )
+                    .padding(.top, 60)
                 } else {
                     ForEach(viewModel.content.eras) { filtered in
                         eraSection(filtered, viewModel: viewModel)
@@ -67,7 +73,7 @@ struct TVArtistView: View {
                 Button("Stats") { showStats = true }
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Badges") { showLegend = true }
+                Button("Badge Legend") { showLegend = true }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -111,8 +117,8 @@ struct TVArtistView: View {
             HStack(spacing: 16) {
                 chip("Best Of", "star", isOn: viewModel.bestOf, action: viewModel.toggleBestOf)
                 chip("Worst Of", "hand.thumbsdown", isOn: viewModel.worstOf, action: viewModel.toggleWorstOf)
-                chip("Grails", "trophy", isOn: viewModel.grails, action: viewModel.toggleGrails)
-                chip("No Snippets", "scissors", isOn: viewModel.noSnippets, action: viewModel.toggleNoSnippets)
+                chip("Grails & Wanted", "trophy", isOn: viewModel.grails, action: viewModel.toggleGrails)
+                chip("Hide Snippets", "scissors", isOn: viewModel.noSnippets, action: viewModel.toggleNoSnippets)
             }
             .padding(.horizontal, 60)
             .padding(.vertical, 8)
@@ -208,7 +214,7 @@ struct TVArtistView: View {
             ContentUnavailableView.search(text: viewModel.searchQuery)
                 .padding(.top, 60)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(viewModel.content.searchResults) { result in
                     TVVersionRowView(
                         version: result.version,
@@ -232,6 +238,8 @@ struct TVArtistView: View {
             if let notice = refresher.error ?? refresher.staleNotice { viewModel?.loadNotice = notice }
             return
         }
-        viewModel = await ArtistViewModel.make(artist: fresh)
+        let refreshed = await ArtistViewModel.make(artist: fresh)
+        if let viewModel { await refreshed.adoptUserState(from: viewModel) }
+        viewModel = refreshed
     }
 }

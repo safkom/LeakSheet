@@ -93,7 +93,7 @@ struct TrackerInputView: View {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        Text("Parse")
+                        Text("Open")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)

@@ -75,7 +75,7 @@ struct MiniPlayerBar: View {
                     }
                     .buttonStyle(.plain)
 
-                    HStack(spacing: Metrics.hitTarget / 2) {
+                    HStack(spacing: transportSpacing) {
                         Button {
                             player.playPrevious()
                         } label: {
@@ -142,6 +142,14 @@ struct MiniPlayerBar: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        #endif
+    }
+
+    private var transportSpacing: CGFloat {
+        #if os(macOS)
+        Metrics.hitTarget / 2
+        #else
+        0
         #endif
     }
 

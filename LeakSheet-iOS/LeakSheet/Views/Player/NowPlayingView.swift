@@ -75,7 +75,6 @@ struct NowPlayingView: View {
                 Spacer()
 
                 artworkView
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
                     .shadow(color: (accentColor ?? .black).opacity(0.4), radius: 20, y: 10)
 
                 trackInfo
@@ -127,6 +126,7 @@ struct ArtworkSquare: ViewModifier {
             let side = max(120, min(proxy.size.width - 48, proxy.size.height))
             content
                 .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
@@ -135,7 +135,7 @@ struct ArtworkSquare: ViewModifier {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay { content }
-            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             .frame(maxWidth: 340)
             .padding(.horizontal, 32)
         #endif
