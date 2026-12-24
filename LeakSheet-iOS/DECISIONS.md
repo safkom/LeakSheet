@@ -95,7 +95,7 @@ instead of splitting them across hundreds of fixed buckets).
 
 ## TrackerLoader.swift::sticky-artist-name — the name follows the URL, not the entry point
 
-`/sheet` derives the artist slug from the name it is given (`api.py`
+`/sheet` derives the artist slug from the name it is given (`sheet_routes.py`
 `slug = slugify(req.artist_name)`), and favourites are keyed
 `{artistSlug}::{eraName}::{baseName}`. Explore passed its curated name, but
 reopening the same tracker from Recents (or by pasting the URL) passed nothing,

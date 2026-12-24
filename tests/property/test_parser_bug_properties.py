@@ -5,7 +5,7 @@ from urllib.parse import quote
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from leaksheet.parser import _cell_links, _Cell, _clean_link, _split_links, parse_sheet
+from leaksheet.parser import _cell_links, Cell, _clean_link, _split_links, parse_sheet
 from tests.conftest import HEADER, tr
 
 _ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -105,7 +105,7 @@ def _same_file_pair(draw):
 def test_a_typed_url_for_a_held_file_is_not_a_second_link(pair, punct, wrapped_href):
     href, typed = pair
     shown = "https://www.google.com/url?q=" + quote(href, safe="") + "&sa=D" if wrapped_href else href
-    cell = _Cell(text=f"see {typed}{punct}", links=[shown])
+    cell = Cell(text=f"see {typed}{punct}", links=[shown])
     assert _cell_links(cell) == [href]
 
 
@@ -172,8 +172,8 @@ _FOOTER_WORDS = ["changelog", "total links", "trackerhub", "update notes", "file
 def test_a_footer_keyword_mid_line_is_prose_not_a_footer(keyword, lead, tail):
     from leaksheet.parser import _is_tracker_footer
 
-    assert not _is_tracker_footer([_Cell(text=f"{lead}{keyword}{tail}")])
-    assert _is_tracker_footer([_Cell(text=f"\U0001F517 {keyword}")])
+    assert not _is_tracker_footer([Cell(text=f"{lead}{keyword}{tail}")])
+    assert _is_tracker_footer([Cell(text=f"\U0001F517 {keyword}")])
 
 
 _INVISIBLE = ["​", "‌", "‎", "‏", "⁠", "﻿"]

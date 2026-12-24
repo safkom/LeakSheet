@@ -87,7 +87,7 @@ def _locked_state():
         _cache = None
         state = _read()
         yield state
-        fetcher._atomic_write_bytes(_path(), json.dumps(state).encode())
+        fetcher.atomic_write_bytes(_path(), json.dumps(state).encode())
         st = _path().stat()
         _cache = (str(_path()), st.st_ino, st.st_mtime_ns, state)
 
@@ -203,11 +203,11 @@ async def probe_once() -> None:
             return
         targets = [(p, e.get("probe") or []) for p, e in _read().items() if e.get("status") == "down"]
         client = streaming.new_stream_client(max_connections=4, max_keepalive=0)
-        token = streaming._client_override.set(client)
+        token = streaming.client_override.set(client)
         try:
             await asyncio.gather(*(_probe(p, links) for p, links in targets if links), return_exceptions=True)
         finally:
-            streaming._client_override.reset(token)
+            streaming.client_override.reset(token)
             await client.aclose()
 
 

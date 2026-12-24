@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 
 from leaksheet.config import ROOT_DIR
-from leaksheet.fetcher import InvalidURLError, _normalize_url
+from leaksheet.fetcher import InvalidURLError, normalize_url
 from leaksheet.host_health import PROVIDERS, provider_for
 
 FIXTURE = ROOT_DIR / "LeakSheet-iOS" / "LeakSheetTests" / "Fixtures" / "stream_links.json"
@@ -233,7 +233,7 @@ KNOWN_URL_DIFFERENCES = [
 
 def _python_normalized(raw: str) -> str | None:
     try:
-        return _normalize_url(raw)
+        return normalize_url(raw)
     except InvalidURLError:
         return None
 
@@ -241,7 +241,7 @@ def _python_normalized(raw: str) -> str | None:
 def contract_payload() -> dict:
     return {
         "stream_links": [{"link": link, "provider": provider_for(link)} for link in STREAM_LINKS],
-        "tracker_urls": [{"raw": raw, "normalized": _normalize_url(raw)} for raw in TRACKER_URLS],
+        "tracker_urls": [{"raw": raw, "normalized": normalize_url(raw)} for raw in TRACKER_URLS],
         "known_differences": [
             {"link": link, "python": provider_for(link), "swift": swift, "reason": reason}
             for link, swift, reason in KNOWN_DIFFERENCES

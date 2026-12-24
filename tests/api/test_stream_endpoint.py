@@ -6,7 +6,7 @@ import logging
 import httpx
 import pytest
 
-import leaksheet.api as api
+from leaksheet import stream_proxy
 from leaksheet import streaming
 
 PILLOWS = "https://pillows.su/f/abc123"
@@ -33,7 +33,7 @@ def _patch_stream(monkeypatch, resp):
         return resp
 
     fake_stream_audio.last_range = None
-    monkeypatch.setattr(api, "stream_audio", fake_stream_audio)
+    monkeypatch.setattr(stream_proxy, "stream_audio", fake_stream_audio)
     return fake_stream_audio
 
 
@@ -48,7 +48,7 @@ class TestHostResolution:
         assert r.status_code == 400
 
     def test_disallowed_resolved_domain_is_403(self, api_client, monkeypatch):
-        monkeypatch.setattr(api, "resolve_stream_url", lambda u: "https://evil.example/x.mp3")
+        monkeypatch.setattr(stream_proxy, "resolve_stream_url", lambda u: "https://evil.example/x.mp3")
         r = api_client.get("/stream", params={"url": PILLOWS})
         assert r.status_code == 403
 
@@ -56,7 +56,7 @@ class TestHostResolution:
         async def raiser(stream_url, *, range_header=None):
             raise ValueError("upstream returned non-audio content")
 
-        monkeypatch.setattr(api, "stream_audio", raiser)
+        monkeypatch.setattr(stream_proxy, "stream_audio", raiser)
         r = api_client.get("/stream", params={"url": PILLOWS})
         assert r.status_code == 503
 
@@ -66,11 +66,11 @@ class TestUpstreamFailureLogging:
         async def raiser(stream_url, *, range_header=None):
             raise exc
 
-        monkeypatch.setattr(api, "stream_audio", raiser)
-        with caplog.at_level(logging.WARNING, logger="leaksheet.api"):
+        monkeypatch.setattr(stream_proxy, "stream_audio", raiser)
+        with caplog.at_level(logging.WARNING, logger="leaksheet"):
             r = api_client.get("/stream", params={"url": PILLOWS})
         assert r.status_code == 503
-        return [rec for rec in caplog.records if rec.name == "leaksheet.api"]
+        return [rec for rec in caplog.records if rec.name == "leaksheet.http_helpers"]
 
     def test_connect_timeout_is_a_warning(self, api_client, monkeypatch, caplog):
         records = self._api_levels(api_client, monkeypatch, caplog, httpx.ConnectTimeout("timed out"))
@@ -178,7 +178,7 @@ class TestStreamEndpointGdriveMapping:
         async def fake_stream_audio(url, *, range_header=None):
             raise GdriveInterstitialError("interstitial persisted after confirm retry")
 
-        monkeypatch.setattr(api, "stream_audio", fake_stream_audio)
+        monkeypatch.setattr(stream_proxy, "stream_audio", fake_stream_audio)
         r = api_client.get("/stream", params={"url": GDRIVE_SHARE_URL})
         assert r.status_code == 409
         assert r.json()["detail"] == "gdrive_interstitial"
@@ -193,7 +193,7 @@ class TestStreamEndpointGdriveMapping:
         async def fake_stream_audio(url, *, range_header=None):
             raise GdriveInterstitialError("interstitial persisted after confirm retry")
 
-        monkeypatch.setattr(api, "stream_audio", fake_stream_audio)
+        monkeypatch.setattr(stream_proxy, "stream_audio", fake_stream_audio)
         api_client.get("/stream", params={"url": GDRIVE_SHARE_URL})
         assert recorded == ["gdrive"]
 
@@ -201,7 +201,7 @@ class TestStreamEndpointGdriveMapping:
         async def fake_stream_audio(url, *, range_header=None):
             return FakeUpstreamResponse(403)
 
-        monkeypatch.setattr(api, "stream_audio", fake_stream_audio)
+        monkeypatch.setattr(stream_proxy, "stream_audio", fake_stream_audio)
         r = api_client.get("/stream", params={"url": GDRIVE_SHARE_URL})
         assert r.status_code == 424
         assert r.json()["detail"] == "upstream_forbidden"
@@ -210,7 +210,7 @@ class TestStreamEndpointGdriveMapping:
         async def fake_stream_audio(url, *, range_header=None):
             raise ValueError("Upstream returned 500")
 
-        monkeypatch.setattr(api, "stream_audio", fake_stream_audio)
+        monkeypatch.setattr(stream_proxy, "stream_audio", fake_stream_audio)
         r = api_client.get("/stream", params={"url": GDRIVE_SHARE_URL})
         assert r.status_code == 503
 
@@ -252,7 +252,7 @@ class TestUpstreamStatusIsRelayed:
         async def raiser(stream_url, *, range_header=None):
             raise UpstreamStatusError(code)
 
-        monkeypatch.setattr(api, "stream_audio", raiser)
+        monkeypatch.setattr(stream_proxy, "stream_audio", raiser)
 
     def test_gone_becomes_404(self, api_client, monkeypatch):
         self._raise(monkeypatch, 404)
@@ -278,7 +278,7 @@ class TestUpstreamStatusIsRelayed:
         async def raiser(stream_url, *, range_header=None):
             raise NonMediaError("Upstream returned non-audio content: application/zip")
 
-        monkeypatch.setattr(api, "stream_audio", raiser)
+        monkeypatch.setattr(stream_proxy, "stream_audio", raiser)
         r = api_client.get("/stream", params={"url": PILLOWS})
         assert r.status_code == 415
         assert r.json()["detail"] == "not_media"
@@ -381,8 +381,8 @@ def test_every_failure_reaches_the_host_record_and_the_client(api_client, monkey
     async def record(provider, link, outcome):
         recorded.append((provider, link, outcome))
 
-    monkeypatch.setattr(api, "stream_audio", fail)
-    monkeypatch.setattr(api, "_record_stream_outcome", record)
+    monkeypatch.setattr(stream_proxy, "stream_audio", fail)
+    monkeypatch.setattr(stream_proxy, "_record_stream_outcome", record)
     r = api_client.get("/stream", params={"url": PILLOWS}, headers={"Range": "bytes=5-"})
     assert (r.status_code, r.json()["detail"]) == (status, detail)
     interstitial = isinstance(exc, streaming.GdriveInterstitialError)
@@ -400,7 +400,7 @@ def test_a_host_that_sends_headers_then_fails_the_body_counts_against_it(api_cli
     async def record(provider, link, exc):
         outcomes.append(type(exc).__name__ if exc else None)
 
-    monkeypatch.setattr(api, "_record_stream_outcome", record)
+    monkeypatch.setattr(stream_proxy, "_record_stream_outcome", record)
     _patch_stream(monkeypatch, Stalling(200, {"content-type": "audio/mp4"}, []))
     r = api_client.get("/stream", params={"url": PILLOWS})
     assert r.status_code == 503
@@ -429,8 +429,8 @@ class TestFirstByteDoesNotWaitForABuffer:
         _patch_stream(monkeypatch, upstream)
 
         async def run():
-            request = api.Request({"type": "http", "method": "GET", "headers": [], "query_string": b""})
-            resp = await api.proxy_stream(request, url=PILLOWS)
+            request = stream_proxy.Request({"type": "http", "method": "GET", "headers": [], "query_string": b""})
+            resp = await stream_proxy.proxy_stream(request, url=PILLOWS)
             got = [await anext(resp.body_iterator), await anext(resp.body_iterator)]
             await resp.body_iterator.aclose()
             return got

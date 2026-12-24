@@ -15,9 +15,12 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from PIL import Image, ImageDraw
 
-import leaksheet.api as api
+from leaksheet import covers, http_helpers, metadata, rate_limit, stream_proxy
 from leaksheet import fetcher
-from leaksheet.api import _client_ip, _admin_token_ok, _parse_content_length, _plan_synthesized_range, app
+from leaksheet.api import app
+from leaksheet.http_helpers import parse_content_length
+from leaksheet.rate_limit import _admin_token_ok, _client_ip
+from leaksheet.stream_proxy import _plan_synthesized_range
 from leaksheet.models import Artist, Era, Section, Song, SongVersion
 from leaksheet.streaming import (
     _KRAKEN_CDN_AUDIO_PATTERN,
@@ -37,13 +40,13 @@ _EVENT = st.tuples(st.integers(0, 90), st.sampled_from(["10.0.0.1", "10.0.0.2", 
 
 
 def _fake_clock(state):
-    return mock.patch.object(api, "time", mock.Mock(wraps=real_time, **{"monotonic.side_effect": lambda: state["now"]}))
+    return mock.patch.object(rate_limit, "time", mock.Mock(wraps=real_time, **{"monotonic.side_effect": lambda: state["now"]}))
 
 
 _IMAGE_HIT = (0, "10.0.0.1", "/image-proxy")
 
 
-@example([_IMAGE_HIT] * (api._IMAGE_RATE_LIMIT_MULTIPLIER + 1), 1)
+@example([_IMAGE_HIT] * (rate_limit._IMAGE_RATE_LIMIT_MULTIPLIER + 1), 1)
 @example([_IMAGE_HIT, (0, "10.0.0.1", "/sheet")], 1)
 @given(st.lists(_EVENT, max_size=40), st.integers(1, 6))
 def test_limiter_admits_exactly_the_budget_per_bucket(events, limit):
@@ -51,11 +54,11 @@ def test_limiter_admits_exactly_the_budget_per_bucket(events, limit):
     admitted: dict[tuple[str, bool], list[float]] = {}
     with (
         mock.patch.dict(os.environ, {"LEAKSHEET_RATE_LIMIT_PER_MIN": str(limit)}),
-        mock.patch.object(api, "_rate_hits", {}),
-        mock.patch.object(api, "_rate_last_prune", 0.0),
+        mock.patch.object(rate_limit, "_rate_hits", {}),
+        mock.patch.object(rate_limit, "_rate_last_prune", 0.0),
         _fake_clock(state),
     ):
-        mw = api._RateLimitMiddleware(None)
+        mw = rate_limit.RateLimitMiddleware(None)
         for dt, ip, path in events:
             state["now"] += dt
             refused = mw._should_limit(_scope(path, ip))
@@ -63,13 +66,13 @@ def test_limiter_admits_exactly_the_budget_per_bucket(events, limit):
                 assert not refused
                 continue
             image = path == "/image-proxy"
-            budget = limit * api._IMAGE_RATE_LIMIT_MULTIPLIER if image else limit
+            budget = limit * rate_limit._IMAGE_RATE_LIMIT_MULTIPLIER if image else limit
             hits = admitted.setdefault((ip, image), [])
-            live = [t for t in hits if t > state["now"] - api._RATE_LIMIT_WINDOW_S]
+            live = [t for t in hits if t > state["now"] - rate_limit._RATE_LIMIT_WINDOW_S]
             assert refused == (len(live) >= budget)
             if not refused:
                 hits.append(state["now"])
-                assert len([t for t in hits if t > state["now"] - api._RATE_LIMIT_WINDOW_S]) <= budget
+                assert len([t for t in hits if t > state["now"] - rate_limit._RATE_LIMIT_WINDOW_S]) <= budget
 
 
 _ADDR = st.from_regex(r"[0-9a-f.:]{1,12}", fullmatch=True)
@@ -122,10 +125,10 @@ def test_wrong_tokens_lock_themselves_out_but_never_the_right_one(token, attempt
     right = token.encode()
     with (
         mock.patch.dict(os.environ, {"LEAKSHEET_ADMIN_TOKEN": token}),
-        mock.patch.object(api, "_rate_hits", {}),
-        mock.patch.object(api, "_rate_last_prune", 0.0),
+        mock.patch.object(rate_limit, "_rate_hits", {}),
+        mock.patch.object(rate_limit, "_rate_last_prune", 0.0),
     ):
-        mw = api._RateLimitMiddleware(None)
+        mw = rate_limit.RateLimitMiddleware(None)
         wrong = 0
         for attempt in attempts:
             if attempt is None:
@@ -133,13 +136,13 @@ def test_wrong_tokens_lock_themselves_out_but_never_the_right_one(token, attempt
                 continue
             headers = [(b"x-admin-token", attempt)] if attempt != right else []
             refused = mw._should_limit(_scope("/cache/clear", headers=headers))
-            assert refused == (wrong >= api._ADMIN_RATE_LIMIT_PER_MIN)
+            assert refused == (wrong >= rate_limit._ADMIN_RATE_LIMIT_PER_MIN)
             wrong += not refused
 
 
 @given(st.binary(max_size=40).filter(lambda b: all(32 <= c < 127 or c >= 128 for c in b)))
 def test_a_wrong_admin_token_over_http_is_401_or_429(provided):
-    with mock.patch.dict(os.environ, {"LEAKSHEET_ADMIN_TOKEN": "s3cret-token"}), mock.patch.object(api, "_rate_hits", {}):
+    with mock.patch.dict(os.environ, {"LEAKSHEET_ADMIN_TOKEN": "s3cret-token"}), mock.patch.object(rate_limit, "_rate_hits", {}):
         r = _client.post("/cache/clear", headers={"X-Admin-Token": provided})
     if provided != b"s3cret-token":
         assert r.status_code in (401, 429)
@@ -205,13 +208,13 @@ def test_a_range_wholly_past_the_end_is_416_and_one_inside_is_206(total, a, b):
 
 @given(st.integers(0, 10**12), st.integers(1, 4), st.sampled_from([", ", ",", " , "]))
 def test_a_repeated_content_length_is_one_length(n, copies, sep):
-    assert _parse_content_length(sep.join([str(n)] * copies)) == n
+    assert parse_content_length(sep.join([str(n)] * copies)) == n
 
 
 @given(st.integers(0, 10**12), st.integers(0, 10**12))
 def test_conflicting_content_lengths_are_unreadable(a, b):
     if a != b:
-        assert _parse_content_length(f"{a}, {b}") is None
+        assert parse_content_length(f"{a}, {b}") is None
 
 
 @given(st.text(max_size=20))
@@ -219,7 +222,7 @@ def test_conflicting_content_lengths_are_unreadable(a, b):
 @example("1_000")
 @example("+5")
 def test_content_length_is_ascii_digits_or_none(raw):
-    got = _parse_content_length(raw)
+    got = parse_content_length(raw)
     parts = {p.strip() for p in raw.split(",") if p.strip()}
     assert got is None or (len(parts) == 1 and next(iter(parts)).isascii() and next(iter(parts)).isdigit())
 
@@ -246,7 +249,7 @@ def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, spa
             expected["Content-Length"] = str(span + 1)
     if ct:
         expected["Content-Type"] = ct
-    assert api._passthrough_206_headers(httpx.Response(206, headers=upstream), ct) == expected
+    assert stream_proxy._passthrough_206_headers(httpx.Response(206, headers=upstream), ct) == expected
 
 
 @given(_NUMERIC, _NUMERIC)
@@ -255,16 +258,16 @@ def test_a_206_passthrough_states_the_length_of_the_range_it_forwards(start, spa
 @example("0 ", "0")
 @example("9" * 19, "9" * 20)
 def test_every_numeric_header_reads_ascii_digits_only(a, b):
-    assert _parse_content_length(a) is None or _ascii_digits(a.strip())
-    assert (api._ascii_int(a) is not None) == (_ascii_digits(a) and len(a) <= 19)
-    assert (api._ascii_int(b) is not None) == (_ascii_digits(b) and len(b) <= 19)
-    channels = api._pillows_value(api._TAG_CHANNELS, a)
+    assert parse_content_length(a) is None or _ascii_digits(a.strip())
+    assert (http_helpers.ascii_int(a) is not None) == (_ascii_digits(a) and len(a) <= 19)
+    assert (http_helpers.ascii_int(b) is not None) == (_ascii_digits(b) and len(b) <= 19)
+    channels = metadata._pillows_value(metadata._TAG_CHANNELS, a)
     assert channels == a or (_ascii_digits(a) and channels == int(a))
     for header in (f"bytes={a}-{b}", f"bytes={a}-", f"bytes=-{a}"):
-        forwarded, start, _suffix = api._client_range(header)
+        forwarded, start, _suffix = stream_proxy._client_range(header)
         assert forwarded is None or (_ascii_digits(a.strip()) and start == (int(a) if "=-" not in header else 0))
     resp = httpx.Response(206, headers=[(b"content-range", f"bytes {a}-{b}/99".encode())])
-    length = api._passthrough_206_headers(resp, None).get("Content-Length")
+    length = stream_proxy._passthrough_206_headers(resp, None).get("Content-Length")
     assert length is None or (_ascii_digits(a) and _ascii_digits(b))
 
 
@@ -315,18 +318,18 @@ class _Unreachable:
 @given(st.sampled_from(["i.imgur.com", "lh3.googleusercontent.com", "docs.google.com"]), _BAD_PORT, _PATH)
 @example("i.imgur.com", "99999", "/x.png")
 def test_image_proxy_answers_4xx_to_a_bad_port(host, port, path):
-    with mock.patch.object(api, "_get_proxy_client", lambda: _Unreachable()):
+    with mock.patch.object(covers, "_get_proxy_client", lambda: _Unreachable()):
         r = _client.get("/image-proxy", params={"url": f"https://{host}:{port}{path}"})
     assert 400 <= r.status_code < 500
 
 
 @given(st.sampled_from(["i.imgur.com", "lh3.googleusercontent.com", "docs.google.com", "pillows.su"]), _BAD_PORT | st.just("0"))
 def test_no_host_allowlist_admits_a_url_with_a_bad_port(host, port):
-    from leaksheet.config import _IMAGE_ALLOWED_DOMAINS, _IMAGE_ALLOWED_PARENT_DOMAINS, _image_host_allowed, _is_allowed_domain
+    from leaksheet.config import _IMAGE_ALLOWED_DOMAINS, _IMAGE_ALLOWED_PARENT_DOMAINS, image_host_allowed, is_allowed_domain
 
     url = f"https://{host}:{port}/x.png"
-    assert not _image_host_allowed(url)
-    assert not _is_allowed_domain(url, _IMAGE_ALLOWED_DOMAINS | {host}, _IMAGE_ALLOWED_PARENT_DOMAINS)
+    assert not image_host_allowed(url)
+    assert not is_allowed_domain(url, _IMAGE_ALLOWED_DOMAINS | {host}, _IMAGE_ALLOWED_PARENT_DOMAINS)
 
 
 _SCHEME = st.sampled_from(["http", "https", "HTTPS", "Http"])
@@ -481,9 +484,9 @@ def test_the_stored_cover_is_never_narrower_than_the_widest_seen(steps):
     tracker = f"https://tracker-{next(_TRACKERS)}.example/"
     upstream = _Upstream()
     songs = [Song(base_name="Intro", versions=[SongVersion(name="Intro")])]
-    key = api._image_cache_key(api._era_art_base(tracker, "Glass Era"), None)
+    key = covers.image_cache_key(covers.era_art_base(tracker, "Glass Era"), None)
     widest = 0
-    with mock.patch.object(api, "_get_proxy_client", lambda: upstream):
+    with mock.patch.object(covers, "_get_proxy_client", lambda: upstream):
         for n, (kind, width) in enumerate(steps):
             url = f"https://docs.google.com/sheets-images-rt/tok{n}=w340-h339"
             upstream.live = {}
@@ -493,8 +496,8 @@ def test_the_stored_cover_is_never_narrower_than_the_widest_seen(steps):
             elif kind == "oversize":
                 upstream.live[url] = _picture(width) + _PAD
             artist = Artist(name="Moon Tape", slug="moon-tape", eras=[Era(name="Glass Era", art_url=url, sections=[Section(songs=songs)])])
-            asyncio.run(api._warm_era_art(artist, tracker))
-            stored = api._read_image_cache(key)
+            asyncio.run(covers.warm_era_art(artist, tracker))
+            stored = covers._read_image_cache(key)
             if widest == 0:
                 assert stored is None
             else:

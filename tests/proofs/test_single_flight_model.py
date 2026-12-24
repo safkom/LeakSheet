@@ -4,7 +4,7 @@ import asyncio
 import itertools
 import os
 
-from leaksheet import api
+from leaksheet import sheet_routes
 from leaksheet.models import Artist
 
 DEPTH = int(os.environ.get("LEAKSHEET_MODEL_DEPTH") or (7 if os.environ.get("HYPOTHESIS_PROFILE") == "nightly" else 5))
@@ -23,9 +23,9 @@ async def _run(trail: tuple[str, ...], monkeypatch) -> None:
     async def no_art(*_a, **_kw):
         return None
 
-    monkeypatch.setattr(api, "async_fetch_and_parse", fake_fetch)
-    monkeypatch.setattr(api, "_warm_era_art", no_art)
-    api._parses.clear()
+    monkeypatch.setattr(sheet_routes, "async_fetch_and_parse", fake_fetch)
+    monkeypatch.setattr(sheet_routes, "warm_era_art", no_art)
+    sheet_routes._parses.clear()
 
     callers: list[tuple[asyncio.Task, int]] = []
     cancelled: set[int] = set()
@@ -39,7 +39,7 @@ async def _run(trail: tuple[str, ...], monkeypatch) -> None:
         live = [g for g in upstream if not g.done()]
         if event == "join":
             before = len(upstream)
-            task = asyncio.create_task(api._parse_once(URL, cache_ttl=0, use_cache=False, write_cache=False))
+            task = asyncio.create_task(sheet_routes._parse_once(URL, cache_ttl=0, use_cache=False, write_cache=False))
             await settle()
             assert len(upstream) == before + (0 if live else 1), trail
             callers.append((task, len(upstream) - 1))
@@ -69,7 +69,7 @@ async def _run(trail: tuple[str, ...], monkeypatch) -> None:
             else:
                 assert task.result()[0] is want, trail
     if upstream and upstream[-1].done():
-        assert not api._parses, trail
+        assert not sheet_routes._parses, trail
     for task, _gen in callers:
         task.cancel()
     for gate in upstream:

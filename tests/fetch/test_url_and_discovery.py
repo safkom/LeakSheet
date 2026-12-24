@@ -13,7 +13,7 @@ from leaksheet.fetcher import (
     _get_art_tab_gid,
     _get_content_tabs,
     _get_unreleased_tab_gid,
-    _normalize_url,
+    normalize_url,
     _prioritize_gids,
     _sheet_page_path,
 )
@@ -28,7 +28,7 @@ class TestNormalizeUrl:
             "docs.google.com/spreadsheets/d/ABC123/view?usp=sharing",
             "https://docs.google.com/spreadsheets/u/0/d/ABC123/edit",
         ):
-            assert _normalize_url(variant) == "https://docs.google.com/spreadsheets/d/ABC123/htmlview"
+            assert normalize_url(variant) == "https://docs.google.com/spreadsheets/d/ABC123/htmlview"
 
     def test_published_sheet_keeps_its_own_id_space(self):
         want = "https://docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml"
@@ -38,31 +38,31 @@ class TestNormalizeUrl:
             "https://docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pub?output=html",
             "docs.google.com/spreadsheets/d/e/2PACX-1vAbC_d-9/pubhtml#gid=5",
         ):
-            assert _normalize_url(variant) == want
+            assert normalize_url(variant) == want
 
     def test_a_published_and_a_plain_sheet_are_different_trackers(self):
-        assert _normalize_url("https://docs.google.com/spreadsheets/d/e/AAA/pubhtml") != _normalize_url(
+        assert normalize_url("https://docs.google.com/spreadsheets/d/e/AAA/pubhtml") != normalize_url(
             "https://docs.google.com/spreadsheets/d/AAA/htmlview"
         )
 
     def test_custom_domain_gets_scheme_and_trailing_slash(self):
-        assert _normalize_url("yetracker.net") == "https://yetracker.net/"
-        assert _normalize_url("https://yetracker.net") == "https://yetracker.net/"
+        assert normalize_url("yetracker.net") == "https://yetracker.net/"
+        assert normalize_url("https://yetracker.net") == "https://yetracker.net/"
 
     def test_custom_domain_path_preserved(self):
-        assert _normalize_url("https://yetracker.net/other") == "https://yetracker.net/other"
+        assert normalize_url("https://yetracker.net/other") == "https://yetracker.net/other"
 
 
     def test_a_malformed_url_is_rejected_with_the_url_in_the_message(self):
         with pytest.raises(InvalidURLError, match=r"^Invalid URL: https://\[::1/x$"):
-            _normalize_url("https://[::1/x")
+            normalize_url("https://[::1/x")
 
     def test_a_url_without_a_host_keeps_an_empty_host(self):
-        assert _normalize_url("https:///x") == "https:///x"
-        assert _normalize_url("https://:8080/x") == "https://:8080/x"
+        assert normalize_url("https:///x") == "https:///x"
+        assert normalize_url("https://:8080/x") == "https://:8080/x"
 
     def test_host_case_userinfo_default_port_and_fragment_do_not_mint_new_keys(self):
-        assert _normalize_url("http://user@Ex.Example:80/a#frag") == "http://ex.example/a"
+        assert normalize_url("http://user@Ex.Example:80/a#frag") == "http://ex.example/a"
 
 
 class TestSheetIdAndGid:

@@ -36,7 +36,7 @@ class _FakeClient:
 
 
 def _install(monkeypatch, client):
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
     return client
 
 
@@ -216,7 +216,7 @@ class TestKrakenResolveCache:
             return 200, f'<audio src="{self.KRAKEN_CDN}"></audio>'
 
         monkeypatch.setattr(streaming, "_get_text_capped", _fake_get_text_capped)
-        monkeypatch.setattr(streaming, "_get_shared_client", lambda: object())
+        monkeypatch.setattr(streaming, "get_shared_client", lambda: object())
 
         for _ in range(3):
             assert await streaming.resolve_kraken_cdn_url(self.KRAKEN_VIEW) == self.KRAKEN_CDN
@@ -229,7 +229,7 @@ class TestResolverUpstreamStatus:
 
     def _serve(self, monkeypatch, handler):
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-        monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+        monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("code", [401, 403, 451])
@@ -298,14 +298,14 @@ async def test_a_shared_resolve_never_runs_on_a_private_override_client(monkeypa
     seen = []
 
     async def resolve() -> str:
-        seen.append(streaming._client_override.get())
+        seen.append(streaming.client_override.get())
         return "https://cdn.example/x"
 
-    token = streaming._client_override.set(object())
+    token = streaming.client_override.set(object())
     try:
         await streaming._cached_resolve("k-override", resolve)
     finally:
-        streaming._client_override.reset(token)
+        streaming.client_override.reset(token)
     assert seen == [None]
 
 

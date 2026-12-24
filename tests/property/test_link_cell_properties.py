@@ -3,7 +3,7 @@ from __future__ import annotations
 from hypothesis import given
 from hypothesis import strategies as st
 
-from leaksheet.parser import _Cell, _parse_song_row
+from leaksheet.parser import Cell, _parse_song_row
 
 _HEX = st.text(alphabet="0123456789abcdef", min_size=32, max_size=32)
 _ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -22,7 +22,7 @@ _FORMS = st.one_of(
 @given(st.lists(st.tuples(_FILLER, _FORMS, _TAIL), min_size=1, max_size=5, unique_by=lambda t: t[1][1].lower()))
 def test_a_typed_playable_id_is_always_a_link(items):
     text = "\n".join(f"{pre}{url}{tail}" for pre, (url, _uid), tail in items)
-    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(text=text)]
+    row = [Cell(text="Moon Tape"), Cell(), Cell(text=text)]
     links = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links
     for _pre, (_url, uid), _tail in items:
         assert any(uid in link for link in links), (uid, links)

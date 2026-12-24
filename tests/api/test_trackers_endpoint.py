@@ -3,7 +3,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-import leaksheet.api as api
+from leaksheet import tracker_feed
 from leaksheet.api import app
 from leaksheet.parser import _clean_link, parse_artistgrid_csv
 
@@ -104,8 +104,8 @@ def trackers_env(monkeypatch):
     fake = FakeClient()
     import leaksheet.fetcher as fetcher
     monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: fake.client)
-    monkeypatch.setattr(api, "_trackers_cache", api.TTLCache(ttl=3600.0, max_entries=1))
-    monkeypatch.setattr(api, "_trackers_stale", None)
+    monkeypatch.setattr(tracker_feed, "_trackers_cache", tracker_feed.TTLCache(ttl=3600.0, max_entries=1))
+    monkeypatch.setattr(tracker_feed, "_trackers_stale", None)
     return TestClient(app), fake
 
 
@@ -128,7 +128,7 @@ class TestTrackersEndpoint:
         client, fake = trackers_env
         assert client.get("/trackers").status_code == 200
 
-        monkeypatch.setattr(api, "_trackers_cache", api.TTLCache(ttl=3600.0, max_entries=1))
+        monkeypatch.setattr(tracker_feed, "_trackers_cache", tracker_feed.TTLCache(ttl=3600.0, max_entries=1))
         fake.response = None
         r = client.get("/trackers")
         assert r.status_code == 200
@@ -141,7 +141,7 @@ class TestTrackersEndpoint:
         r = client.get("/trackers")
         assert r.status_code == 200
         assert r.headers["X-Cache-Status"] == "seed"
-        assert len(r.json()) == len(api.SEED_TRACKERS)
+        assert len(r.json()) == len(tracker_feed.SEED_TRACKERS)
 
     def test_unparseable_page_falls_back_to_seed(self, trackers_env):
         client, fake = trackers_env
@@ -162,8 +162,8 @@ class TestColdFetchIsSingleFlight:
             await asyncio.sleep(0.05)
             return parse_artistgrid_csv(FIXTURE_CSV)
 
-        monkeypatch.setattr(api, "fetch_artistgrid_entries", slow_fetch)
-        monkeypatch.setattr(api, "_trackers_inflight", None, raising=False)
-        responses = await asyncio.gather(*(api.list_trackers() for _ in range(5)))
+        monkeypatch.setattr(tracker_feed, "fetch_artistgrid_entries", slow_fetch)
+        monkeypatch.setattr(tracker_feed, "_trackers_inflight", None, raising=False)
+        responses = await asyncio.gather(*(tracker_feed.list_trackers() for _ in range(5)))
         assert len(calls) == 1
         assert {r.body for r in responses} == {responses[0].body}

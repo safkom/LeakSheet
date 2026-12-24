@@ -8,7 +8,7 @@ import pytest
 
 from leaksheet.parser import (
     _clean_link,
-    _Cell,
+    Cell,
     _parse_song_row,
     extract_grid,
     extract_table,
@@ -120,8 +120,8 @@ def test_a_payload_of_another_host_keeps_its_wrapper_text():
 @pytest.mark.parametrize("hyperlinked_column", ["quality", "streaming", "type"])
 def test_a_no_audio_row_keeps_a_hyperlink_from_any_other_cell_as_a_source(hyperlinked_column):
     col_map = {"name": 0, "notes": 1, "links": 2, "quality": 3, "streaming": 4, "type": 5}
-    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(), _Cell(text="Not Available"), _Cell(), _Cell()]
-    row[col_map[hyperlinked_column]] = _Cell(text="Not Available" if hyperlinked_column == "quality" else "x",
+    row = [Cell(text="Moon Tape"), Cell(), Cell(), Cell(text="Not Available"), Cell(), Cell()]
+    row[col_map[hyperlinked_column]] = Cell(text="Not Available" if hyperlinked_column == "quality" else "x",
                                              links=["https://forum.example/t/1"], link_lines=[0])
     v = _parse_song_row(row, col_map)
     assert [s.url for s in v.sources] == ["https://forum.example/t/1"]
@@ -129,13 +129,13 @@ def test_a_no_audio_row_keeps_a_hyperlink_from_any_other_cell_as_a_source(hyperl
 
 
 def test_a_name_cell_hyperlink_is_never_a_link_or_source():
-    row = [_Cell(text="Moon Tape", links=[A], link_lines=[0]), _Cell(), _Cell(), _Cell(text="Not Available")]
+    row = [Cell(text="Moon Tape", links=[A], link_lines=[0]), Cell(), Cell(), Cell(text="Not Available")]
     v = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2, "quality": 3})
     assert v.links == [] and v.sources == []
 
 
 def test_an_audio_row_ignores_a_hyperlink_in_another_cell():
-    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(), _Cell(text="HQ", links=["https://forum.example/t/1"], link_lines=[0])]
+    row = [Cell(text="Moon Tape"), Cell(), Cell(), Cell(text="HQ", links=["https://forum.example/t/1"], link_lines=[0])]
     v = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2, "quality": 3})
     assert v.links == [] and v.sources == []
 
@@ -165,14 +165,14 @@ TYPOS = {
 }
 
 
-def _link_cell(href: str, text: str) -> _Cell:
-    return _Cell(text=text, links=["https://www.google.com/url?q=" + quote(href, safe="")], link_lines=[0])
+def _link_cell(href: str, text: str) -> Cell:
+    return Cell(text=text, links=["https://www.google.com/url?q=" + quote(href, safe="")], link_lines=[0])
 
 
 @pytest.mark.parametrize("case", {**SAME_FILE, **{f"typo {k}": v for k, v in TYPOS.items()}})
 def test_a_typed_url_for_a_file_the_href_holds_is_not_a_second_link(case):
     href, typed = {**SAME_FILE, **{f"typo {k}": v for k, v in TYPOS.items()}}[case]
-    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, typed)]
+    row = [Cell(text="Moon Tape"), Cell(), _link_cell(href, typed)]
     assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
 
 
@@ -183,37 +183,37 @@ def test_a_typed_url_for_a_file_the_href_holds_is_not_a_second_link(case):
     "https://imgur.gg/f/abc",
 ])
 def test_a_typed_url_on_a_playable_host_needs_that_hosts_id_shape(typed):
-    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(text=typed)]
+    row = [Cell(text="Moon Tape"), Cell(), Cell(text=typed)]
     links = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links
     assert links in ([], [f"https://pillows.su/f/{HEX}"])
 
 
 def test_a_pipe_ends_a_typed_url():
-    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(text=f"https://youtu.be/{YT}|Link")]
+    row = [Cell(text="Moon Tape"), Cell(), Cell(text=f"https://youtu.be/{YT}|Link")]
     assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [f"https://youtu.be/{YT}"]
 
 
 def test_a_mirror_host_with_the_same_file_id_is_the_same_file():
     href, typed = f"https://pillows.su/f/{HEX}", f"https://pillows.zip/f/{HEX}"
-    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, typed)]
+    row = [Cell(text="Moon Tape"), Cell(), _link_cell(href, typed)]
     assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
 
 
 def test_a_typed_url_is_checked_against_the_hrefs_of_the_whole_row():
     typo = f"https://pillows.su/f/{HEX[:-1]}e"
-    row = [_Cell(text="Moon Tape"), _Cell(), _Cell(text=typo), _link_cell(f"https://pillows.su/f/{HEX}", "x")]
+    row = [Cell(text="Moon Tape"), Cell(), Cell(text=typo), _link_cell(f"https://pillows.su/f/{HEX}", "x")]
     links = _parse_song_row(row, {"name": 0, "notes": 1, "links": 2, "alt_links": 3}).links
     assert links == [f"https://pillows.su/f/{HEX}"]
 
 
 def test_twitter_and_x_hosts_name_the_same_post():
     href = "https://x.com/nova_vale/status/1234567890123"
-    row = [_Cell(text="Moon Tape"), _Cell(), _link_cell(href, href.replace("x.com", "twitter.com"))]
+    row = [Cell(text="Moon Tape"), Cell(), _link_cell(href, href.replace("x.com", "twitter.com"))]
     assert _parse_song_row(row, {"name": 0, "notes": 1, "links": 2}).links == [href]
 
 
-def _song_links(*cells: _Cell) -> list[str]:
-    return _parse_song_row([_Cell(text="Moon Tape"), _Cell(), *cells], {"name": 0, "notes": 1, "links": 2}).links
+def _song_links(*cells: Cell) -> list[str]:
+    return _parse_song_row([Cell(text="Moon Tape"), Cell(), *cells], {"name": 0, "notes": 1, "links": 2}).links
 
 
 def test_two_krakenfiles_files_both_stay():
@@ -242,7 +242,7 @@ def test_pixeldrain_api_and_u_forms_are_one_file():
 @pytest.mark.parametrize("uid", ["Ab3dE5g", "Ab3dE5gH"])
 def test_imgur_ids_of_seven_or_eight_characters_are_kept_whole(uid):
     url = f"https://imgur.gg/f/{uid}"
-    assert _song_links(_Cell(text=url)) == [url]
+    assert _song_links(Cell(text=url)) == [url]
 
 
 def test_a_pillows_href_with_a_stray_trailing_character_is_still_that_file():

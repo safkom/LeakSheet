@@ -23,7 +23,7 @@ import httpx
 from leaksheet.config import (
     ARTISTGRID_URL,
     USER_AGENT,
-    _image_host_allowed,
+    image_host_allowed,
     register_tracker_hosts,
     sheet_host_allowed,
     tracker_hosts_are_stale,
@@ -39,8 +39,8 @@ from leaksheet.parser import (
     parse_artistgrid_csv,
     parse_misc_tab,
     parse_sheet,
-    _MAX_UNMATCHED_ROWS,
-    _disambiguate_era_names,
+    MAX_UNMATCHED_ROWS,
+    disambiguate_era_names,
     era_match_key,
 )
 
@@ -333,7 +333,7 @@ def _strip_title_suffixes(name: str) -> str:
             return name
 
 
-def _normalize_url(url: str) -> str:
+def normalize_url(url: str) -> str:
     url = url.strip()
     if not url.lower().startswith((_HTTP, _HTTPS)):
         url = _HTTPS + url
@@ -471,7 +471,7 @@ def _gid_entry_url(url_norm: str, gid: str) -> str:
 
 
 def request_key(url: str) -> str:
-    url_norm = _normalize_url(url)
+    url_norm = normalize_url(url)
     gid = _extract_gid_from_url(url)
     return _gid_entry_url(url_norm, gid) if gid else url_norm
 
@@ -733,7 +733,7 @@ def _maybe_evict_sheet_cache() -> None:
 
 
 # See docs/decisions.md::fetcher.py::cache-entry-locks
-def _atomic_write_bytes(path: Path, data: bytes) -> None:
+def atomic_write_bytes(path: Path, data: bytes) -> None:
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -748,7 +748,7 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
-    _atomic_write_bytes(path, text.encode("utf-8"))
+    atomic_write_bytes(path, text.encode("utf-8"))
 
 
 @contextmanager
@@ -892,7 +892,7 @@ def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
                 if age <= COLLAPSE_GUARD_TTL:
                     peak_tabs = max(old_tabs, peak_tabs)
             (CACHE_DIR / f"{key}.packed").unlink(missing_ok=True)
-            _atomic_write_bytes(CACHE_DIR / f"{key}.parsed.json", body)
+            atomic_write_bytes(CACHE_DIR / f"{key}.parsed.json", body)
             _merge_meta(key, {
                 "content_hash": etag,
                 "wire_version": WIRE_VERSION,
@@ -946,7 +946,7 @@ _MAX_ROUTED_GIDS = 32
 
 # See docs/decisions.md::fetcher.py::gid-cache-entries
 def _entry_url(url: str, gid: str | None = None) -> str:
-    url_norm = _normalize_url(url)
+    url_norm = normalize_url(url)
     gid = gid or _extract_gid_from_url(url)
     if gid is None:
         return url_norm
@@ -1013,7 +1013,7 @@ def store_packed(url: str, source_hash: str, etag: str, packed: bytes) -> None:
     try:
         with _entry_lock(key):
             if _read_meta(key).get("content_hash") == source_hash:
-                _atomic_write_bytes(CACHE_DIR / f"{key}.packed", etag.encode() + packed)
+                atomic_write_bytes(CACHE_DIR / f"{key}.packed", etag.encode() + packed)
     except OSError as e:
         logger.warning("Packed body not stored for %s: %s", url[:80], e)
 
@@ -1202,7 +1202,7 @@ async def async_fetch_sheet_html(
     use_cache: bool = True,
 ) -> tuple[str, str]:
     gid = gid or _extract_gid_from_url(url)
-    url = _normalize_url(url)
+    url = normalize_url(url)
     await _assert_sheet_host_allowed(url)
     client = _get_sheets_client()
     try:
@@ -1348,7 +1348,7 @@ class _SecondaryTabs:
         if not content_tabs or not eras:
             return {}
         verdicts = await asyncio.to_thread(
-            lambda: [_is_title_art(_era_art_base(self.artist._art_namespace or self.url_norm, era.name)) for era in eras]
+            lambda: [_is_title_art(era_art_base(self.artist._art_namespace or self.url_norm, era.name)) for era in eras]
         )
         titles = [era for era, title in zip(eras, verdicts, strict=True) if title]
         reread = [
@@ -1464,7 +1464,7 @@ def _merge_parse_metadata(artist: Artist, extra: Artist) -> None:
         return
     for f in _PARSE_METADATA_COUNTERS:
         setattr(base, f, getattr(base, f) + getattr(more, f))
-    room = _MAX_UNMATCHED_ROWS - len(base.unmatched_rows)
+    room = MAX_UNMATCHED_ROWS - len(base.unmatched_rows)
     if room > 0:
         base.unmatched_rows.extend(more.unmatched_rows[:room])
     for col in more.dropped_columns:
@@ -1575,13 +1575,13 @@ async def _aggregate_hub_workbook(
     return total
 
 
-def _era_art_base(tracker_url: str, era_name: str) -> str:
+def era_art_base(tracker_url: str, era_name: str) -> str:
     tracker = hashlib.sha256(request_key(tracker_url).encode()).hexdigest()[:32]
     era = hashlib.sha256(era_name.encode()).hexdigest()[:32]
     return f"leaksheet:art/v2/{tracker}/{era}"
 
 
-def _image_cache_key(url: str, w: int | None) -> str:
+def image_cache_key(url: str, w: int | None) -> str:
     return hashlib.sha256(f"{url}|{w or 0}".encode()).hexdigest()
 
 
@@ -1592,7 +1592,7 @@ def _is_title_art(base: str) -> bool:
     from PIL import Image
 
     try:
-        with Image.open(CACHE_DIR / f"img_{_image_cache_key(base, None)}.bin") as img:
+        with Image.open(CACHE_DIR / f"img_{image_cache_key(base, None)}.bin") as img:
             return img.width >= _TITLE_ART_MIN_ASPECT * img.height
     except Exception:
         return False
@@ -1623,15 +1623,15 @@ def update_art_pointer(base: str, *, src: str | None = None, bump: bool = False)
 def _finalize(artist: Artist, url_norm: str) -> None:
     artist.source_url = url_norm
     artist._art_namespace = slots = artist._art_namespace or url_norm
-    artist.eras = _disambiguate_era_names(artist.eras)
+    artist.eras = disambiguate_era_names(artist.eras)
     sources: dict[str, str] = {}
     for era in artist.eras:
         url = era.art_url or ""
         if url.startswith("//"):
             url = "https:" + url
-        if not url.startswith((_HTTP, _HTTPS)) or not _image_host_allowed(url):
+        if not url.startswith((_HTTP, _HTTPS)) or not image_host_allowed(url):
             continue
-        base = _era_art_base(slots, era.name)
+        base = era_art_base(slots, era.name)
         try:
             version = update_art_pointer(base, src=url)["v"]
         except OSError as e:
@@ -1658,9 +1658,9 @@ def _title_era_cover(artist: Artist, era_name: str, slots: str, sources: dict[st
         (f"{era_name}\0art", artist._art_candidates.get(era_name, "")),
     ):
         url = "https:" + url if url.startswith("//") else url
-        if not url.startswith((_HTTP, _HTTPS)) or not _image_host_allowed(url):
+        if not url.startswith((_HTTP, _HTTPS)) or not image_host_allowed(url):
             continue
-        base = _era_art_base(slots, slot_name)
+        base = era_art_base(slots, slot_name)
         if _is_title_art(base):
             continue
         try:
@@ -1927,7 +1927,7 @@ async def async_fetch_and_parse(
 ) -> Artist:
     t = timer if timer is not None else PhaseTimer()
     gid = gid or _extract_gid_from_url(url)
-    url_norm = _normalize_url(url)
+    url_norm = normalize_url(url)
     await _assert_sheet_host_allowed(url_norm)
     t.report("fetching", "Opening the tracker")
 

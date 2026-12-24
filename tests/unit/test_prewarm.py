@@ -8,10 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-import leaksheet.api as api
+from leaksheet import api, sheet_routes, tracker_feed
 import leaksheet.fetcher as fetcher
 from leaksheet import prewarm
-from leaksheet.fetcher import COLLAPSE_GUARD_TTL, _normalize_url, _set_cached_parsed
+from leaksheet.fetcher import COLLAPSE_GUARD_TTL, normalize_url, _set_cached_parsed
 from tests.conftest import read_synthetic
 from leaksheet.models import TrackerEntry
 from leaksheet.parser import parse_sheet
@@ -28,7 +28,7 @@ def clock(monkeypatch):
 
 
 def _cache(url: str) -> None:
-    _set_cached_parsed(_normalize_url(url), parse_sheet(read_synthetic("main_tab"), "SynthWave"))
+    _set_cached_parsed(normalize_url(url), parse_sheet(read_synthetic("main_tab"), "SynthWave"))
 
 
 def _claims(clock, urls, ticks: int) -> list[str | None]:
@@ -151,7 +151,7 @@ class TestPopular:
         monkeypatch.setattr(prewarm, "SEED_TRACKERS", [])
         _cache(A)
         _cache(B)
-        (fetcher.CACHE_DIR / f"{fetcher._cache_key(_normalize_url(A))}.meta.json").write_bytes(b"\xff\xfe{}")
+        (fetcher.CACHE_DIR / f"{fetcher._cache_key(normalize_url(A))}.meta.json").write_bytes(b"\xff\xfe{}")
         assert prewarm.popular(self._listed(A, B)) == [B]
 
 
@@ -162,12 +162,12 @@ class TestPrewarmOnce:
         async def revalidate(url):
             refreshed.append(url)
 
-        api._trackers_cache.set("trackers", json.dumps([
+        tracker_feed._trackers_cache.set("trackers", json.dumps([
             {"name": "A", "url": A, "best": True}, {"name": "B", "url": B, "best": True}, {"name": "C", "url": C},
         ]))
-        monkeypatch.setattr(api, "_background_revalidate", revalidate)
+        monkeypatch.setattr(sheet_routes, "_background_revalidate", revalidate)
         for _ in range(4):
-            await api._prewarm_once()
+            await sheet_routes._prewarm_once()
             clock[0] += prewarm.TICK_S / 2
         assert refreshed == [A, B]
 
@@ -182,10 +182,10 @@ class TestPrewarmOnce:
         async def broken():
             raise OSError("disk full")
 
-        monkeypatch.setattr(api.asyncio, "sleep", sleep)
-        monkeypatch.setattr(api, "_prewarm_once", broken)
+        monkeypatch.setattr(sheet_routes.asyncio, "sleep", sleep)
+        monkeypatch.setattr(sheet_routes, "_prewarm_once", broken)
         with pytest.raises(asyncio.CancelledError):
-            await api._prewarm_forever()
+            await sheet_routes.prewarm_forever()
         assert sleeps == [prewarm.TICK_S] * 3
         assert "disk full" in caplog.text
 
@@ -204,7 +204,7 @@ class TestPrewarmOnce:
         monkeypatch.delenv("LEAKSHEET_PREWARM", raising=False)
         if value is not None:
             monkeypatch.setenv("LEAKSHEET_PREWARM", value)
-        monkeypatch.setattr(api, "_prewarm_forever", forever)
+        monkeypatch.setattr(sheet_routes, "prewarm_forever", forever)
         async with api.lifespan(api.app):
             await asyncio.sleep(0)
         await asyncio.sleep(0)

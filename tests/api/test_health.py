@@ -1,6 +1,6 @@
 import re
 
-import leaksheet.api as api
+from leaksheet import api
 from leaksheet.config import VERSION
 
 

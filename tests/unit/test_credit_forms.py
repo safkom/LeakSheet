@@ -178,11 +178,11 @@ def test_a_qualified_og_line_leaves_the_notes():
 
 
 def test_an_engineer_credit_in_the_name_cell_reaches_the_version_and_leads_the_column():
-    from leaksheet.parser import _Cell, _parse_song_row
-    row = [_Cell("Moon Tape\n(engineer. Nova Vale)"), _Cell("Column Engineer")]
+    from leaksheet.parser import Cell, _parse_song_row
+    row = [Cell("Moon Tape\n(engineer. Nova Vale)"), Cell("Column Engineer")]
     assert _parse_song_row(row, {"name": 0}).engineer == "Nova Vale"
     assert _parse_song_row(row, {"name": 0, "engineer": 1}).engineer == "Nova Vale"
-    assert _parse_song_row([_Cell("Moon Tape"), _Cell("Column Engineer")], {"name": 0, "engineer": 1}).engineer == "Column Engineer"
+    assert _parse_song_row([Cell("Moon Tape"), Cell("Column Engineer")], {"name": 0, "engineer": 1}).engineer == "Column Engineer"
 
 
 def test_an_era_alias_list_with_a_short_part_registers_no_short_key():

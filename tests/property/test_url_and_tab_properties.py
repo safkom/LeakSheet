@@ -14,7 +14,7 @@ from leaksheet.fetcher import (
     _extract_gid_from_url,
     _get_content_tabs,
     _get_unreleased_tab_gid,
-    _normalize_url,
+    normalize_url,
     _prioritize_gids,
 )
 from tests.conftest import build_htmlview_base
@@ -41,8 +41,8 @@ _GENERIC = st.builds(
 @given(_SHEETS | _GENERIC | st.just("docs.google.com/spreadsheets/d/abc1234567/edit"))
 @example("https://docs.google.com/spreadsheets/d/e/2PACX-abc123/pubhtml#gid=5")
 def test_normalize_url_is_idempotent(url):
-    once = _normalize_url(url)
-    assert _normalize_url(once) == once
+    once = normalize_url(url)
+    assert normalize_url(once) == once
 
 
 _TAB_NAMES = ["Misc", "Released", "🎨 Art", "Unreleased", "Best Of", "Grails / Wanted", "Edits (WIP)", "Streaming", "Stems [WIP]"]
@@ -88,8 +88,8 @@ def test_every_spelling_of_one_sheet_shares_one_cache_key(a, b):
     if published_a != published_b:
         return
     url_b = url_b.replace(sid_b, sid)
-    assert _normalize_url(url_a) == _normalize_url(url_b)
-    assert _cache_key(_normalize_url(url_a)) == _cache_key(_normalize_url(url_b))
+    assert normalize_url(url_a) == normalize_url(url_b)
+    assert _cache_key(normalize_url(url_a)) == _cache_key(normalize_url(url_b))
 
 
 _GID = st.integers(0, 10**9)
@@ -109,9 +109,9 @@ def test_gid_is_found_wherever_the_url_carries_it(sid, gid, where):
 )
 def test_non_google_spellings_share_one_key(host, path, query, frag, user, scheme_port):
     scheme, port = scheme_port
-    canonical = _normalize_url(f"{scheme.lower()}://{host.lower()}{path}{query}")
-    assert _normalize_url(f"{scheme}://{user}{host}{port}{path}{query}{frag}") == canonical
-    assert _cache_key(canonical) == _cache_key(_normalize_url(canonical))
+    canonical = normalize_url(f"{scheme.lower()}://{host.lower()}{path}{query}")
+    assert normalize_url(f"{scheme}://{user}{host}{port}{path}{query}{frag}") == canonical
+    assert _cache_key(canonical) == _cache_key(normalize_url(canonical))
 
 
 _QUALIFIERS = {

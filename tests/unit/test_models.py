@@ -12,7 +12,7 @@ from leaksheet.models import (
     Song,
     SongVersion,
     _clean_sample_artist,
-    _split_alt_aliases,
+    split_alt_aliases,
     _with_excluded,
     extract_og_filenames,
     extract_samples,
@@ -140,8 +140,8 @@ def test_tracker_stats_singular_and_misspelled_labels():
 
 
 def test_split_alt_aliases_splits_short_parts_too():
-    assert _split_alt_aliases("abc, def") == ["abc", "def"]
-    assert _split_alt_aliases("ab, cde") == ["ab", "cde"]
+    assert split_alt_aliases("abc, def") == ["abc", "def"]
+    assert split_alt_aliases("ab, cde") == ["ab", "cde"]
 
 
 def test_unbracketed_credit_tail_keeps_a_nested_closer_and_trims_separators():

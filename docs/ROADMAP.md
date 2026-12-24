@@ -21,8 +21,7 @@ operational problem. The owner may also try it one day out of curiosity.
 
 Confirmed in code, Low severity, not fixed. Pick them up when the file is open anyway.
 
-- **Large modules**: `api.py`, `parser.py` and `models.py` hold several subjects each, and modules import
-  each other's `_private` names. Split out image and art serving, then metadata, then streams.
+- **Large modules**: `parser.py`, `fetcher.py` and `models.py` hold several subjects each.
   `link_tab_entries` (complexity 32) and `_load_secondary_tabs` (12 parameters) are the functions to split first.
 - **`TrackerLoader.load` is untested**: it reaches the network and the cache through singletons. Inject both,
   then cover the fallback, the 304 replay and the queue of picks.
@@ -54,7 +53,7 @@ Reproduced (scripts in the audit's ledger entry), Low severity, not yet fixed.
   reads; a write between them pairs the old tag with the new age. Read both from one meta read.
 - **Cover `?v=` lags one parse**: the era-art warm bumps the version after the payload is
   written, so the first payload with a new cover still names the old version
-  (`decisions.md::_era_art_base` says the payload changes exactly when the cover does).
+  (`decisions.md::era_art_base` says the payload changes exactly when the cover does).
 - **Base page with a table skips secondary tabs**: `_parse_base_page` returns without
   `run.load_secondary`, so Misc, Art and content tabs are dropped. Not yet seen in production.
 - **Silent network failures**: `_fetch_gid_page` drops the status (a 429 reads as an empty tab);
@@ -131,7 +130,7 @@ Pick these up when a user reports one, or as the next fix batch.
 - **Covers can stall for a whole revalidation**: five `/image-proxy` art-slot requests took
   38 s and finished the instant a background revalidation finished on the same worker.
   The proxy path awaits no parse; the suspects are the shared `to_thread` executor and
-  `_resize_slot()`, both busy with the art warm (`_warm_era_art`, `_cap_original`).
+  `_resize_slot()`, both busy with the art warm (`warm_era_art`, `_cap_original`).
   Confirm with `py-spy dump` during a revalidation before choosing a fix (a separate
   executor or slot budget for the proxy, or a timeout that serves the stored original).
 

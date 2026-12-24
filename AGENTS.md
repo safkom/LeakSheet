@@ -53,14 +53,18 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS and macOS from one project).
 
 ## Layout
 
-- `leaksheet/api.py` — HTTP layer: `/sheet` (ETag, stale-while-revalidate, NDJSON progress),
-  `/trackers`, `/stream`, `/image-proxy`, `/metadata`, `/hosts`, `/cache/clear`, `/health`
+- `leaksheet/api.py` — the app: middleware, lifespan, `/health`, and the routers below
+- `leaksheet/sheet_routes.py` — `/sheet` (ETag, stale-while-revalidate, NDJSON progress), `/cache/clear`
+- `leaksheet/covers.py` — `/image-proxy`, cover storage and warming · `leaksheet/tracker_feed.py` — `/trackers`
+- `leaksheet/stream_proxy.py` — `/stream` (ranges, sniffing), `/hosts` · `leaksheet/metadata.py` — `/metadata`
+- `leaksheet/rate_limit.py`, `leaksheet/app_logging.py` (log lines, Sentry; imported before any route),
+  `leaksheet/media_types.py`, `leaksheet/http_helpers.py` — what the routes share
 - `leaksheet/fetcher.py` — fetching, tab discovery, disk cache · `leaksheet/parser.py` — HTML → `Artist`
 - `leaksheet/models.py` — Pydantic models; their `dict()` overrides define the wire format
 - `leaksheet/sheets_api.py` — content tabs via one Sheets API v4 call (`LEAKSHEET_GOOGLE_API_KEY`);
   `parser.extract_grid` turns its JSON into the rows `extract_table` gives for htmlview
 - `leaksheet/evolution.py` — links the versions of one song across titles and eras, and orders them
-- `leaksheet/prewarm.py` — picks the catalogue tracker the daily refresh loop in `api.py` loads next
+- `leaksheet/prewarm.py` — picks the catalogue tracker the daily refresh loop in `sheet_routes.py` loads next
 - `leaksheet/streaming.py` — stream URL resolution and the SSRF-guarded httpx transport
 - `leaksheet/host_health.py` — which stream hosts are down, probed once a minute and shared by the workers
 - `leaksheet/tracker_seed.py` — the built-in tracker list, whose hosts are trusted without the ArtistGrid feed

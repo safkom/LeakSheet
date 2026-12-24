@@ -23,7 +23,7 @@ def _serve(monkeypatch, handler):
         return handler(request)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(record), follow_redirects=True)
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
     return seen
 
 
@@ -96,20 +96,20 @@ def _chain(hops, status=302):
 
 async def test_five_redirects_are_followed_and_a_sixth_is_refused(monkeypatch):
     seen = _serve(monkeypatch, _chain(5))
-    resp = await streaming._gdrive_get(streaming._get_shared_client(), URL, {})
+    resp = await streaming._gdrive_get(streaming.get_shared_client(), URL, {})
     assert resp.status_code == 200
     assert len(seen) == 6
     await resp.aclose()
     seen = _serve(monkeypatch, _chain(6))
     with pytest.raises(ValueError, match="too many times"):
-        await streaming._gdrive_get(streaming._get_shared_client(), URL, {})
+        await streaming._gdrive_get(streaming.get_shared_client(), URL, {})
     assert len(seen) == 6
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
 async def test_every_redirect_status_is_followed(monkeypatch, status):
     _serve(monkeypatch, _chain(1, status))
-    resp = await streaming._gdrive_get(streaming._get_shared_client(), URL, {})
+    resp = await streaming._gdrive_get(streaming.get_shared_client(), URL, {})
     assert resp.status_code == 200
     await resp.aclose()
 
@@ -121,7 +121,7 @@ async def test_every_redirect_status_is_followed(monkeypatch, status):
 ])
 async def test_only_a_redirect_with_a_location_is_followed(monkeypatch, status, headers):
     seen = _serve(monkeypatch, lambda r: httpx.Response(status, headers=headers))
-    resp = await streaming._gdrive_get(streaming._get_shared_client(), URL, {})
+    resp = await streaming._gdrive_get(streaming.get_shared_client(), URL, {})
     assert resp.status_code == status
     assert len(seen) == 1
     await resp.aclose()
@@ -144,7 +144,7 @@ async def test_the_gdrive_request_is_a_streaming_get_with_the_given_headers(monk
 
     _serve(monkeypatch, handler)
     async with asyncio.timeout(5):
-        resp = await streaming._gdrive_get(streaming._get_shared_client(), URL, {"Range": "bytes=3-"})
+        resp = await streaming._gdrive_get(streaming.get_shared_client(), URL, {"Range": "bytes=3-"})
     await resp.aclose()
     assert (reqs[0].method, reqs[0].headers["range"]) == ("GET", "bytes=3-")
 
@@ -153,7 +153,7 @@ async def test_a_disallowed_hop_is_quoted_to_80_characters(monkeypatch):
     long_url = "https://evil.example/" + "a" * 100
     _serve(monkeypatch, lambda r: httpx.Response(200))
     with pytest.raises(ValueError) as err:
-        await streaming._gdrive_get(streaming._get_shared_client(), long_url, {})
+        await streaming._gdrive_get(streaming.get_shared_client(), long_url, {})
     assert str(err.value) == f"gdrive request targets disallowed host: {long_url[:80]}"
 
 

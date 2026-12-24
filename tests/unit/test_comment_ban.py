@@ -17,15 +17,15 @@ POINTER_KEY = re.compile(r"docs/decisions\.md::([\w./\-]+(?:::[\w.\-]+)?)")
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete", "head", "options", "api_route"}
 
 POINTER_SPOTS: set[tuple[str, str]] = {
-    ("leaksheet/api.py", "api.py::_RateLimitMiddleware"),
-    ("leaksheet/api.py", "api.py::_background_revalidate"),
-    ("leaksheet/api.py", "api.py::_client_ip"),
-    ("leaksheet/api.py", "api.py::_get_image_capped"),
-    ("leaksheet/api.py", "api.py::_get_proxy_client"),
-    ("leaksheet/api.py", "api.py::_parses"),
-    ("leaksheet/api.py", "api.py::clear_fetch_cache"),
-    ("leaksheet/api.py", "api.py::image-proxy-etag"),
-    ("leaksheet/api.py", "api.py::swr-fast-path"),
+    ("leaksheet/rate_limit.py", "rate_limit.py::RateLimitMiddleware"),
+    ("leaksheet/sheet_routes.py", "sheet_routes.py::_background_revalidate"),
+    ("leaksheet/rate_limit.py", "rate_limit.py::_client_ip"),
+    ("leaksheet/covers.py", "covers.py::_get_image_capped"),
+    ("leaksheet/covers.py", "covers.py::_get_proxy_client"),
+    ("leaksheet/sheet_routes.py", "sheet_routes.py::_parses"),
+    ("leaksheet/sheet_routes.py", "sheet_routes.py::clear_fetch_cache"),
+    ("leaksheet/covers.py", "covers.py::image-proxy-etag"),
+    ("leaksheet/sheet_routes.py", "sheet_routes.py::swr-fast-path"),
     ("leaksheet/config.py", "config.py"),
     ("leaksheet/config.py", "config.py::_IMAGE_ALLOWED_DOMAINS"),
     ("leaksheet/config.py", "config.py::curated_host_allowed"),
@@ -167,7 +167,7 @@ def test_the_check_sees_what_it_bans():
         "y = 2  # noqa: F841 because\n"
         "# a comment\n"
         "def f():\n    \"\"\"Docstring.\"\"\"\n"
-        "# See docs/decisions.md::api.py::_client_ip\n"
+        "# See docs/decisions.md::rate_limit.py::_client_ip\n"
     )
     found = violations("leaksheet/x.py", sample)
     assert [v.split(":")[0] for v in found] == ["2", "8", "5", "6", "9"]

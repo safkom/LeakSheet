@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from leaksheet.api import _parse_if_none_match, _plan_range
+from leaksheet.http_helpers import parse_if_none_match
+from leaksheet.stream_proxy import _plan_range
 from leaksheet.fetcher import CACHE_COLLAPSE_RATIO, COLLAPSE_GUARD_TTL, SERVE_STALE_TTL, _refuses_collapse
 
 _TB = 1 << 40
@@ -69,5 +70,5 @@ def check_collapse_lost_tabs_refused_only_inside_the_short_window(new: int, fail
 
 def check_if_none_match_reads_back_every_emitted_tag(tag: str) -> None:
     assert 0 < len(tag) <= 16 and all(c in "0123456789abcdef" for c in tag)
-    read = [_parse_if_none_match(h) for h in (f'"{tag}"', f'W/"{tag}"', f'"{tag}", "other"')]
+    read = [parse_if_none_match(h) for h in (f'"{tag}"', f'W/"{tag}"', f'"{tag}", "other"')]
     assert read == [tag] * 3

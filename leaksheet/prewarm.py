@@ -36,8 +36,8 @@ def _by_key(urls: list[str]) -> dict[str, str]:
 def popular(entries: list[TrackerEntry]) -> list[str]:
     best = _by_key([e.url for e in entries if e.best])
     listed = _by_key([e.url for e in entries])
-    workbooks = {fetcher._normalize_url(url) for _name, url in SEED_TRACKERS}
-    seeds = [key for key, url in listed.items() if fetcher._normalize_url(url) in workbooks]
+    workbooks = {fetcher.normalize_url(url) for _name, url in SEED_TRACKERS}
+    seeds = [key for key, url in listed.items() if fetcher.normalize_url(url) in workbooks]
     opened = [key for key, url in listed.items() if fetcher.cached_state(url)[0] is not None]
     ranked = dict.fromkeys([*best, *seeds, *opened])
     return [listed[key] for key in ranked][:MAX_TRACKERS]
@@ -63,6 +63,6 @@ def claim_due(urls: list[str]) -> str | None:
         if not due:
             return None
         key = min(due, key=last.__getitem__)
-        fetcher._atomic_write_bytes(path, json.dumps({**attempts, key: now}).encode())
+        fetcher.atomic_write_bytes(path, json.dumps({**attempts, key: now}).encode())
     logger.info("prewarm: %d of %d trackers due, refreshing %s", len(due), len(listed), listed[key][:80])
     return listed[key]

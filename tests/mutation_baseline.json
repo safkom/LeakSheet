@@ -1,13 +1,23 @@
 {
   "api": {
-    "caught": 2381,
-    "score": 79.4,
-    "scored": 2997
+    "caught": 17,
+    "score": 58.6,
+    "scored": 29
+  },
+  "app_logging": {
+    "caught": 48,
+    "score": 77.4,
+    "scored": 62
   },
   "config": {
     "caught": 63,
     "score": 100.0,
     "scored": 63
+  },
+  "covers": {
+    "caught": 765,
+    "score": 79.3,
+    "scored": 965
   },
   "evolution": {
     "caught": 538,
@@ -24,6 +34,21 @@
     "score": 97.5,
     "scored": 285
   },
+  "http_helpers": {
+    "caught": 39,
+    "score": 83.0,
+    "scored": 47
+  },
+  "media_types": {
+    "caught": 75,
+    "score": 72.1,
+    "scored": 104
+  },
+  "metadata": {
+    "caught": 312,
+    "score": 82.1,
+    "scored": 380
+  },
   "models": {
     "caught": 1554,
     "score": 96.9,
@@ -39,14 +64,34 @@
     "score": 89.8,
     "scored": 98
   },
+  "rate_limit": {
+    "caught": 160,
+    "score": 81.2,
+    "scored": 197
+  },
+  "sheet_routes": {
+    "caught": 480,
+    "score": 78.7,
+    "scored": 610
+  },
   "sheets_api": {
     "caught": 236,
     "score": 93.7,
     "scored": 252
   },
+  "stream_proxy": {
+    "caught": 456,
+    "score": 82.8,
+    "scored": 551
+  },
   "streaming": {
     "caught": 740,
     "score": 97.4,
     "scored": 760
+  },
+  "tracker_feed": {
+    "caught": 30,
+    "score": 56.6,
+    "scored": 53
   }
 }

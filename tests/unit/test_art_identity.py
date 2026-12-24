@@ -5,7 +5,7 @@ import io
 
 from PIL import Image, ImageDraw
 
-import leaksheet.api as api
+from leaksheet import covers
 
 
 def _art(seed: int, size: int, fmt: str = "PNG") -> bytes:
@@ -21,7 +21,7 @@ def _art(seed: int, size: int, fmt: str = "PNG") -> bytes:
 
 
 def _same(a: bytes, b: bytes) -> bool:
-    return api._same_fingerprint(api._fingerprint(a), api._fingerprint(b))
+    return covers._same_fingerprint(covers._fingerprint(a), covers._fingerprint(b))
 
 
 def test_the_same_picture_at_another_size_and_format_matches():
@@ -37,8 +37,8 @@ def test_undecodable_bytes_never_match():
 
 
 def test_oversized_image_is_refused_before_decode(monkeypatch):
-    monkeypatch.setattr(api, "_IMAGE_MAX_DECODE_PIXELS", 340 * 340 - 1)
-    assert api._dhash(_art(1, 340)) is None
+    monkeypatch.setattr(covers, "_IMAGE_MAX_DECODE_PIXELS", 340 * 340 - 1)
+    assert covers._dhash(_art(1, 340)) is None
     assert not _same(_art(1, 340), _art(1, 340))
 
 
@@ -61,13 +61,13 @@ def _expected_dhash(columns: int = 17, rows: int = 16) -> int:
 
 
 def test_the_hash_is_one_bit_per_horizontal_neighbour_pair():
-    assert api._dhash(_gradient_png()) == _expected_dhash()
+    assert covers._dhash(_gradient_png()) == _expected_dhash()
     assert 0 < _expected_dhash() < 1 << 256
 
 
 def test_an_image_exactly_at_the_pixel_cap_is_decoded(monkeypatch):
-    monkeypatch.setattr(api, "_IMAGE_MAX_DECODE_PIXELS", 17 * 16)
-    assert api._dhash(_gradient_png()) == _expected_dhash()
+    monkeypatch.setattr(covers, "_IMAGE_MAX_DECODE_PIXELS", 17 * 16)
+    assert covers._dhash(_gradient_png()) == _expected_dhash()
 
 
 def test_a_jpeg_is_decoded_at_reduced_size_into_the_hash_grid(monkeypatch):
@@ -81,5 +81,5 @@ def test_a_jpeg_is_decoded_at_reduced_size_into_the_hash_grid(monkeypatch):
         return original(self, mode, size)
 
     monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", spy)
-    assert api._dhash(_art(1, 512, "JPEG")) is not None
+    assert covers._dhash(_art(1, 512, "JPEG")) is not None
     assert calls == [("L", (64, 64))]

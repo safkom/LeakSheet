@@ -181,7 +181,8 @@ leaksheet/
   parser.py     — HTML table → structured data
   fetcher.py    — URL fetching + disk cache
   streaming.py  — Audio stream resolution + proxying
-  api.py        — FastAPI HTTP layer
+  api.py        — FastAPI app, health check and middleware
+  sheet_routes.py, covers.py, stream_proxy.py, metadata.py, tracker_feed.py — the endpoints
   config.py     — Column aliases, host allowlists, paths
   tracker_seed.py — Built-in tracker list served when ArtistGrid is unreachable
 ```

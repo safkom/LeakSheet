@@ -37,14 +37,14 @@ as a Hypothesis test in the offline gate. Model checks read `LEAKSHEET_MODEL_DEP
 
 | # | Invariant | Where | Status | Check |
 |---|---|---|---|---|
-| 7 | One parse per tracker per worker; a cancelled caller never cancels others; every caller gets its own generation's outcome; `_parses` empties | `api.py::_parse_once` | bounded (every join/cancel/finish/fail sequence to depth 5; 7 nightly) | `tests/proofs/test_single_flight_model.py` |
-| 8 | Downloads per stale entry | `api.py::_background_revalidate` | bounded by argument: one per worker (#7), and across workers only the age check dedupes. That allows up to 3 per stale event, or 3 per 15 min while the cache refuses the result | none |
-| 9 | An ETag served with a 200 validates to a 304 for the same request, for any display name | `api.py::_validated_304`, `_cached_sheet` | bounded | `tests/proofs/test_api_invariants.py::test_a_served_etag_always_validates` |
-| 10 | The display-name splice equals a JSON round trip with the name set, and is idempotent | `api.py::_with_display_name` | bounded | `test_api_invariants.py::test_display_name_splice_equals_a_json_round_trip` |
-| 11 | `If-None-Match` reads back every tag form the API emits | `api.py::_parse_if_none_match` | bounded (CrossHair does not finish string paths) | `check_if_none_match_reads_back_every_emitted_tag` |
-| 12 | `_normalize_url` is idempotent; every spelling of one sheet has one cache key | `fetcher.py::_normalize_url` | bounded | `tests/property/test_url_and_tab_properties.py` |
-| 13 | A request's `artist_name` never reaches the shared parse | `api.py::_parse_once` | bounded | `test_api_invariants.py::test_a_request_name_never_reaches_the_shared_parse` |
-| 14 | Range answers: a 206 stays inside the file, an open end reads to the last byte, a suffix ends at the last byte, an unknown size never promises a 206 | `api.py::_plan_range` | **proved** | `crosshair_checks.py::check_range_*` |
+| 7 | One parse per tracker per worker; a cancelled caller never cancels others; every caller gets its own generation's outcome; `_parses` empties | `sheet_routes.py::_parse_once` | bounded (every join/cancel/finish/fail sequence to depth 5; 7 nightly) | `tests/proofs/test_single_flight_model.py` |
+| 8 | Downloads per stale entry | `sheet_routes.py::_background_revalidate` | bounded by argument: one per worker (#7), and across workers only the age check dedupes. That allows up to 3 per stale event, or 3 per 15 min while the cache refuses the result | none |
+| 9 | An ETag served with a 200 validates to a 304 for the same request, for any display name | `sheet_routes.py::_validated_304`, `_cached_sheet` | bounded | `tests/proofs/test_api_invariants.py::test_a_served_etag_always_validates` |
+| 10 | The display-name splice equals a JSON round trip with the name set, and is idempotent | `sheet_routes.py::_with_display_name` | bounded | `test_api_invariants.py::test_display_name_splice_equals_a_json_round_trip` |
+| 11 | `If-None-Match` reads back every tag form the API emits | `http_helpers.py::parse_if_none_match` | bounded (CrossHair does not finish string paths) | `check_if_none_match_reads_back_every_emitted_tag` |
+| 12 | `normalize_url` is idempotent; every spelling of one sheet has one cache key | `fetcher.py::normalize_url` | bounded | `tests/property/test_url_and_tab_properties.py` |
+| 13 | A request's `artist_name` never reaches the shared parse | `sheet_routes.py::_parse_once` | bounded | `test_api_invariants.py::test_a_request_name_never_reaches_the_shared_parse` |
+| 14 | Range answers: a 206 stays inside the file, an open end reads to the last byte, a suffix ends at the last byte, an unknown size never promises a 206 | `stream_proxy.py::_plan_range` | **proved** | `crosshair_checks.py::check_range_*` |
 
 ## Host health and the Sheets API
 
@@ -74,4 +74,4 @@ All are **fixed**; the property in `tests/property/` that found each now holds:
   holding `(` above a column name hid that column too.
 - `parse_song_credits` was quadratic on unclosed `(prod.` lines: 64 KB took 0.7 s.
 - `/image-proxy` answered 503, not 4xx, to a bad port on an allowlisted host.
-- `_parse_content_length` accepted `-5`, `+5`, `1_000` and non-ASCII digits.
+- `parse_content_length` accepted `-5`, `+5`, `1_000` and non-ASCII digits.

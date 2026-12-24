@@ -259,9 +259,9 @@ def test_timeline_lines(text, events):
 class TestContactSubLinesOfAHeaderCell:
     @staticmethod
     def _notices(cell_text: str) -> list[str]:
-        from leaksheet.parser import _Cell
+        from leaksheet.parser import Cell
 
-        return [n.text for n in _extract_header_notices([_Cell(text=cell_text)], [], "x")]
+        return [n.text for n in _extract_header_notices([Cell(text=cell_text)], [], "x")]
 
     @pytest.mark.parametrize("line", [
         "(pillows.su) + socials", "pillows.su", "(pillows.su)", "exoshare.org + Socials", "(pillows.su) + twitter",

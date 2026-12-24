@@ -668,7 +668,7 @@ _CREDIT_FIELDS: list[tuple[str, str]] = [
     ("engineer", r"eng(?:ineer(?:ed)?)?(?:\.\s*|\s+by\b\s*)"),
 ]
 
-_CREDIT_PART_RE = re.compile(
+CREDIT_PART_RE = re.compile(
     "|".join(f"(?P<{field}>{pattern})" for field, pattern in _CREDIT_FIELDS),
     re.IGNORECASE,
 )
@@ -679,14 +679,14 @@ _INNER_SPACE_RE = re.compile(r"[^\S\n]{2,}")
 def _split_credit_parts(body: str) -> list[str]:
     parts: list[str] = []
     start = 0
-    head = _CREDIT_PART_RE.match(body, _skip_spaces(body, 0))
+    head = CREDIT_PART_RE.match(body, _skip_spaces(body, 0))
     field = head.lastgroup if head else None
     for sep in re.finditer(r"[;,]\s*|\s[&/]\s*", body):
-        keyword = _CREDIT_PART_RE.match(body, sep.end())
+        keyword = CREDIT_PART_RE.match(body, sep.end())
         if keyword is None:
             continue
         if sep.group()[0] not in ";,":
-            own = _CREDIT_PART_RE.match(body, _skip_spaces(body, start))
+            own = CREDIT_PART_RE.match(body, _skip_spaces(body, start))
             if keyword.lastgroup == field or (own and not body[own.end():sep.start()].strip()):
                 continue
         parts.append(body[start:sep.start()])
@@ -712,7 +712,7 @@ _ALIAS_CONTINUATION_RE = re.compile(
 )
 
 
-def _split_alt_aliases(text: str) -> list[str]:
+def split_alt_aliases(text: str) -> list[str]:
     parts: list[str] = []
     start = 0
     closer = ""
@@ -747,7 +747,7 @@ def _route_alt_line(line: str, collected: dict[str, list[str]]) -> str:
     if not group:
         return line
     tail = line[group.end():]
-    opener = _CREDIT_PART_RE.match(tail)
+    opener = CREDIT_PART_RE.match(tail)
     if opener is None or opener.lastgroup not in _BARE_CREDIT_FIELDS:
         return line
     if _BARE_PROD_WORD_RE.match(opener.group(0)):
@@ -795,11 +795,11 @@ def _trim_separators(value: str) -> str:
 
 def _credit_pairs(part: str) -> list[tuple[str, str]]:
     fields: list[str] = []
-    while keyword := _CREDIT_PART_RE.match(part):
+    while keyword := CREDIT_PART_RE.match(part):
         fields.append(keyword.lastgroup)
         part = part[keyword.end():]
         after = part.lstrip()
-        if not (after.startswith("/") and _CREDIT_PART_RE.match(after[1:].lstrip())):
+        if not (after.startswith("/") and CREDIT_PART_RE.match(after[1:].lstrip())):
             break
         part = after[1:].lstrip()
     value = _trim_separators(_WHITESPACE_RUN_RE.sub(" ", part))
@@ -814,7 +814,7 @@ def _collect(text: str, collected: dict[str, list[str]]) -> None:
 
 def _harvest_bare_credit(line: str, collected: dict[str, list[str]]) -> bool:
     text = line.strip()
-    keyword = _CREDIT_PART_RE.match(text)
+    keyword = CREDIT_PART_RE.match(text)
     if keyword is None or keyword.lastgroup not in _BARE_CREDIT_FIELDS:
         return False
     for closer, opener in ((")", "("), ("]", "[")):
@@ -849,7 +849,7 @@ def _skip_spaces(text: str, i: int) -> int:
 
 
 def _opens_credit(text: str, i: int) -> bool:
-    return _CREDIT_PART_RE.match(text, _skip_spaces(text, i + 1)) is not None
+    return CREDIT_PART_RE.match(text, _skip_spaces(text, i + 1)) is not None
 
 
 def _hoist_nested_credits(body: str) -> str:
@@ -935,11 +935,11 @@ def _credit_alt_titles(lines: list[str], collected: dict[str, list[str]]) -> lis
         if not line.strip("()[] "):
             continue
         if line.startswith("(") and line.endswith(")"):
-            alt_titles.extend(_split_alt_aliases(_strip_alias_label(line[1:-1].strip())))
+            alt_titles.extend(split_alt_aliases(_strip_alias_label(line[1:-1].strip())))
         elif _harvest_bare_credit(line, collected):
             continue
         elif n == len(lines) and line.startswith("(") and 0 not in _bracket_pairs(line):
-            alt_titles.extend(_split_alt_aliases(_strip_alias_label(line[1:].strip())))
+            alt_titles.extend(split_alt_aliases(_strip_alias_label(line[1:].strip())))
         else:
             alt_titles.append(_strip_alias_label(line))
     return alt_titles

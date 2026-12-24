@@ -154,7 +154,7 @@ class TestProber:
         client = httpx.AsyncClient(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF-1.2")
         ))
-        monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
+        monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
         await host_health.probe_once()
         await client.aclose()
         assert host_health.down("pillows") is None
@@ -162,10 +162,10 @@ class TestProber:
 
 @pytest.mark.asyncio
 async def test_our_own_pool_saturation_says_nothing_about_the_host(clock):
-    from leaksheet import api
+    from leaksheet import stream_proxy
 
     for link in ("https://pillows.su/f/a", "https://pillows.su/f/b", "https://pillows.su/f/c"):
-        await api._record_stream_outcome("pillows", link, httpx.PoolTimeout("pool"))
+        await stream_proxy._record_stream_outcome("pillows", link, httpx.PoolTimeout("pool"))
     assert host_health.down("pillows") is None
 
 
@@ -175,22 +175,22 @@ async def test_the_prober_uses_its_own_connection_pool(clock, monkeypatch):
     seen = []
 
     async def answer(url, *, range_header=None):
-        seen.append(streaming._get_shared_client())
+        seen.append(streaming.get_shared_client())
         return httpx.Response(206)
 
     monkeypatch.setattr(host_health, "stream_audio", answer)
-    shared = streaming._get_shared_client()
+    shared = streaming.get_shared_client()
     await host_health.probe_once()
     assert seen
     assert seen[0] is not shared
 
 
 async def test_a_resolver_failure_is_a_soft_host_failure_not_a_success(clock):
-    from leaksheet import api
+    from leaksheet import stream_proxy
 
     host_health.record_success("imgur")
     for link in ("https://imgur.gg/f/a", "https://imgur.gg/f/b", "https://imgur.gg/f/c"):
-        await api._record_stream_outcome("imgur", link, ValueError("imgur.gg API response missing cdnUrl"))
+        await stream_proxy._record_stream_outcome("imgur", link, ValueError("imgur.gg API response missing cdnUrl"))
     assert host_health.down("imgur")
 
 
@@ -231,15 +231,15 @@ def test_a_health_file_that_is_not_an_object_reads_as_empty(clock, content):
 
 @pytest.mark.parametrize("exc", [None, httpx.ConnectError("refused"), UpstreamStatusError(404)])
 async def test_an_unwritable_health_file_never_fails_the_stream(clock, monkeypatch, exc):
-    from leaksheet import api
+    from leaksheet import stream_proxy
 
     def broken(*args, **kwargs):
         raise PermissionError("read-only cache")
 
     for name in ("record_success", "record_failure", "refusing"):
         monkeypatch.setattr(host_health, name, broken)
-    await api._record_stream_outcome("pillows", PILLOWS, exc)
-    assert await api._health(host_health.refusing, "pillows") is None
+    await stream_proxy._record_stream_outcome("pillows", PILLOWS, exc)
+    assert await stream_proxy._health(host_health.refusing, "pillows") is None
 
 
 async def test_imgur_pool_saturation_is_not_reported_as_a_resolver_failure(monkeypatch):

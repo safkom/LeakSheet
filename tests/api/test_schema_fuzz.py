@@ -9,7 +9,7 @@ from schemathesis.specs.openapi.checks import (
     status_code_conformance,
 )
 
-import leaksheet.api as api
+from leaksheet import api, covers, metadata
 import leaksheet.fetcher as fetcher
 import leaksheet.streaming as streaming
 from leaksheet.api import app
@@ -64,9 +64,9 @@ def _stub_outbound(monkeypatch):
     monkeypatch.setenv("LEAKSHEET_ADMIN_TOKEN", "fuzz-token")
     client = httpx.AsyncClient(transport=httpx.MockTransport(_not_found))
     monkeypatch.setattr(fetcher, "_get_sheets_client", lambda: client)
-    monkeypatch.setattr(streaming, "_get_shared_client", lambda: client)
-    monkeypatch.setattr(api, "_get_shared_client", lambda: client)
-    monkeypatch.setattr(api, "_get_proxy_client", lambda: client)
+    monkeypatch.setattr(streaming, "get_shared_client", lambda: client)
+    monkeypatch.setattr(metadata, "get_shared_client", lambda: client)
+    monkeypatch.setattr(covers, "_get_proxy_client", lambda: client)
 
 
 @schema.parametrize()

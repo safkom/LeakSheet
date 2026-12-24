@@ -14,7 +14,7 @@ from leaksheet.models import (
     _one_paren_group,
     _scan_credit_groups,
     _skip_spaces,
-    _split_alt_aliases,
+    split_alt_aliases,
     _split_credit_parts,
     _trim_separators,
     extract_badge,
@@ -57,7 +57,7 @@ def test_split_credit_parts(body, parts):
     ("1, 2, 3", ["1, 2, 3"]),
 ])
 def test_split_alt_aliases(text, aliases):
-    assert _split_alt_aliases(text) == aliases
+    assert split_alt_aliases(text) == aliases
 
 
 @pytest.mark.parametrize("value,trimmed", [

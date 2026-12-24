@@ -58,15 +58,15 @@ class TestAbandonedFileSweep:
         assert in_flight.exists()
 
     def test_stale_cover_aliases_are_swept(self, _isolate_cache):
-        import leaksheet.api as api
+        from leaksheet import covers
 
         cache_dir = _isolate_cache
         stale = cache_dir / "imgalias_old.txt"
         live = cache_dir / "imgalias_new.txt"
-        _touch(stale, age_s=api._IMAGE_ALIAS_TTL + 60)
+        _touch(stale, age_s=covers._IMAGE_ALIAS_TTL + 60)
         _touch(live, age_s=60)
 
-        api._evict_image_cache()
+        covers._evict_image_cache()
 
         assert not stale.exists()
         assert live.exists()
@@ -75,38 +75,38 @@ class TestAbandonedFileSweep:
 class TestEraOriginalBudget:
 
     @staticmethod
-    def _put(api, name, size, age_s, original):
+    def _put(covers, name, size, age_s, original):
         key = f"{name:0<8}"
-        api._write_image_cache(key, b"x" * size, "image/png", original=original)
-        bin_path, meta = api._image_cache_paths(key)
+        covers._write_image_cache(key, b"x" * size, "image/png", original=original)
+        bin_path, meta = covers._image_cache_paths(key)
         t = time.time() - age_s
         os.utime(bin_path, (t, t))
         return bin_path, meta
 
     def test_pressure_drops_variants_and_keeps_older_originals(self, _isolate_cache, monkeypatch):
-        import leaksheet.api as api
+        from leaksheet import covers
 
-        monkeypatch.setattr(api, "_IMAGE_CACHE_MAX_BYTES", 250)
-        monkeypatch.setattr(api, "_IMAGE_ORIGINALS_MAX_BYTES", 10_000)
-        orig, _ = self._put(api, "a", 200, 1000, True)
-        var1, _ = self._put(api, "b", 200, 500, False)
-        var2, _ = self._put(api, "c", 200, 100, False)
+        monkeypatch.setattr(covers, "_IMAGE_CACHE_MAX_BYTES", 250)
+        monkeypatch.setattr(covers, "_IMAGE_ORIGINALS_MAX_BYTES", 10_000)
+        orig, _ = self._put(covers, "a", 200, 1000, True)
+        var1, _ = self._put(covers, "b", 200, 500, False)
+        var2, _ = self._put(covers, "c", 200, 100, False)
 
-        api._evict_image_cache()
+        covers._evict_image_cache()
 
         assert orig.exists()
         assert var2.exists()
         assert not var1.exists()
 
     def test_originals_only_overflow_is_bounded_oldest_first(self, _isolate_cache, monkeypatch):
-        import leaksheet.api as api
+        from leaksheet import covers
 
-        monkeypatch.setattr(api, "_IMAGE_ORIGINALS_MAX_BYTES", 450)
-        old, old_meta = self._put(api, "a", 200, 1000, True)
-        mid, _ = self._put(api, "b", 200, 500, True)
-        new, _ = self._put(api, "c", 200, 100, True)
+        monkeypatch.setattr(covers, "_IMAGE_ORIGINALS_MAX_BYTES", 450)
+        old, old_meta = self._put(covers, "a", 200, 1000, True)
+        mid, _ = self._put(covers, "b", 200, 500, True)
+        new, _ = self._put(covers, "c", 200, 100, True)
 
-        api._evict_image_cache()
+        covers._evict_image_cache()
 
         assert not old.exists()
         assert not old_meta.exists()
@@ -116,25 +116,25 @@ class TestEraOriginalBudget:
     def test_expired_originals_are_dropped(self, _isolate_cache, monkeypatch):
         import json
 
-        import leaksheet.api as api
+        from leaksheet import covers
 
-        old, meta = self._put(api, "a", 10, 0, True)
-        fresh, _ = self._put(api, "b", 10, 0, True)
+        old, meta = self._put(covers, "a", 10, 0, True)
+        fresh, _ = self._put(covers, "b", 10, 0, True)
         data = json.loads(meta.read_text())
-        data["timestamp"] = time.time() - api._IMAGE_CACHE_TTL - 60
+        data["timestamp"] = time.time() - covers._IMAGE_CACHE_TTL - 60
         meta.write_text(json.dumps(data))
 
-        api._evict_image_cache()
+        covers._evict_image_cache()
 
         assert not old.exists()
         assert not meta.exists()
         assert fresh.exists()
 
     def test_victim_rewritten_during_scan_is_kept(self, _isolate_cache, monkeypatch):
-        import leaksheet.api as api
+        from leaksheet import covers
 
-        monkeypatch.setattr(api, "_IMAGE_CACHE_MAX_BYTES", 100)
-        victim, _ = self._put(api, "a", 200, 1000, False)
+        monkeypatch.setattr(covers, "_IMAGE_CACHE_MAX_BYTES", 100)
+        victim, _ = self._put(covers, "a", 200, 1000, False)
         real_stat = type(victim).stat
         calls = {"n": 0}
 
@@ -148,7 +148,7 @@ class TestEraOriginalBudget:
             return result
 
         monkeypatch.setattr(type(victim), "stat", stat)
-        api._evict_image_cache()
+        covers._evict_image_cache()
         assert victim.exists()
 
 

@@ -5,15 +5,15 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-import leaksheet.api as api
-from leaksheet.api import (
-    _image_cache_key,
+from leaksheet import covers
+from leaksheet.api import app
+from leaksheet.covers import (
+    image_cache_key,
     _read_image_cache,
     _resize_image_bytes,
     _rewrite_google_size,
     _snap_image_width,
     _write_image_cache,
-    app,
 )
 
 
@@ -97,12 +97,12 @@ class TestResizeImageBytes:
         assert out == data
 
     def test_oversized_input_passthrough(self):
-        data = b"x" * (api._IMAGE_RESIZE_INPUT_CAP + 1)
+        data = b"x" * (covers._IMAGE_RESIZE_INPUT_CAP + 1)
         out, _ = _resize_image_bytes(data, 320, "image/png")
         assert out is data
 
     def test_decompression_bomb_passthrough(self, monkeypatch):
-        monkeypatch.setattr(api, "_IMAGE_MAX_DECODE_PIXELS", 100)
+        monkeypatch.setattr(covers, "_IMAGE_MAX_DECODE_PIXELS", 100)
 
         class FakeImg:
             width, height = 10_000, 10_000
@@ -119,27 +119,27 @@ class TestResizeImageBytes:
 
 class TestImageCacheKey:
     def test_stable(self):
-        first = _image_cache_key("https://x/y", 320)
-        second = _image_cache_key("https://x/y", 320)
+        first = image_cache_key("https://x/y", 320)
+        second = image_cache_key("https://x/y", 320)
         assert first == second
 
     def test_width_sensitive(self):
-        assert _image_cache_key("https://x/y", 320) != _image_cache_key("https://x/y", 640)
-        assert _image_cache_key("https://x/y", None) != _image_cache_key("https://x/y", 320)
+        assert image_cache_key("https://x/y", 320) != image_cache_key("https://x/y", 640)
+        assert image_cache_key("https://x/y", None) != image_cache_key("https://x/y", 320)
 
 
 class TestImageCacheWrite:
     def test_write_then_read_roundtrips(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
         _write_image_cache("k1", b"hello world", "image/jpeg")
         data, ct, _etag = _read_image_cache("k1")
         assert data == b"hello world"
         assert ct == "image/jpeg"
 
     def test_rewrite_never_exposes_truncated_bytes(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
         _write_image_cache("k1", b"x" * 1000, "image/jpeg")
-        bin_path, _ = api._image_cache_paths("k1")
+        bin_path, _ = covers._image_cache_paths("k1")
         assert bin_path.stat().st_size == 1000
 
         _write_image_cache("k1", b"y" * 10, "image/jpeg")
@@ -150,12 +150,12 @@ class TestImageCacheWrite:
         assert list(tmp_path.glob("*.tmp*")) == []
 
     def test_write_failure_leaves_no_temp_file(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
 
         def boom(_src, _dst):
             raise OSError("disk full")
 
-        monkeypatch.setattr(api.os, "replace", boom)
+        monkeypatch.setattr(covers.os, "replace", boom)
         _write_image_cache("k1", b"data", "image/jpeg")
         assert list(tmp_path.glob("*")) == []
 
@@ -206,8 +206,8 @@ class FakeClient:
 @pytest.fixture
 def proxy_env(monkeypatch, tmp_path):
     fake = FakeClient(make_png(800, 600))
-    monkeypatch.setattr(api, "_get_proxy_client", lambda: fake)
-    monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(covers, "_get_proxy_client", lambda: fake)
+    monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
     return TestClient(app), fake
 
 
@@ -260,7 +260,7 @@ class TestImageProxyEndpoint:
         r = client.get("/image-proxy", params={"url": NON_GOOGLE_URL, "w": 320})
         old_etag = r.headers["ETag"]
 
-        key = _image_cache_key(NON_GOOGLE_URL, 320)
+        key = image_cache_key(NON_GOOGLE_URL, 320)
         _write_image_cache(key, b"different bytes entirely", "image/jpeg")
 
         r2 = client.get(
@@ -275,7 +275,7 @@ class TestImageProxyEndpoint:
         r = client.get("/image-proxy", params={"url": NON_GOOGLE_URL, "w": 320})
         etag = r.headers["ETag"]
 
-        for p in api.CACHE_DIR.glob("img_*"):
+        for p in covers.CACHE_DIR.glob("img_*"):
             p.unlink()
 
         r2 = client.get(
@@ -297,10 +297,10 @@ class TestImageProxyEndpoint:
         assert client.get("/image-proxy", params={"url": NON_GOOGLE_URL, "w": 9000}).status_code == 422
 
     def test_oversized_body_is_abandoned(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(api, "_IMAGE_DOWNLOAD_CAP", 1024)
+        monkeypatch.setattr(covers, "_IMAGE_DOWNLOAD_CAP", 1024)
         fake = FakeClient(b"\x89PNG" + b"x" * 8192)
-        monkeypatch.setattr(api, "_get_proxy_client", lambda: fake)
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "_get_proxy_client", lambda: fake)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
 
         r = TestClient(app).get("/image-proxy", params={"url": NON_GOOGLE_URL})
         assert r.status_code == 503
@@ -310,8 +310,8 @@ class TestImageProxyEndpoint:
     def test_redirect_off_the_allowlist_is_refused(self, monkeypatch, tmp_path):
         fake = FakeClient(make_png(8, 8))
         fake.final_url = "https://evil.example/payload.png"
-        monkeypatch.setattr(api, "_get_proxy_client", lambda: fake)
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "_get_proxy_client", lambda: fake)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
 
         r = TestClient(app).get("/image-proxy", params={"url": NON_GOOGLE_URL})
         assert r.status_code == 503
@@ -321,17 +321,18 @@ class TestImageProxyEndpoint:
     def test_redirect_within_the_allowlist_is_followed(self, monkeypatch, tmp_path):
         fake = FakeClient(make_png(8, 8))
         fake.final_url = "https://lh3.googleusercontent.com/elsewhere"
-        monkeypatch.setattr(api, "_get_proxy_client", lambda: fake)
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "_get_proxy_client", lambda: fake)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
 
         r = TestClient(app).get("/image-proxy", params={"url": NON_GOOGLE_URL})
         assert r.status_code == 200
 
     def test_referer_decision_uses_the_hostname_not_a_substring(self):
-        from leaksheet.api import _GOOGLE_IMAGE_DOMAINS, _is_allowed_domain
+        from leaksheet.config import is_allowed_domain
+        from leaksheet.covers import _GOOGLE_IMAGE_DOMAINS
 
         def is_google(u):
-            return _is_allowed_domain(u, set(), _GOOGLE_IMAGE_DOMAINS)
+            return is_allowed_domain(u, set(), _GOOGLE_IMAGE_DOMAINS)
 
         assert is_google("https://lh3.googleusercontent.com/abc")
         assert is_google("https://google.com/x")
@@ -342,8 +343,8 @@ class TestImageProxyEndpoint:
 class TestCoverAlreadySmallEnough:
     def test_small_original_is_cached_under_the_width_with_an_etag(self, monkeypatch, tmp_path):
         fake = FakeClient(make_png(100, 100))
-        monkeypatch.setattr(api, "_get_proxy_client", lambda: fake)
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "_get_proxy_client", lambda: fake)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
         client = TestClient(app)
 
         r = client.get("/image-proxy", params={"url": NON_GOOGLE_URL, "w": 320})
@@ -359,8 +360,8 @@ class TestCoverAlreadySmallEnough:
 
     def test_undecodable_original_is_still_never_cached(self, monkeypatch, tmp_path):
         fake = FakeClient(b"not an image", content_type="image/png")
-        monkeypatch.setattr(api, "_get_proxy_client", lambda: fake)
-        monkeypatch.setattr(api, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(covers, "_get_proxy_client", lambda: fake)
+        monkeypatch.setattr(covers, "CACHE_DIR", tmp_path)
         r = TestClient(app).get("/image-proxy", params={"url": NON_GOOGLE_URL, "w": 320})
         assert r.headers["X-Cache-Status"] == "origin"
         assert "ETag" not in r.headers
@@ -372,5 +373,5 @@ class TestCoverAlreadySmallEnough:
     "https://i.postimg.cc/AbC123/shot.png",
 ])
 def test_evidence_screenshot_hosts_are_allowed(url):
-    from leaksheet.config import _image_host_allowed
-    assert _image_host_allowed(url)
+    from leaksheet.config import image_host_allowed
+    assert image_host_allowed(url)

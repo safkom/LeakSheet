@@ -355,7 +355,7 @@ class TestTitleEraCover:
             header, f'<td>(2018) (SynthWave forms the group)</td><td><img src="{self.LOGO}"></td>', 1))
         monkeypatch.setitem(WORKBOOK, "200", WORKBOOK["200"].replace(
             misc_header, f'<td>Debut Era</td><td></td><td><img src="{self.COVER}"></td><td></td>', 1))
-        logo_slot = fetcher._era_art_base(URL, "Debut Era")
+        logo_slot = fetcher.era_art_base(URL, "Debut Era")
         monkeypatch.setattr(fetcher, "_is_title_art", lambda base: base == logo_slot)
 
     async def _artist(self, rec, patch_sheets_client):
@@ -386,7 +386,7 @@ class TestTitleEraCover:
     def _title(monkeypatch, *slot_names: str) -> None:
         import leaksheet.fetcher as fetcher
 
-        slots = {fetcher._era_art_base(URL, name) for name in slot_names}
+        slots = {fetcher.era_art_base(URL, name) for name in slot_names}
         monkeypatch.setattr(fetcher, "_is_title_art", lambda base: base in slots)
 
     @staticmethod
@@ -397,7 +397,7 @@ class TestTitleEraCover:
         artist = Artist(name="SynthWave", slug="synthwave", eras=[])
         artist._tab_art = {"Debut Era": tab} if tab else {}
         artist._art_candidates = {"Debut Era": art} if art else {}
-        slots = {fetcher._era_art_base(URL, f"Debut Era\0{kind}") for kind in logo_slots}
+        slots = {fetcher.era_art_base(URL, f"Debut Era\0{kind}") for kind in logo_slots}
         monkeypatch.setattr(fetcher, "_is_title_art", lambda base: base in slots)
         sources: dict[str, str] = {}
         return fetcher._title_era_cover(artist, "Debut Era", URL, sources), sources
@@ -408,7 +408,7 @@ class TestTitleEraCover:
         cover, sources = self._cover_for(monkeypatch, tab="//lh3.googleusercontent.com/debut-cover=w134")
         want = "https://lh3.googleusercontent.com/debut-cover=w134"
         assert sources == {"Debut Era\0cover": want}
-        base = fetcher._era_art_base(URL, "Debut Era\0cover")
+        base = fetcher.era_art_base(URL, "Debut Era\0cover")
         assert cover == f"{base}?v=1"
         assert fetcher.read_art_pointer(base)["src"] == want
 
@@ -421,7 +421,7 @@ class TestTitleEraCover:
             logo_slots=("cover",),
         )
         assert sources == {"Debut Era\0art": art}
-        base = fetcher._era_art_base(URL, "Debut Era\0art")
+        base = fetcher.era_art_base(URL, "Debut Era\0art")
         assert cover == f"{base}?v=1"
 
     @pytest.mark.parametrize("url", [

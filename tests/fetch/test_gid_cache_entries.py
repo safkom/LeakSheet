@@ -71,7 +71,7 @@ def test_a_gid_open_of_a_stale_tracker_never_rewrites_the_plain_entry(
 ):
     _install(workbook_client, patch_sheets_client, "no Unreleased tab")
     plain = _eras(api_client.post("/sheet", json={"url": URL}).content)
-    key = fetcher._cache_key(fetcher._normalize_url(URL))
+    key = fetcher._cache_key(fetcher.normalize_url(URL))
     meta_path = fetcher.CACHE_DIR / f"{key}.meta.json"
     meta = json.loads(meta_path.read_text())
     meta["parsed_timestamp"] = time.time() - 25 * 3600
@@ -182,7 +182,7 @@ async def test_an_own_tab_parse_never_touches_the_trackers_cover_slots(workbook_
     tabs = {"100": with_cover("TRACKERPIC"), "400": with_cover("SIDEPIC")}
     patch_sheets_client(workbook_client(tabs, tab_names={"100": "Songs", "400": "Artist B"}))
     await async_fetch_and_parse(URL)
-    slot = fetcher._era_art_base(URL, "Debut Era")
+    slot = fetcher.era_art_base(URL, "Debut Era")
     before = fetcher.read_art_pointer(slot)
     side = await async_fetch_and_parse(f"{URL}#gid=400")
     assert fetcher.read_art_pointer(slot) == before
