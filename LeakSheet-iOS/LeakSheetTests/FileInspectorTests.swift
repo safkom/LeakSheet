@@ -91,8 +91,20 @@ struct FileInspectorTests {
         #expect(host.requests == 2)
     }
 
-    @Test func `a host without file info leaves the file playable`() async {
-        let inspector = FileInspector(fetch: Host(.success(nil)).fetch)
+    @Test func `an answer without file info proves nothing and is asked again`() async throws {
+        let host = Host(.success(nil))
+        let inspector = FileInspector(fetch: host.fetch)
+        #expect(await inspector.verdict(for: link) == nil)
+        host.answer = .success(try metadata("not_media"))
+        #expect(await inspector.verdict(for: link)?.problem != nil)
+    }
+
+    @Test func `a forgotten answer is asked for again`() async throws {
+        let host = Host(.failure(APIError.httpError(status: 410, message: "Gone")))
+        let inspector = FileInspector(fetch: host.fetch)
+        #expect(await inspector.verdict(for: link) == .deleted)
+        inspector.forget(link)
+        host.answer = .success(try metadata("audio"))
         #expect(await inspector.verdict(for: link) == .audio)
     }
 }

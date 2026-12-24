@@ -28,16 +28,21 @@ struct AudioFixture {
         return Self.version(name)
     }
 
-    func engine(zips: Set<String> = [], gone: Set<String> = []) -> AudioEngine {
+    func engine(
+        zips: Set<String> = [], gone: Set<String> = [], answerAfter delay: Duration = .zero,
+        savesData: @escaping () -> Bool = { false }
+    ) -> AudioEngine {
         AudioEngine(
             inspector: FileInspector { link in
                 let name = Self.name(link)
+                try await Task.sleep(for: delay)
                 if gone.contains(name) { throw APIError.httpError(status: 410, message: "Gone") }
                 let fields = zips.contains(name)
                     ? ["media_kind": "not_media", "mime_type": "application/zip"] : ["media_kind": "audio"]
                 return try JSONDecoder().decode(FileMetadata.self, from: JSONEncoder().encode(fields))
             },
-            playbackURL: { url(Self.name($0)) }
+            playbackURL: { url(Self.name($0)) },
+            savesData: savesData
         )
     }
 

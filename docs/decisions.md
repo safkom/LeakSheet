@@ -2113,8 +2113,10 @@ with ", ", so "123, 123" is one length and conflicting ones are not.
 
 pillows' metadata `.txt` endpoint 404s for some files, notably videos, while the CDN's
 Content-Type on the stream URL is accurate, so a HEAD probe supplies mime and size
-before giving up. It returns the status of a refused probe and `None` when nothing answered, and logs,
-so a persistent provider outage is distinguishable from a genuinely missing file. A non-JSON or oddly shaped 200
+before giving up. It asks for the original first: its type is the more exact one (a JPEG that the stream
+address calls `application/octet-stream`), and it is what the app plays by default. The stream address is the
+second try. `410` means that both said the file is gone, `None` that nothing was proved; a probe that got no
+answer logs, so a persistent provider outage is distinguishable from a genuinely missing file. A non-JSON or oddly shaped 200
 (a challenge page, a null field) is the provider's outage, not a bug of ours; a 404 or
 410 is the host answering about this file, and a 503 would invite a useless retry. Field
 names are matched longest first (`CODEC PROFILE` before `CODEC`) to avoid partial matches,
@@ -2125,7 +2127,7 @@ known names.
 
 The app skips a file for the rest of the session on either answer, so neither may be a guess.
 `410` means deleted: imgur and pixeldrain said so about the file itself, or pillows answered 404
-or 410 on the info text and on the stream. The info text alone proves nothing: in a sample of 70
+or 410 on the info text, on the original and on the stream. The info text alone proves nothing: in a sample of 70
 pillows files it was missing for 6 that still play or download, all zips or untyped files. froste's
 analysis endpoint says nothing about the file, so it stays a 404. `media_kind: "not_media"` comes
 from a type that names an archive, a document or a picture. `text/html` and `application/octet-stream`

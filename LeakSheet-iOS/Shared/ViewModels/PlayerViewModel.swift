@@ -7,7 +7,7 @@ import Observation
 final class PlayerViewModel {
     static let shared = PlayerViewModel()
 
-    private let engine = AudioEngine.shared
+    private let engine: AudioEngine
     @ObservationIgnored private var smartShuffleGeneration = 0
 
     var currentTrack: SongVersion? { engine.currentTrack }
@@ -48,7 +48,9 @@ final class PlayerViewModel {
         set { seekValue = newValue }
     }
 
-    private init() {}
+    init(engine: AudioEngine = .shared) {
+        self.engine = engine
+    }
 
     func playTrack(
         _ version: SongVersion,

@@ -54,6 +54,7 @@ final class AudioEngine {
     @ObservationIgnored var prepareTask: Task<Void, Never>?
     @ObservationIgnored let inspector: FileInspector
     @ObservationIgnored let playbackURL: (String) -> URL?
+    @ObservationIgnored let savesData: () -> Bool
     @ObservationIgnored var skipsUnplayable = false
     var currentPlayer: AVPlayer? { player }
     var hasVideo = false
@@ -79,10 +80,13 @@ final class AudioEngine {
 
     init(
         inspector: FileInspector = .shared,
-        playbackURL: @escaping (String) -> URL? = { AudioEngine.playbackURL(for: $0) }
+        playbackURL: @escaping (String) -> URL? = { AudioEngine.playbackURL(for: $0) },
+        savesData: @escaping () -> Bool = { AudioEngine.networkSavesData }
     ) {
+        self.savesData = savesData
         self.inspector = inspector
         self.playbackURL = playbackURL
+        _ = savesData()
         setupRemoteCommands()
         setupInterruptionHandling()
     }
@@ -164,6 +168,7 @@ final class AudioEngine {
 
     func retryCurrent() {
         guard let track = currentTrack else { return }
+        track.streamableLink.map(inspector.forget)
         playTrack(track, artistName: artistName, eraName: eraName, artUrl: artUrl,
                   artistSlug: artistSlug, preservingQueueContext: true, resumeAt: currentTime)
     }

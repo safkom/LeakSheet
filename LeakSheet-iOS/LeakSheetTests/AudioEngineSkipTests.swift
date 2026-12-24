@@ -27,9 +27,73 @@ struct AudioEngineSkipTests {
         #expect(await AudioFixture.waitUntil { engine.error == zipProblem })
         #expect(engine.currentTrack?.name == "stems")
         #expect(!engine.loading && !engine.isPlaying)
-        engine.retryCurrent()
-        #expect(engine.error == zipProblem)
         engine.stopTrack()
+    }
+
+    @Test func `Try Again asks about the file once more`() async throws {
+        let files = try AudioFixture()
+        let song = try files.song("song")
+        var deleted = true
+        let engine = AudioEngine(
+            inspector: FileInspector { _ in
+                if deleted { throw APIError.httpError(status: 410, message: "Gone") }
+                return nil
+            },
+            playbackURL: { _ in files.folder.appending(path: "song.wav") }
+        )
+        _ = await engine.inspector.verdict(for: "https://pillows.su/f/song")
+        engine.playTrack(song)
+        #expect(engine.error == "This file was deleted from its host")
+        deleted = false
+        engine.retryCurrent()
+        #expect(await AudioFixture.waitUntil { engine.isPlaying })
+        #expect(engine.error.isEmpty)
+        engine.stopTrack()
+    }
+
+    @Test func `a pause during the check holds after the skip`() async throws {
+        let files = try AudioFixture()
+        let list = [try files.zip("a"), try files.zip("b"), try files.song("song")]
+        let engine = files.engine(zips: ["a", "b"], answerAfter: .milliseconds(50))
+        engine.playInList(list.map(AudioFixture.item), startAt: 0, skipping: true)
+        engine.pause()
+        #expect(await AudioFixture.waitUntil { engine.currentTrack?.name == "song" })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!engine.isPlaying && !engine.loading)
+        #expect(engine.player?.rate == 0)
+        engine.togglePlay()
+        #expect(await AudioFixture.waitUntil { engine.isPlaying })
+        engine.stopTrack()
+    }
+
+    @Test func `a song that already plays is not stopped by its type`() async throws {
+        let files = try AudioFixture()
+        let engine = files.engine(zips: ["song"], answerAfter: .milliseconds(400))
+        engine.playInList([AudioFixture.item(try files.song("song"))], startAt: 0, skipping: true)
+        #expect(await AudioFixture.waitUntil { engine.isPlaying })
+        _ = await engine.inspector.verdict(for: "https://pillows.su/f/song")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(engine.isPlaying && engine.error.isEmpty)
+        engine.stopTrack()
+    }
+
+    @Test func `the buttons that play a whole list skip`() async throws {
+        let files = try AudioFixture()
+        let list = [try files.zip("stems"), try files.song("song")]
+        let songs = [Song(baseName: "Song", songKey: nil, versions: list, badge: nil)]
+        let era = Era(name: "First Light", altNames: nil, description: nil, timeline: nil, artUrl: nil,
+                      sections: [Section(name: "", group: nil, songs: songs)], songCount: nil, versionCount: nil)
+        let filtered = FilteredEra(era: era, sections: era.sections ?? [], songs: songs,
+                                   stats: ArtistViewModel.computeEraStats(era))
+        for start in [
+            { (player: PlayerViewModel) in player.playAll(list.map(AudioFixture.item)) },
+            { player in player.playEra(filtered, artistName: "Nova Vale", artistSlug: "nova-vale") }
+        ] {
+            let engine = files.engine(zips: ["stems"])
+            start(PlayerViewModel(engine: engine))
+            #expect(await AudioFixture.waitUntil { engine.isPlaying && engine.currentTrack?.name == "song" })
+            engine.stopTrack()
+        }
     }
 
     @Test func `the next button and the queue step over deleted files`() async throws {

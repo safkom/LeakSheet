@@ -107,11 +107,16 @@ class _HeadClient(FakeClient):
     def __init__(self, resp, head):
         super().__init__(resp)
         self.head_answer = head
+        self.asked = []
 
     async def head(self, url, headers=None, timeout=None, follow_redirects=None):
-        if isinstance(self.head_answer, Exception):
-            raise self.head_answer
-        return self.head_answer
+        self.asked.append(url)
+        answer = self.head_answer
+        if isinstance(answer, dict):
+            answer = answer[url.split("/api/")[1].split("/")[0]]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
 
 class _Head:
@@ -152,6 +157,25 @@ class TestFilesThatCannotPlay:
     def test_a_pillows_file_missing_on_both_checks_is_gone(self, api_client, monkeypatch, status, head):
         r = self._ask(api_client, monkeypatch, _HeadClient(FakeResp(status=status), _Head(head)), self.PILLOWS)
         assert r.status_code == 410
+
+    @pytest.mark.parametrize("still_there", ["download", "get"])
+    def test_a_file_that_one_address_still_has_is_not_gone(self, api_client, monkeypatch, still_there):
+        head = {"download": _Head(404), "get": _Head(404)} | {still_there: _Head(200, "audio/flac")}
+        r = self._ask(api_client, monkeypatch, _HeadClient(FakeResp(status=404), head), self.PILLOWS)
+        assert (r.status_code, r.json()["media_kind"]) == (200, "audio")
+
+    def test_the_original_names_the_type(self, api_client, monkeypatch):
+        head = {"download": _Head(200, "image/jpeg"), "get": _Head(200, "application/octet-stream")}
+        client = _HeadClient(FakeResp(status=404), head)
+        r = self._ask(api_client, monkeypatch, client, self.PILLOWS)
+        assert r.json()["media_kind"] == "not_media"
+        assert client.asked == ["https://api.pillows.su/api/download/abc"]
+
+    @pytest.mark.parametrize("broken", ["download", "get"])
+    def test_one_address_that_cannot_tell_never_means_gone(self, api_client, monkeypatch, broken):
+        head = {"download": _Head(404), "get": _Head(404)} | {broken: _Head(500)}
+        r = self._ask(api_client, monkeypatch, _HeadClient(FakeResp(status=404), head), self.PILLOWS)
+        assert r.status_code == 404
 
     @pytest.mark.parametrize("head", [_Head(500), _Head(403), httpx.ConnectError("down")])
     def test_missing_info_alone_never_means_gone(self, api_client, monkeypatch, head):

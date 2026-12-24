@@ -159,30 +159,33 @@ async def _pillows_stream_head_fallback(file_url: str) -> dict | int | None:
     stream_url = resolve_stream_url(file_url)
     if not stream_url:
         return None
+    statuses = []
     try:
-        client = get_shared_client()
-        resp = await client.head(
-            stream_url,
-            headers={"User-Agent": _METADATA_USER_AGENT, "Referer": "https://pillows.su/"},
-            follow_redirects=True,
-            timeout=_METADATA_TIMEOUT,
-        )
-        if resp.status_code != 200:
-            return resp.status_code
-        mime = resp.headers.get("content-type")
-        result: dict = {
-            "provider": "pillows",
-            "media_kind": _media_kind_from_mime(mime),
-        }
-        if mime:
-            result["mime_type"] = mime.split(";")[0].strip()
-        size = ascii_int(resp.headers.get("content-length") or "")
-        if size is not None:
-            result["file_size"] = size
-        return result
+        for url in (stream_url.replace("/api/get/", "/api/download/"), stream_url):
+            resp = await get_shared_client().head(
+                url,
+                headers={"User-Agent": _METADATA_USER_AGENT, "Referer": "https://pillows.su/"},
+                follow_redirects=True,
+                timeout=_METADATA_TIMEOUT,
+            )
+            if resp.status_code == 200:
+                return _file_from_headers(resp.headers)
+            statuses.append(resp.status_code)
     except Exception as exc:
         logger.warning("pillows HEAD fallback failed for %s: %s", file_url[:80], exc)
         return None
+    return 410 if all(status in _GONE for status in statuses) else None
+
+
+def _file_from_headers(headers: httpx.Headers) -> dict:
+    mime = headers.get("content-type")
+    result: dict = {"provider": "pillows", "media_kind": _media_kind_from_mime(mime)}
+    if mime:
+        result["mime_type"] = mime.split(";")[0].strip()
+    size = ascii_int(headers.get("content-length") or "")
+    if size is not None:
+        result["file_size"] = size
+    return result
 
 
 def _metadata_response(payload: str, status: str) -> Response:
@@ -230,7 +233,7 @@ async def _fetch_metadata(url: str, meta_url: str, provider: str) -> Response:
                     logging.INFO if gone else logging.WARNING,
                     "Metadata provider %s answered %d for %s", provider, resp.status_code, meta_url[:120],
                 )
-                deleted = gone and (provider in _FILE_INFO_PROVIDERS or result in _GONE)
+                deleted = gone and (provider in _FILE_INFO_PROVIDERS or result == 410)
                 raise HTTPException(
                     status_code=410 if deleted else 404 if gone else 503,
                     detail=f"Provider returned {resp.status_code}",

@@ -96,6 +96,30 @@ struct AudioEnginePrepareTests {
         #expect(engine.loadingTimeoutTask == nil)
     }
 
+    @Test func `nothing is loaded ahead in Low Data Mode, and what was ready goes`() async throws {
+        let files = try AudioFixture()
+        let list = try ["one", "two"].map { AudioFixture.item(try files.song($0)) }
+        var savesData = false
+        let engine = files.engine(savesData: { savesData })
+        engine.playInList(list, startAt: 0)
+        #expect(await AudioFixture.waitUntil { preparedName(engine) == "two" })
+        savesData = true
+        engine.prepareNext()
+        #expect(engine.prepared == nil)
+        engine.stopTrack()
+    }
+
+    @Test func `nothing is loaded ahead without autoplay`() async throws {
+        let engine = try await playing(["one", "two"])
+        #expect(await AudioFixture.waitUntil { preparedName(engine) == "two" })
+        let stored = UserDefaults.standard.object(forKey: AudioEngine.autoplayNextKey)
+        defer { UserDefaults.standard.set(stored, forKey: AudioEngine.autoplayNextKey) }
+        UserDefaults.standard.set(false, forKey: AudioEngine.autoplayNextKey)
+        engine.prepareNext()
+        #expect(engine.prepared == nil)
+        engine.stopTrack()
+    }
+
     @Test func `the last song has nothing ready`() async throws {
         let engine = try await playing(["one"])
         try await Task.sleep(for: .milliseconds(200))

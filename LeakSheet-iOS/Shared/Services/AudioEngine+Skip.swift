@@ -5,7 +5,10 @@ extension AudioEngine {
         fileCheckTask = Task { [weak self, inspector] in
             guard let verdict = await inspector.verdict(for: link), let self, !Task.isCancelled else { return }
             if verdict == .video { hasVideo = true }
-            if let problem = verdict.problem, player?.currentItem?.status != .readyToPlay { giveUp(problem) }
+            guard let problem = verdict.problem, player?.currentItem?.status != .readyToPlay else { return }
+            let wasPaused = player?.timeControlStatus == .paused
+            giveUp(problem)
+            if wasPaused { player?.pause() }
         }
     }
 

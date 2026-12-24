@@ -791,7 +791,9 @@ each. Only a file that can never play is skipped: the API names it "not_media", 
 one. A host that is down, a timeout or an unknown failure stops playback as before, or one outage would run
 through a whole list. A song that the user tapped is never skipped, it says what the file is. "Tapped" is the
 default; `skipsUnplayable` is set for auto-advance, Next, the queue and the buttons that play a whole list.
-A failed `/metadata` request marks nothing and is asked again. Previous steps over known zips on a copy of
+A failed `/metadata` request, or a 404 from it, marks nothing and is asked again. Try Again forgets the
+answer, so a wrong one never needs a restart. Someone who paused during a check stays paused after the skip.
+Previous steps over known zips on a copy of
 the queue logic, so the place in the list stays right when only zips come before the song.
 
 ## AudioEngine+Prepare.swift::prepareNext — the next song waits in the same player
@@ -804,7 +806,9 @@ logic decides what follows, and the player must not move on by itself.
 A waiting item keeps `status == .unknown` until its turn, even when it is fully loaded.
 `isPlaybackLikelyToKeepUp` is the sign that it is ready; without it the song loads afresh, as it would have.
 The item is swapped after each start and each queue change, never inside `syncQueue()`, which runs in the
-middle of an advance. `AVURLAssetAllowsConstrainedNetworkAccessKey` keeps it off in Low Data Mode.
+middle of an advance. `NWPathMonitor` keeps it off in Low Data Mode, and is read once when the engine is
+made, because a new monitor knows nothing yet. The asset option for that mode would stay with the song after
+it takes over, and stop it when the phone changes to such a network.
 The observers of a taken-over item start with `.initial`, because its duration and buffer no longer change,
 and the player's status is read once by hand for the same reason.
 

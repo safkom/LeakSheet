@@ -10,10 +10,10 @@ nonisolated enum FileVerdict: Equatable, Sendable {
         return nil
     }
 
-    init(_ metadata: FileMetadata?) {
-        switch metadata?.mediaKind {
+    init(_ metadata: FileMetadata) {
+        switch metadata.mediaKind {
         case "video": self = .video
-        case "not_media": self = .unplayable(Self.notAudio(metadata?.mimeType))
+        case "not_media": self = .unplayable(Self.notAudio(metadata.mimeType))
         default: self = .audio
         }
     }
@@ -43,6 +43,8 @@ final class FileInspector {
 
     func known(_ link: String) -> FileVerdict? { verdicts[link] }
 
+    func forget(_ link: String) { verdicts[link] = nil }
+
     func verdict(for link: String) async -> FileVerdict? {
         if let known = verdicts[link] { return known }
         if let running = inFlight[link] { return await running.value }
@@ -58,7 +60,7 @@ final class FileInspector {
 
     private func ask(_ link: String) async -> FileVerdict? {
         do {
-            return FileVerdict(try await fetch(link))
+            return try await fetch(link).map(FileVerdict.init)
         } catch APIError.httpError(status: 410, message: _) {
             return .deleted
         } catch {

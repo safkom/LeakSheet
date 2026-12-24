@@ -1,7 +1,16 @@
 import AVFoundation
+import Network
 
 extension AudioEngine {
     private static let lookahead = 10
+
+    private static let network = {
+        let monitor = NWPathMonitor()
+        monitor.start(queue: .global(qos: .utility))
+        return monitor
+    }()
+
+    static var networkSavesData: Bool { network.currentPath.isConstrained }
 
     static func autoplaysNext(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: autoplayNextKey) == nil || defaults.bool(forKey: autoplayNextKey)
@@ -18,7 +27,7 @@ extension AudioEngine {
 
     func prepareNext() {
         prepareTask?.cancel()
-        guard currentTrack != nil, Self.autoplaysNext() else {
+        guard currentTrack != nil, Self.autoplaysNext(), !savesData() else {
             dropPrepared()
             return
         }
@@ -41,6 +50,7 @@ extension AudioEngine {
     }
 
     private func prepareFirstPlayable() async {
+        guard !Task.isCancelled else { return }
         var ahead = logic
         for _ in 0..<Self.lookahead {
             guard case .play(let target) = ahead.next(),
@@ -60,14 +70,14 @@ extension AudioEngine {
         guard prepared?.url != url else { return }
         dropPrepared()
         guard let player, let current = player.currentItem else { return }
-        let item = Self.playerItem(for: url, options: [AVURLAssetAllowsConstrainedNetworkAccessKey: false])
+        let item = Self.playerItem(for: url)
         guard player.canInsert(item, after: current) else { return }
         player.insert(item, after: current)
         prepared = (url, item)
     }
 
-    private static func playerItem(for url: URL, options: [String: Any] = [:]) -> AVPlayerItem {
-        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+    private static func playerItem(for url: URL) -> AVPlayerItem {
+        let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 10
         return item
     }
