@@ -1428,3 +1428,10 @@ rest.
 
 An evolution can hold 100 versions over many eras. Play on Apple TV and on a timeline row lists only
 the versions of the chosen song in its era, as it did before the picker could reach other eras.
+
+## StoredFile.swift — a file that cannot be read is not an empty one
+
+Favourites and listening history treated any read error as "no file yet", and the next save replaced
+the real file. iOS can start the app before the first unlock after a restart, when the file is still
+locked. A failed read now blocks saving. The next time the app becomes active it reads again, and only a
+second failure moves the file aside, so new plays and favourites can be saved.

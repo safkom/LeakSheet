@@ -96,6 +96,7 @@ final class FavouritesManager {
     }
 
     @ObservationIgnored var groupedCache: [GroupedArtist]?
+    @ObservationIgnored var unread = false
 
     // MARK: - Key
 

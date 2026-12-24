@@ -196,6 +196,17 @@ struct SectionChoiceTests: SectionSearchFixture {
 
     // MARK: - Subtitle
 
+    @Test(arguments: [(499, "499 tracks"), (500, "500+ tracks")])
+    func `a search cut at the limit says there is more`(count: Int, label: String) async {
+        let vm = model()
+        vm.searchQuery = "paper lantern"
+        await settle(vm)
+        let one = vm.content.searchResults[0]
+        vm.content = FilteredContent(state: FilterState(query: "x", narrowed: .unreleased),
+                                     searchResults: Array(repeating: one, count: count))
+        #expect(vm.shownCountLabel == label)
+    }
+
     @Test func `the subtitle says what is shown`() async {
         let vm = model()
         #expect(vm.shownCountLabel == "12 tracks")

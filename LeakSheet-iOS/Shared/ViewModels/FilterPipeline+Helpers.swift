@@ -215,7 +215,7 @@ extension ArtistViewModel {
     }
 
     private nonisolated static func exactDate(_ dateStr: String) -> TimeInterval? {
-        if dateStr.wholeMatch(of: /\d{1,2}\/\d{1,2}\/\d{2}/) != nil {
+        if dateStr.wholeMatch(of: /\d{1,2}([\/\-.])\d{1,2}\1\d{2}/) != nil {
             return _shortYearSlashFmt.date(from: dateStr)?.timeIntervalSince1970
         }
         if let date = _abbrevMonthDayFmt.date(from: dateStr) { return date.timeIntervalSince1970 }

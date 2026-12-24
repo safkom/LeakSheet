@@ -54,7 +54,7 @@ struct TrackerControlLine: View {
             }
         } else if state.narrowed == nil {
             countText(viewModel.shownTabName == nil
-                      ? Format.count(viewModel.shownCount, "result") : viewModel.shownCountLabel)
+                      ? viewModel.countLabel("result") : viewModel.shownCountLabel)
                 .padding(.leading, 16)
         } else {
             HStack(spacing: 0) {

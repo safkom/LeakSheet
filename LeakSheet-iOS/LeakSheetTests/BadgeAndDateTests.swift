@@ -37,6 +37,16 @@ struct LeakDateParsingTests {
         #expect(ArtistViewModel.parseLeakDate("3/5/19") == ArtistViewModel.parseLeakDate("03/05/2019"))
     }
 
+    @Test(arguments: [("3-14-20", "03/14/2020"), ("3-14-2020", "03/14/2020"), ("9-9-99", "09/09/1999")])
+    func `dashed dates read like slashed ones`(dashed: String, slashed: String) {
+        #expect(ArtistViewModel.parseLeakDate(dashed) == ArtistViewModel.parseLeakDate(slashed))
+        #expect(ArtistViewModel.parseLeakDate(dashed) > 0)
+    }
+
+    @Test func `an ISO date is not read as a short one`() {
+        #expect(ArtistViewModel.parseLeakDate("2020-03-14") == ArtistViewModel.parseLeakDate("03/14/2020"))
+    }
+
     @Test func existingFormatsStillParse() {
         #expect(ArtistViewModel.parseLeakDate("03/20/2023") > 0)
         #expect(ArtistViewModel.parseLeakDate("2023-03-20") > 0)

@@ -73,13 +73,15 @@ extension AudioEngine {
         observations.append(item.observe(\.status) { @Sendable [weak self] item, _ in
             let status = item.status
             let dur = item.duration
-            let errDesc = item.error?.localizedDescription
+            let failure = item.error as NSError?
+            let httpStatus = item.errorLog()?.events.last?.errorStatusCode
             Task { @MainActor [weak self] in
                 guard let self, self.isCurrentItem(itemID) else { return }
                 self.handleItemStatus(
                     status,
                     duration: dur,
-                    error: errDesc,
+                    error: failure,
+                    httpStatus: httpStatus,
                     restoreTime: restoreTime,
                     autoPlay: autoPlay
                 )
@@ -109,8 +111,21 @@ extension AudioEngine {
         })
     }
 
+    static func failureAttributes(
+        error: NSError?, httpStatus: Int?, link: String?, streamUrl: String
+    ) -> [String: String] {
+        func label(_ error: NSError?) -> String { error.map { "\($0.domain) \($0.code)" } ?? "-" }
+        return [
+            "host": URL(string: link ?? "")?.host ?? "-",
+            "error": label(error),
+            "underlying": label(error?.userInfo[NSUnderlyingErrorKey] as? NSError),
+            "http": httpStatus.map(String.init) ?? "-",
+            "route": streamUrl.hasPrefix(APIClient.baseURL) ? "server" : "direct"
+        ]
+    }
+
     private func handleItemStatus(
-        _ status: AVPlayerItem.Status, duration dur: CMTime, error errDesc: String?,
+        _ status: AVPlayerItem.Status, duration dur: CMTime, error failure: NSError?, httpStatus: Int?,
         restoreTime: TimeInterval, autoPlay: Bool
     ) {
         switch status {
@@ -136,9 +151,14 @@ extension AudioEngine {
             loadingTimeoutTask?.cancel()
             loadingTimeoutTask = nil
             awaitingHostCheck = true
-            error = errDesc ?? "Playback failed"
-            Telemetry.report("Playback failed: \(errDesc ?? "unknown")", category: "Playback",
-                             attributes: ["host": URL(string: currentTrack?.streamableLink ?? "")?.host ?? "-"])
+            error = failure?.localizedDescription ?? "Playback failed"
+            Telemetry.report(
+                "Playback failed: \(failure?.localizedDescription ?? "unknown")", category: "Playback",
+                attributes: Self.failureAttributes(
+                    error: failure, httpStatus: httpStatus,
+                    link: currentTrack?.streamableLink, streamUrl: streamUrl
+                )
+            )
             explainIfHostDown()
         default:
             break

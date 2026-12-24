@@ -247,6 +247,11 @@ final class AudioEngine {
 
     private static let upNextLimit = 50
 
+    func handleForegrounding() {
+        FavouritesManager.shared.reloadIfUnread()
+        ListeningHistory.shared.reloadIfUnread()
+    }
+
     func handleBackgrounding() {
         #if canImport(UIKit)
         let assertion = UIApplication.shared.beginBackgroundTask(withName: "Flush saved state") { [weak self] in

@@ -97,11 +97,7 @@ final class TrackerLoader {
         if let etag = result.etag {
             await CacheService.shared.cacheTracker(url: request.url, data: result.rawData, etag: etag)
         }
-        request.recents.saveTracker(artist: result.artist)
-        FavouritesManager.shared.noteTracker(slug: result.artist.slug, sourceUrl: result.artist.sourceUrl)
-        let resolver = SongResolver(artist: result.artist)
-        FavouritesManager.shared.noteSongs(resolver, of: result.artist)
-        ListeningHistory.shared.noteSongs(resolver, of: result.artist)
+        remember(result.artist, in: request.recents)
         return result.artist
     }
 
@@ -124,7 +120,7 @@ final class TrackerLoader {
             }
             return .failed("This tracker's data couldn't be read. The app may need an update.", cause: nil)
         }
-        if let cached = await offlineFallback(request.url, artistName: request.artistName, recents: request.recents) {
+        if let cached = await offlineFallback(request, cause: error) {
             return .done(cached)
         }
         if let urlError = error as? URLError, urlError.code == .timedOut {
@@ -140,11 +136,7 @@ final class TrackerLoader {
             return .done(await replayFromCache(request.url, artistName: request.artistName, recents: request.recents))
         case .httpError(let status, let msg):
             if Self.servesCachedCopy(onStatus: status),
-               let cached = await offlineFallback(
-                   request.url,
-                   artistName: request.artistName,
-                   recents: request.recents
-               ) {
+               let cached = await offlineFallback(request, cause: apiError) {
                 return .done(cached)
             }
             return .failed(Self.friendlyLoadError(status: status, fallback: msg), cause: apiError)
@@ -153,13 +145,14 @@ final class TrackerLoader {
         }
     }
 
-    private func offlineFallback(
-        _ trimmed: String,
-        artistName: String?,
-        recents: RecentTrackersManager
-    ) async -> Artist? {
-        guard let cached = await cachedFallback(trimmed, artistName: artistName, recents: recents) else {
-            return nil
+    private func offlineFallback(_ request: LoadRequest, cause: Error) async -> Artist? {
+        guard let cached = await cachedFallback(
+            request.url, artistName: request.artistName, recents: request.recents
+        ) else { return nil }
+        if (cause as? URLError)?.code != .notConnectedToInternet {
+            Telemetry.report(
+                "Showed the saved copy: \(cause)", category: "TrackerLoader", attributes: ["tracker": request.url]
+            )
         }
         staleNotice = "Couldn't reach the server — showing the last saved copy."
         return cached
@@ -172,12 +165,16 @@ final class TrackerLoader {
     ) async -> Artist? {
         guard let cachedArtist = await CacheService.shared.getCachedArtist(for: trimmed),
               artistName == nil || artistName == cachedArtist.name else { return nil }
-        recents.saveTracker(artist: cachedArtist)
-        FavouritesManager.shared.noteTracker(slug: cachedArtist.slug, sourceUrl: cachedArtist.sourceUrl)
-        let resolver = SongResolver(artist: cachedArtist)
-        FavouritesManager.shared.noteSongs(resolver, of: cachedArtist)
-        ListeningHistory.shared.noteSongs(resolver, of: cachedArtist)
+        remember(cachedArtist, in: recents)
         return cachedArtist
+    }
+
+    private func remember(_ artist: Artist, in recents: RecentTrackersManager) {
+        recents.saveTracker(artist: artist)
+        FavouritesManager.shared.noteTracker(slug: artist.slug, sourceUrl: artist.sourceUrl)
+        let resolver = SongResolver(artist: artist)
+        FavouritesManager.shared.noteSongs(resolver, of: artist)
+        ListeningHistory.shared.noteSongs(resolver, of: artist)
     }
 
     func preparing<T>(_ body: () async -> T) async -> T {
@@ -230,11 +227,7 @@ final class TrackerLoader {
             if let etag = result.etag {
                 await CacheService.shared.cacheTracker(url: trimmed, data: result.rawData, etag: etag)
             }
-            recents.saveTracker(artist: result.artist)
-            FavouritesManager.shared.noteTracker(slug: result.artist.slug, sourceUrl: result.artist.sourceUrl)
-            let resolver = SongResolver(artist: result.artist)
-            FavouritesManager.shared.noteSongs(resolver, of: result.artist)
-            ListeningHistory.shared.noteSongs(resolver, of: result.artist)
+            remember(result.artist, in: recents)
             return result.artist
         } catch is CancellationError {
             return nil
