@@ -1043,9 +1043,8 @@ def _resize_image_bytes(
         return data, content_type
 
     img.thumbnail((w, 10 * w))
-    has_alpha = "A" in img.getbands() or (
-        img.mode == "P" and "transparency" in img.info
-    )
+    see_through = "A" in img.getbands() and img.getchannel("A").getextrema()[0] < 255
+    has_alpha = see_through or (img.mode == "P" and "transparency" in img.info)
     buf = io.BytesIO()
     if has_alpha:
         img.convert("RGBA").save(buf, format="PNG", optimize=True)

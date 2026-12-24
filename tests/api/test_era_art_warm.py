@@ -672,3 +672,15 @@ def test_a_palette_cover_keeps_its_transparency(transparent, stored_as):
         pixel = small.convert("RGBA").getpixel((50, 50))
     assert (pixel[3] == 0) is transparent
     assert transparent or pixel[0] > 150
+
+
+def test_a_heavy_cover_with_an_unused_alpha_channel_keeps_its_width():
+    noise = Image.effect_noise((1600, 1600), 60).convert("RGB")
+    noise.putalpha(255)
+    buf = io.BytesIO()
+    noise.save(buf, format="PNG", compress_level=1)
+    assert len(buf.getvalue()) > api._IMAGE_ORIGINAL_MAX_BYTES
+    data, content_type = asyncio.run(api._cap_original(buf.getvalue(), "image/png"))
+    assert content_type == "image/jpeg"
+    with Image.open(io.BytesIO(data)) as stored:
+        assert stored.width == 1600
