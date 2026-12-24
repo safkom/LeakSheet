@@ -296,10 +296,12 @@ TITLE_SUFFIXES = [
     " - Google Sheets",
     " - Google Docs",
     " Music Tracker",
+    " Unreleased Tracker",
     " Tracker [Currently in Use]",
     " Tracker",
     " Leak Tracker",
     " Leaks Tracker",
+    *(f"{owner}{kind}" for owner in ("'s", "\u2019s") for kind in (" Tracker", " Unreleased Tracker")),
 ]
 
 _EMOJI_RE = re.compile(
@@ -314,6 +316,7 @@ TITLE_PREFIXES = [
 ]
 
 _SUFFIXES_LONGEST_FIRST = sorted(TITLE_SUFFIXES, key=len, reverse=True)
+_OFFICE_EXTENSIONS = frozenset({"xlsx", "xls", "ods", "csv"})
 
 
 def _strip_title_suffixes(name: str) -> str:
@@ -322,6 +325,10 @@ def _strip_title_suffixes(name: str) -> str:
         for suffix in _SUFFIXES_LONGEST_FIRST:
             if name.lower().endswith(suffix.lower()):
                 name = name[: -len(suffix)].strip()
+                break
+        stem, _, extension = name.rpartition(".")
+        if stem.strip() and extension.lower() in _OFFICE_EXTENSIONS:
+            name = stem.strip()
         if name == before:
             return name
 
@@ -415,6 +422,7 @@ _TAB_QUALIFIER_RE = re.compile(r"[\(\[][^()\[\]]*[\)\]]\s*$")
 _SLASH_SPACING_RE = re.compile(r"(?<!\s)\s*/\s*")  # NOSONAR(S8786)
 
 
+_MAINTAINED_BY_RE = re.compile(r"(?<!\s)\s+-\s+Maintained\s+by\b.*", re.IGNORECASE | re.DOTALL)
 _MAX_TITLE_CHARS = 300
 
 
@@ -425,6 +433,7 @@ def _infer_artist_name(title: str) -> str:
 
     while True:
         before = name
+        name = _MAINTAINED_BY_RE.sub("", name).strip()
         name = _strip_title_suffixes(_TRACKER_QUALIFIER_RE.sub("", name).strip())
 
         paren_match = _TRAILING_BRACKET_RE.search(name)
