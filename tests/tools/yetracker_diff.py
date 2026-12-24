@@ -20,6 +20,8 @@ sys.path.insert(0, str(ROOT))
 YE_URL = "https://yetracker.net/"
 ORACLE = "https://yetracker.cc/api"
 EMOJI = re.compile(r"^[\s⭐✨\U0001F5D1️\U0001F3C6\U0001F3C5\U0001F947\U0001F949\U0001F916\U0001F48E]+")
+NOT_CHECKED = 75
+TABS = ("stems", "misc", "released")
 ROW_FIELDS = ("track_length", "file_date", "leak_date", "available_length", "quality")
 
 
@@ -51,7 +53,7 @@ def oracle(tab: str) -> dict:
     return httpx.get(f"{ORACLE}/tab/{tab}", timeout=60).json()
 
 
-def diff_main(us: dict, them: dict) -> None:
+def diff_main(us: dict, them: dict) -> float:
     our_eras = {e["name"]: e for e in us["eras"]}
     their_eras = {e["name"]: e for e in them["eras"]}
     print(f"eras: ours {len(our_eras)}, theirs {len(their_eras)}")
@@ -64,6 +66,7 @@ def diff_main(us: dict, them: dict) -> None:
     for name, te in their_eras.items():
         oe = our_eras.get(name)
         if not oe:
+            unmatched += len(te["tracks"])
             continue
         index: dict[tuple, list] = {}
         for sec in oe["sections"]:
@@ -91,6 +94,7 @@ def diff_main(us: dict, them: dict) -> None:
         print(f"  {f}: {n} differ, e.g. {examples[f][:3]}")
     for ex in examples.get("unmatched", [])[:15]:
         print(f"  unmatched: {ex}")
+    return 100 * matched / max(1, matched + unmatched)
 
 
 def diff_tab(us: dict, kind: str, them: dict) -> None:
@@ -106,7 +110,12 @@ def diff_tab(us: dict, kind: str, them: dict) -> None:
     print(f"  length: ours {with_length}, theirs {sum(1 for r in theirs_rows if r.get('track_length'))}")
 
 
-def main() -> None:
+def fetch_all(api: str | None) -> tuple[dict, dict[str, dict], str | None]:
+    updated = httpx.get(f"{ORACLE}/manifest", timeout=30).json().get("lastUpdated")
+    return ours(api), {kind: oracle(kind) for kind in ("main", *TABS)}, updated
+
+
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Diff our Ye parse against yetracker.cc, an independent parse of the same sheet.",
         epilog=(
@@ -115,14 +124,23 @@ def main() -> None:
         ),
     )
     ap.add_argument("--api", help="diff a deployed API (e.g. https://sheets.safko.eu/api)")
-    args = ap.parse_args()
-    manifest = httpx.get(f"{ORACLE}/manifest", timeout=30).json()
-    print(f"yetracker.cc last updated {manifest.get('lastUpdated')}")
-    us = ours(args.api)
-    diff_main(us, oracle("main"))
-    for kind in ("stems", "misc", "released"):
-        diff_tab(us, kind, oracle(kind))
+    ap.add_argument("--fail-under", type=float, default=0, help="exit 1 below this percentage of matched rows")
+    args = ap.parse_args(argv)
+    from leaksheet.fetcher import FetchError
+
+    try:
+        us, theirs, updated = fetch_all(args.api)
+    except (httpx.HTTPError, FetchError) as e:
+        print(f"not checked, a site did not answer: {e!r}")
+        return NOT_CHECKED
+    print(f"yetracker.cc last updated {updated}")
+    share = diff_main(us, theirs["main"])
+    for kind, tab in theirs.items():
+        if kind != "main":
+            diff_tab(us, kind, tab)
+    print(f"matched share: {share:.1f}%")
+    return int(share < args.fail_under)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
