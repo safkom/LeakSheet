@@ -39,6 +39,12 @@ Confirmed in code, Low severity, not fixed. Pick them up when the file is open a
   for half an hour on 2026-12-19 and no message was sent. Owner decision on where alerts go.
 - **Tests named after a review round** (`*_a7_kills.py`, `LeakSheetBatchEightTests`, `LeakSheetFixRoundTests`,
   `KeyResolverRoundTwoTests`): move each case to the suite of its subject.
+- **Mac app design review not done.** Left for its own session by the owner; the Mac app builds.
+  iPad and Apple TV screens were not looked at either.
+- **Small iPhone leftovers**: some buttons under 44 points, the keyboard stays after closing a song page, small
+  sections open although eras are closed, "0 snippets 0 full HQ" on empty eras, "Lossless" twice in the player.
+- **Accuracy tests run nowhere on a schedule**: they were red from 2026-12-03 to 2026-12-24. They need the local
+  corpus, so a scheduled run must live on the owner's Mac.
 
 ### Open findings from the 2026-12-09 correctness audit
 

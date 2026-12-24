@@ -1441,7 +1441,6 @@ parsed them 5 % faster than 3.11, which is inside run-to-run noise.
 Cold loads wait on Google, so the levers are the request plan and the data source (see
 fetcher.py::data-source), not the runtime. Revisit a port when `sheet_timing` shows parse
 above half of cold time, or the Python runtime itself becomes the operational problem.
-Research: `docs/reviews/2026-10-16/` (local, untracked).
 
 ## fetcher.py::data-source — Sheets API v4 for content tabs, htmlview for covers (ADR, adopted)
 
