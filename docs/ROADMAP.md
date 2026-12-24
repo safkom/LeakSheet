@@ -17,6 +17,29 @@ Revisit when production `sheet_timing` log lines show the `parse` phase taking m
 than half of cold-request time, or when the Python runtime itself becomes the
 operational problem.
 
+### Open findings from the 2026-12-24 review
+
+Confirmed in code, Low severity, not fixed. Pick them up when the file is open anyway.
+
+- **Large modules**: `api.py`, `parser.py` and `models.py` hold several subjects each, and modules import
+  each other's `_private` names. Split out image and art serving, then metadata, then streams.
+  `link_tab_entries` (complexity 32) and `_load_secondary_tabs` (12 parameters) are the functions to split first.
+- **`TrackerLoader.load` is untested**: it reaches the network and the cache through singletons. Inject both,
+  then cover the fallback, the 304 replay and the queue of picks.
+- **Work on the main actor per load**: `SongResolver` is built there after every load and refresh.
+- **Saved copy refused after a rename**: the name check for the 304 replay also blocks the offline copy
+  (`TrackerLoader.cachedFallback`), although favourites are now keyed by URL.
+- **Queue stops at 200 without a word** (`PlaybackQueueLogic.addToQueue`).
+- **Slug collisions on the Mac**: two trackers with one artist name share a sidebar row and a view model.
+- **A name plus a length is read as a section** when the Era cell is empty and the length is a word such as
+  "Snippet": 5 of 111,698 songs in the saved tabs. A fix changes the section rule for every tracker.
+- **"Artist - Title" links only through version numbers** in `evolution.py`.
+- **Content tabs are missing on tvOS.** Owner decision.
+- **Outages reach nobody**: GlitchTip has no alert rule, and nothing watches free disk space. The disk was full
+  for half an hour on 2026-12-19 and no message was sent. Owner decision on where alerts go.
+- **Tests named after a review round** (`*_a7_kills.py`, `LeakSheetBatchEightTests`, `LeakSheetFixRoundTests`,
+  `KeyResolverRoundTwoTests`): move each case to the suite of its subject.
+
 ### Open findings from the 2026-12-09 correctness audit
 
 Reproduced (scripts in the audit's ledger entry), Low severity, not yet fixed.
@@ -112,8 +135,6 @@ Pick these up when a user reports one, or as the next fix batch.
 
 ### Open findings from the 2026-12-04 parse fixes (1.1.0)
 
-- **Mutation gate at its floor**: parser scores 95.9% against a 96.4% baseline (0.5 tolerance).
-  Kill survivors or re-baseline from a clean full run before the next parser change.
 - **Rows whose Era cell names an earlier era** than the block they sit in land in the block's era.
 - **Alias joins from one side only**: `X (Y)` beside a bare `Y` stays split when only the paren
   side records the alias; shared producers could decide it, as `_join_prefixed_songs` does.

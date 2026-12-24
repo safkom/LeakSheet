@@ -115,7 +115,7 @@ GET  /api/stream?url=...     → Proxy audio/video from supported hosts (Range s
 GET  /api/image-proxy?url=…  → Proxy images (CORS bypass, width buckets, disk cache)
 GET  /api/metadata?url=...   → File metadata from provider APIs (incl. media_kind)
 GET  /api/hosts              → Which stream hosts are currently marked down
-GET  /api/health             → Liveness and version
+GET  /api/health             → Liveness, version and commit
 POST /api/cache/clear        → Clear URL fetch cache (admin — requires X-Admin-Token: $LEAKSHEET_ADMIN_TOKEN)
 ```
 

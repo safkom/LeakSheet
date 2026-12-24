@@ -1,5 +1,5 @@
-# GitLab CI for the GitLab backup remote. GitHub Actions (.github/workflows) stays the
-# main gate; this pipeline adds the scanners GitLab Free ships.
+# GitLab CI for the primary remote: the offline gate, the scanners GitLab Free ships and
+# SonarQube. GitHub Actions (.github/workflows) on the mirror runs the Apple targets.
 #
 # CI/CD variables:
 #   SONAR_HOST_URL, SONAR_TOKEN (masked): enable the sonarqube job.

@@ -60,6 +60,8 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 - `leaksheet/evolution.py` — links the versions of one song across titles and eras, and orders them
 - `leaksheet/prewarm.py` — picks the catalogue tracker the daily refresh loop in `api.py` loads next
 - `leaksheet/streaming.py` — stream URL resolution and the SSRF-guarded httpx transport
+- `leaksheet/host_health.py` — which stream hosts are down, probed once a minute and shared by the workers
+- `leaksheet/tracker_seed.py` — the built-in tracker list, whose hosts are trusted without the ArtistGrid feed
 - `leaksheet/config.py` — column aliases, host allowlists, `VERSION` (read from pyproject.toml)
 - `tests/` — `unit/`, `parse/`, `fetch/`, `api/` (offline gate), `live/`, `quality/`
   (accuracy), `fixtures/synthetic/` (invented content only), `tools/`
@@ -106,8 +108,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS, macOS and tvOS from one project).
 ## Gotchas
 
 - The deploy pulls from the GitHub mirror: wait for GitLab's push mirror before deploying, or
-  the script redeploys the old `main` and exits 0. `/health` reports the same version across
-  commits, so confirm a deploy by image creation time and the server's `git log -1`.
+  the script redeploys the old `main` and exits 0. Confirm a deploy by the `commit` in `/health`.
 - GitLab is reachable only with the tailnet up; a push that cannot resolve the host means
   Tailscale is off, not that the remote is gone.
 - Xcode reorders `project.pbxproj` while it is open: `git checkout` the file before
