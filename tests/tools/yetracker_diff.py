@@ -31,7 +31,7 @@ BRACKET = re.compile(r"\[[^\]\n]*\]")
 
 
 def tag_order_free_title_key(title: str) -> str:
-    tags = sorted(norm(t) for t in BRACKET.findall(title))
+    tags = sorted(norm(tag) for group in BRACKET.findall(title) for tag in group[1:-1].split(","))
     return norm(" ".join([BRACKET.sub(" ", EMOJI.sub("", title)), *tags]))
 
 
