@@ -3,26 +3,42 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 PACKAGE = Path(__file__).resolve().parents[2] / "leaksheet"
 
 
-def _borrowed_private_names(path: Path) -> list[str]:
-    tree = ast.parse(path.read_text())
-    modules, found = set(), []
+def _borrowed_private_names(source: str) -> list[str]:
+    tree = ast.parse(source)
+    borrowed, found = set(), []
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "leaksheet":
-            names = {alias.name for alias in node.names}
-            modules |= names if node.module == "leaksheet" else set()
-            found += [f"{path.name}:{node.lineno}: {name}" for name in names if name.startswith("_")]
+        if isinstance(node, ast.Import):
+            borrowed |= {a.asname or "leaksheet" for a in node.names if a.name.split(".")[0] == "leaksheet"}
+        elif isinstance(node, ast.ImportFrom) and (node.level or (node.module or "").split(".")[0] == "leaksheet"):
+            borrowed |= {a.asname or a.name for a in node.names}
+            found += [f"{node.lineno}: {a.name}" for a in node.names if a.name.startswith("_")]
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-            if node.value.id in modules and node.attr.startswith("_") and not node.attr.startswith("__"):
-                found.append(f"{path.name}:{node.lineno}: {node.value.id}.{node.attr}")
+        if isinstance(node, ast.Attribute) and node.attr.startswith("_") and not node.attr.startswith("__"):
+            if ast.unparse(node.value).split(".")[0] in borrowed:
+                found.append(f"{node.lineno}: {ast.unparse(node)}")
     return found
 
 
+@pytest.mark.parametrize("source", [
+    "from leaksheet.covers import _x",
+    "from .covers import _x",
+    "from leaksheet import covers\ncovers._x()",
+    "from leaksheet import covers as c\nc._x()",
+    "from . import covers\ncovers._x()",
+    "import leaksheet.covers\nleaksheet.covers._x()",
+    "import leaksheet.covers as c\nc._x()",
+])
+def test_every_way_to_borrow_is_seen(source):
+    assert len(_borrowed_private_names(source)) == 1
+
+
 def test_no_module_borrows_a_private_name():
-    found = [name for path in sorted(PACKAGE.glob("*.py")) for name in _borrowed_private_names(path)]
+    found = [f"{path.name}:{name}" for path in sorted(PACKAGE.glob("*.py")) for name in _borrowed_private_names(path.read_text())]
     assert found == [], "drop the underscore of a name that another module needs, or move the code: " + ", ".join(found)
 
 

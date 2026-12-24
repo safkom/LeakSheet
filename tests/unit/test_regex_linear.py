@@ -8,7 +8,7 @@ import pytest
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="timed under mutmut")
 
-MODULES = [f"leaksheet.{p.stem}" for p in sorted(Path("leaksheet").glob("[!_]*.py"))]
+MODULES = [f"leaksheet.{p.stem}" for p in sorted((Path(__file__).parents[2] / "leaksheet").glob("[!_]*.py"))]
 UNITS = [
     "1", "1 ", " ", "\n", "a\n", "(", "((", "[", "a ", "a,", "&", "-", "/", " /",
     "feat. ", "prod. ", "down ", "fix ", "Samples a's 'x ", '{name:"',

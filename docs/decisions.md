@@ -1684,7 +1684,7 @@ htmlview alone, without failing the others.
 
 ## tracker_seed.py — the last-resort tracker list
 
-`SEED_TRACKERS` is served by `api.list_trackers` when ArtistGrid is unreachable and no live
+`SEED_TRACKERS` is served by `tracker_feed.list_trackers` when ArtistGrid is unreachable and no live
 payload has ever succeeded. It is a snapshot of a community-reposted "all trackers" list,
 minus rows flagged broken; regenerate it by running fresh source HTML through
 `parser.extract_table`.
@@ -1854,6 +1854,18 @@ A short read (Safari's `bytes=0-1` probe) counts as Ogg only when it is a genuin
 `OggS`, not any body starting with `O`, which would misclassify tiny bodies. FLAC and
 ID3-tagged MP3 get the same treatment from two bytes up: `f` or `I` alone says nothing.
 `SNIFF_BYTES` is enough for every signature (WAVE needs 12) and the head of an HTML page.
+
+## api.py — one module per endpoint, split on 2026-12-24
+
+`api.py` held 2,073 lines and every endpoint. It now builds the app and includes one router per
+module. Three rules keep it that way. `app_logging` is imported first, because Sentry has to be
+set up before the first route exists. No module uses another's `_private` name
+(`tests/unit/test_module_boundaries.py`): a name two modules need is public. A value that a module
+rebinds with `global` stays in that module and is reached through a function, since an imported
+copy would go stale.
+
+Each module logs under its own name, so a line that said `leaksheet.api` before the split says
+`leaksheet.stream_proxy` or `leaksheet.sheet_routes` now. Search older logs by message, not by name.
 
 ## api.py::_StreamSafeGZipMiddleware — no gzip on /stream or /image-proxy
 
@@ -2513,7 +2525,7 @@ the iOS client parses: `ArtistViewModel` tries `MM/dd/yyyy`, `yyyy-MM-dd`, `MMMM
 four-digit-year regex, and anything else sorts as year-only or zero. `FilterPipeline.parseLeakDate`
 uses non-lenient formatters (`Sep`, not `Sept`, no trailing dot, the comma where the format has
 one), with a `normalizedDate` retry for month-name variants. The htmlview parse unsets the API key
-process-wide, so the `--parity` runs must not overlap, and `harvest_art` swaps `api.CACHE_DIR`, so
+process-wide, so the `--parity` runs must not overlap, and `harvest_art` swaps `covers.CACHE_DIR`, so
 only one may run at a time.
 
 ## tests/unit/test_comment_ban.py — no comments, and where a why goes
