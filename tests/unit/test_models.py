@@ -245,3 +245,10 @@ def test_sample_enumeration_stops_at_the_end_of_its_line():
     assert extract_samples('Intro\nSamples "A" by X\nOther line "B"') == ["A — X"]
     assert extract_samples('Samples "A" by X\nL2\nL3') == ["A \u2014 X"]
     assert extract_samples('Samples "A"\nSamples "B"') == ["A", "B"]
+
+
+@pytest.mark.parametrize("tag", ["V" + "1" * 5000, "Demo " + "1" * 5000, "Song " + "1" * 5000, "Mix " + "1" * 5000])
+def test_a_version_tag_of_thousands_of_digits_still_sorts(tag):
+    from leaksheet.models import version_sort_key
+
+    assert version_sort_key(tag, 3)[2] == 3

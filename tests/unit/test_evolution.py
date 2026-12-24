@@ -50,6 +50,9 @@ def renamed_song() -> list[list[Song]]:
 
 
 class TestGrouping:
+    def test_titles_made_of_punctuation_are_not_the_same_song(self):
+        assert groups([song(v("...", quality="CD Quality"))], [song(v("!!!", quality="CD Quality"))]) == []
+
     def test_a_renamed_song_is_one_evolution(self):
         assert groups(*renamed_song()) == [["Paper Lantern V1", "Paper Lantern V2", "Glass Harbor V3"]]
 
@@ -419,6 +422,10 @@ class TestOrder:
     ("1/5/2020", (2020, 1, 5)), ("Jan 5, 2020", (2020, 1, 5)), ("January 5th, 2020", (2020, 1, 5)),
     ("Jan 2020", (2020, 1, 0)), ("September, 2020", (2020, 9, 0)), ("2020", (2020, 0, 0)), ("25/12/2020", (2020, 0, 0)),
     ("12/31/2020", (2020, 12, 31)), ("13/1/2020", (2020, 0, 0)), ("1/32/2020", (2020, 0, 0)), ("0/5/2020", (2020, 0, 0)),
+    ("3-14-20", (2020, 3, 14)), ("3/14/20", (2020, 3, 14)), ("3-14-2020", (2020, 3, 14)), ("3-14-99", (1999, 3, 14)),
+    ("1/2/69", (2069, 1, 2)), ("1/2/70", (1970, 1, 2)), ("14-3-20", (2020, 0, 0)), ("9/99/99", (1999, 0, 0)),
+    ("2020-03-14", (2020, 3, 14)), ("2020-3-4", (2020, 3, 4)), ("2020-13-14", (2020, 0, 0)),
+    ("3/14-20", None), ("3-14-200", None), ("13-14-20201", None), ("1-2", None),
     ("Sept. 9 2020", (2020, 9, 9)), ("Summer 2020", (2020, 0, 0)), ("4/2020", (2020, 0, 0)),
     ("N/A", None), ("Info Needed", None), ("12345", None), ("", None), (None, None),
 ])

@@ -111,10 +111,10 @@ VERSION_TAG_PATTERN = re.compile(
 )
 
 _VERSION_FAMILY_ORDER: list[tuple[str, "re.Pattern[str]"]] = [
-    ("v", re.compile(r"^v\s*(\d+)", re.IGNORECASE)),
-    ("demo", re.compile(r"^demo(?:\s+(\d+))?$", re.IGNORECASE)),
-    ("song", re.compile(r"^song\s+(\d+)$", re.IGNORECASE)),
-    ("mix", re.compile(r"^(?:final\s+mix|rough\s+mix|radio\s+mix|mix)\s*(\d+)?", re.IGNORECASE)),
+    ("v", re.compile(r"^v\s*(\d{1,9})", re.IGNORECASE)),
+    ("demo", re.compile(r"^demo(?:\s+(\d{1,9}))?$", re.IGNORECASE)),
+    ("song", re.compile(r"^song\s+(\d{1,9})$", re.IGNORECASE)),
+    ("mix", re.compile(r"^(?:final\s+mix|rough\s+mix|radio\s+mix|mix)\s*(\d{1,9})?", re.IGNORECASE)),
 ]
 _VERSION_FAMILY_RANK = {name: i for i, (name, _) in enumerate(_VERSION_FAMILY_ORDER)}
 _VERSION_FAMILY_FALLBACK = len(_VERSION_FAMILY_ORDER)
@@ -555,7 +555,7 @@ EMOJI_RUN_RE = re.compile(
 )
 
 _STAT_LINE_PATTERN = re.compile(
-    r"(?<!\d)(\d++)\s++([A-Za-z][A-Za-z /()]*?)(?=\s*+\d|[^A-Za-z /()]|\Z)",  # NOSONAR(S6019)
+    r"(?<!\d)(\d{1,9}+)\s++([A-Za-z][A-Za-z /()]*?)(?=\s*+\d|[^A-Za-z /()]|\Z)",  # NOSONAR(S6019)
 )
 
 

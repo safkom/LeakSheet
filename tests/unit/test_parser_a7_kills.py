@@ -357,7 +357,10 @@ def test_typed_urls_lose_trailing_punctuation_and_a_malformed_strict_id():
 
 
 def test_kept_copy_ignores_short_and_oversized_ids():
-    from leaksheet.parser import _is_kept_copy
+    from leaksheet.parser import _KeptKeys
+
+    def _is_kept_copy(key, kept):
+        return _KeptKeys(kept).holds(key)
 
     def key(uid, canon="other"):
         return ("play", "", uid, canon)
