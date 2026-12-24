@@ -28,7 +28,6 @@ Confirmed in code, Low severity, not fixed. Pick them up when the file is open a
 - **Work on the main actor per load**: `SongResolver` is built there after every load and refresh.
 - **Saved copy refused after a rename**: the name check for the 304 replay also blocks the offline copy
   (`TrackerLoader.cachedFallback`), although favourites are now keyed by URL.
-- **Queue stops at 200 without a word** (`PlaybackQueueLogic.addToQueue`).
 - **Slug collisions on the Mac**: two trackers with one artist name share a sidebar row and a view model.
 - **A name plus a length is read as a section** when the Era cell is empty and the length is a word such as
   "Snippet": 5 of 111,698 songs in the saved tabs. A fix changes the section rule for every tracker.

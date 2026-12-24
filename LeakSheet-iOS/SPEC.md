@@ -60,7 +60,7 @@ See [DECISIONS.md](DECISIONS.md).
 - **State:** `@Observable` macro (Observation framework), `@Environment` injection
 - **Services:** `actor`-isolated (`APIClient`, `CacheService`, `ImageCache`); `AudioEngine`
   is a `@MainActor @Observable` singleton (not an actor); `PlaybackQueueLogic` is a pure value type
-- **Audio:** `@MainActor @Observable AudioEngine` singleton with AVPlayer
+- **Audio:** `@MainActor @Observable AudioEngine` singleton with AVQueuePlayer
 - **Models:** `nonisolated` Codable structs (opt out of default MainActor isolation)
 - **Filter pipeline:** `nonisolated static` and pure — `FilterPipeline.swift`
   takes an `Artist` + `FilterState` and returns computed content; the view
@@ -180,7 +180,8 @@ Response: image/* with Cache-Control: public, max-age=86400
 Fetches audio file metadata from provider APIs.
 Providers: pillows (codec/bitrate/duration + HEAD fallback), froste (quality analysis),
 imgur (file info), pixeldrain (file info). Every provider result carries `media_kind`
-("audio" | "video" | "unknown") — the only video signal for opaque stream-host URLs.
+("audio" | "video" | "not_media" | "unknown") — the only video signal for opaque stream-host URLs.
+"not_media" is an archive, a document or a picture. 410 means that the host deleted the file.
 Response: { provider, codec?, bitrate?, sample_rate?, duration?, ... }
 Cached: max-age=3600
 ```
@@ -364,9 +365,12 @@ streamable hosts.
 - froste: the stream proxy too, because the download endpoint needs a Referer only the backend adds
 
 ### Queue
-- Max 200 items
+- No limit: the longest known era has 737 songs, and Play Era Radio may line up all of them
 - Each item: { id, version, artistName, eraName, artUrl }
 - Auto-advance: queue first → era songs → stop
+- The next song loads behind the current one, so it starts at once (off without autoplay and in Low Data Mode)
+- Files that are not audio, or that their host deleted, are skipped when the app picked them; a tapped one
+  stays and says why. Anything else that fails stops playback
 - Reorderable via drag
 - Swipe-to-delete
 

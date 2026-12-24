@@ -23,22 +23,27 @@ extension AudioEngine {
             artistSlug: artistSlug,
             playNext: playNext
         )
-        syncQueue()
+        queueChanged()
     }
 
     func removeFromQueue(at index: Int) {
         logic.removeFromQueue(at: index)
-        syncQueue()
+        queueChanged()
     }
 
     func clearQueue() {
         logic.clearQueue()
+        queueChanged()
+    }
+
+    private func queueChanged() {
         syncQueue()
+        if isPlaying { prepareNext() }
     }
 
     func moveInQueue(from source: IndexSet, to destination: Int) {
         logic.moveInQueue(from: source, to: destination)
-        syncQueue()
+        queueChanged()
     }
 
     func playFromQueue(at index: Int) {
@@ -53,7 +58,8 @@ extension AudioEngine {
         artistName: String,
         artUrl: String,
         versions: [SongVersion],
-        artistSlug: String? = nil
+        artistSlug: String? = nil,
+        skipping: Bool = false
     ) {
         let context = EraSongContext(
             eraName: eraName,
@@ -63,19 +69,20 @@ extension AudioEngine {
             artistSlug: artistSlug
         )
         guard let target = logic.playInEra(version, context: context) else { return }
-        play(target)
+        play(target, skipsUnplayable: skipping)
     }
 
-    func playInList(_ items: [PlaybackListItem], startAt index: Int) {
+    func playInList(_ items: [PlaybackListItem], startAt index: Int, skipping: Bool = false) {
         guard let target = logic.playInList(items, startAt: index) else { return }
-        play(target)
+        play(target, skipsUnplayable: skipping)
     }
 
     func setArtistEras(_ eras: [EraSongContext]) {
         logic.setArtistEras(eras)
+        if isPlaying { prepareNext() }
     }
 
-    func play(_ target: PlaybackQueueLogic.Target) {
+    func play(_ target: PlaybackQueueLogic.Target, skipsUnplayable: Bool = false) {
         syncQueue()
         playTrack(
             target.version,
@@ -83,7 +90,8 @@ extension AudioEngine {
             eraName: target.eraName,
             artUrl: target.artUrl,
             artistSlug: target.artistSlug,
-            preservingQueueContext: true
+            preservingQueueContext: true,
+            skipsUnplayable: skipsUnplayable
         )
     }
 }

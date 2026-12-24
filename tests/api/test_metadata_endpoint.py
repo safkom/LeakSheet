@@ -115,9 +115,9 @@ class _HeadClient(FakeClient):
 
 
 class _Head:
-    def __init__(self, status, content_type=None):
+    def __init__(self, status, content_type=None, headers=None):
         self.status_code = status
-        self.headers = {"content-type": content_type} if content_type else {}
+        self.headers = httpx.Headers(({"content-type": content_type} if content_type else {}) | (headers or {}))
 
 
 class TestFilesThatCannotPlay:
@@ -132,6 +132,12 @@ class TestFilesThatCannotPlay:
         client = _HeadClient(FakeResp(status=404), _Head(200, mime))
         r = self._ask(api_client, monkeypatch, client, self.PILLOWS)
         assert (r.status_code, r.json()["media_kind"], r.json()["mime_type"]) == (200, "not_media", "application/zip")
+
+    def test_a_zip_without_info_text_still_gets_name_and_size(self, api_client, monkeypatch):
+        head = _Head(200, "application/zip", {"content-length": "2048"})
+        r = self._ask(api_client, monkeypatch, _HeadClient(FakeResp(status=404), head), self.PILLOWS)
+        assert r.json()["provider"] == "pillows"
+        assert r.json()["file_size"] == 2048
 
     @pytest.mark.parametrize(("url", "body"), [
         ("https://imgur.gg/f/abc", {"type": "application/x-7z-compressed"}),

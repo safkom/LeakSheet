@@ -94,7 +94,7 @@ extension CreditPageView {
             HStack(spacing: 12) {
                 Button {
                     Haptics.light()
-                    player.playInList(items(list), startAt: 0)
+                    player.playAll(items(list))
                 } label: {
                     Label("Play All", systemImage: "play.fill")
                         .font(.headline)
@@ -107,7 +107,7 @@ extension CreditPageView {
                 .buttonStyle(.plain)
                 Button {
                     Haptics.light()
-                    player.playInList(items(list.shuffled()), startAt: 0)
+                    player.playAll(items(list.shuffled()))
                 } label: {
                     Image(systemName: "shuffle")
                         .font(.headline)

@@ -42,14 +42,14 @@ struct PlaybackQueueLogicTests {
         #expect(playedName(logic.next()) == "Q1")
     }
 
-    @Test func `play next respects the queue cap`() {
+    @Test func `the queue takes a long era whole`() {
         var logic = PlaybackQueueLogic()
-        for i in 0..<200 {
+        for i in 0..<737 {
             logic.addToQueue(version("Q\(i)"), artistName: "", eraName: "", artUrl: "")
         }
         logic.addToQueue(version("Next"), artistName: "", eraName: "", artUrl: "", playNext: true)
-        #expect(logic.queue.count == 200)
-        #expect(logic.queue.first?.version.name == "Q0")
+        #expect(logic.queue.count == 738)
+        #expect(logic.queue.first?.version.name == "Next")
     }
 
     @Test func `era advance walks versions in order and stops after last era`() {
