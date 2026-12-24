@@ -84,6 +84,18 @@ struct AudioEnginePrepareTests {
         engine.stopTrack()
     }
 
+    @Test func `a song that loads has a time limit and one that plays has none`() async throws {
+        let engine = try await playing(["one", "two"])
+        #expect(engine.loadingTimeoutTask == nil)
+        #expect(await AudioFixture.waitUntil { engine.prepared?.item.isPlaybackLikelyToKeepUp == true })
+        engine.playNext()
+        #expect(engine.loadingTimeoutTask == nil)
+        engine.playPrevious()
+        #expect(engine.loading && engine.loadingTimeoutTask != nil)
+        engine.stopTrack()
+        #expect(engine.loadingTimeoutTask == nil)
+    }
+
     @Test func `the last song has nothing ready`() async throws {
         let engine = try await playing(["one"])
         try await Task.sleep(for: .milliseconds(200))

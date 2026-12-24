@@ -46,12 +46,14 @@ final class FileInspector {
     func verdict(for link: String) async -> FileVerdict? {
         if let known = verdicts[link] { return known }
         if let running = inFlight[link] { return await running.value }
-        let task = Task { await ask(link) }
+        let task = Task {
+            let verdict = await ask(link)
+            verdicts[link] = verdict
+            inFlight[link] = nil
+            return verdict
+        }
         inFlight[link] = task
-        let verdict = await task.value
-        inFlight[link] = nil
-        verdicts[link] = verdict
-        return verdict
+        return await task.value
     }
 
     private func ask(_ link: String) async -> FileVerdict? {

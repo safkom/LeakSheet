@@ -66,6 +66,20 @@ struct FileInspectorTests {
         #expect(inspector.known(link)?.problem == "This is a zip file, not audio")
     }
 
+    @Test func `everyone who waited for an answer finds it known`() async throws {
+        for _ in 0..<50 {
+            let host = Host(.success(try metadata("not_media")))
+            let inspector = FileInspector(fetch: host.fetch)
+            let waiters = (0..<4).map { _ in
+                Task {
+                    _ = await inspector.verdict(for: link)
+                    return inspector.known(link) != nil
+                }
+            }
+            for waiter in waiters { #expect(await waiter.value) }
+        }
+    }
+
     @Test(arguments: [503, 404, 429])
     func `an API that cannot tell marks nothing and is asked again`(status: Int) async {
         let host = Host(.failure(APIError.httpError(status: status, message: "down")))

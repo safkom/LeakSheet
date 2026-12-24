@@ -130,9 +130,9 @@ final class AudioEngine {
 
         streamUrl = url.absoluteString
         loading = true
-        startLoadingTimeout()
 
         setupPlayer(with: takeItem(for: url), restoreTime: resumeAt)
+        if loading { startLoadingTimeout() }
         player?.play()
         updateNowPlayingInfo()
         Task { await HostHealthStore.shared.refresh() }
@@ -318,6 +318,7 @@ extension AudioEngine {
     func stopWithoutStream() {
         dropPrepared()
         loadingTimeoutTask?.cancel()
+        loadingTimeoutTask = nil
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         streamUrl = ""

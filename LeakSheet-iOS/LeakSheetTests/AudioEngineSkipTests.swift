@@ -87,6 +87,22 @@ struct AudioEngineSkipTests {
         engine.stopTrack()
     }
 
+    @Test func `a zip after a song starts at zero`() async throws {
+        let files = try AudioFixture()
+        let list = [try files.song("song"), try files.zip("stems")]
+        let engine = files.engine(zips: ["stems"])
+        _ = await engine.inspector.verdict(for: "https://pillows.su/f/stems")
+        engine.playInList(list.map(AudioFixture.item), startAt: 0)
+        #expect(await AudioFixture.waitUntil { engine.isPlaying })
+        engine.seekTo(12)
+        #expect(await AudioFixture.waitUntil { engine.currentTime > 12.2 })
+        engine.playInList(list.map(AudioFixture.item), startAt: 1)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(engine.error == zipProblem)
+        #expect(engine.currentTime == 0)
+        engine.stopTrack()
+    }
+
     @Test func `a late answer about one song never moves the next`() async throws {
         let files = try AudioFixture()
         let zip = try files.zip("stems"), song = try files.song("song"), other = try files.song("other")

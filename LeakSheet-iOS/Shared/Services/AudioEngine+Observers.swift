@@ -49,7 +49,7 @@ extension AudioEngine {
             queue: .main
         ) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.player?.currentItem != nil else { return }
                 if !self.seekInFlight {
                     self.currentTime = time.seconds
                 }
