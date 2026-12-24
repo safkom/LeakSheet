@@ -13,7 +13,7 @@ extension NowPlayingView {
 
             Text(player.eraName.isEmpty ? player.artistName : "\(player.artistName) — \(player.eraName)")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary.opacity(0.75))
                 .lineLimit(1)
 
             qualityRow
@@ -35,7 +35,7 @@ extension NowPlayingView {
 
     private var versionTag: Text {
         guard let tag = player.currentTrack?.versionTag else { return Text(verbatim: "") }
-        return Text(verbatim: " [\(tag)]").foregroundStyle(.secondary)
+        return Text(verbatim: " [\(tag)]").foregroundStyle(.primary.opacity(0.75))
     }
 
     @ViewBuilder
@@ -46,7 +46,7 @@ extension NowPlayingView {
                 if let format = player.streamFormat?.badge(for: track.id) {
                     Text(format)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.75))
                         .lineLimit(1)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)

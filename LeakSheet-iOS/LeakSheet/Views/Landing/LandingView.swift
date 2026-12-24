@@ -61,8 +61,8 @@ struct LandingView: View {
                 RecentPlaysShelfView()
 
                 RecentTrackersListView { entry in
-                    guard !(loader.loading && loader.loadingURL == entry.sourceUrl) else { return }
-                    pendingBrowse = PendingBrowse(url: entry.sourceUrl, name: nil)
+                    let alreadyLoading = loader.loading && loader.loadingURL == entry.sourceUrl
+                    pendingBrowse = alreadyLoading ? nil : PendingBrowse(url: entry.sourceUrl, name: nil)
                 }
 
                 Spacer(minLength: 100)

@@ -9,7 +9,7 @@ struct TVSettingsView: View {
     @State private var clearingCache = false
     @State private var showClearConfirm = false
     @State private var serverDraft = ""
-    @State private var openedBaseURL = ""
+    @State private var openedBaseURL: String?
 
     var body: some View {
         NavigationStack {
@@ -71,12 +71,14 @@ struct TVSettingsView: View {
             .navigationTitle("Settings")
             .task { cacheSizeBytes = await CacheService.shared.cacheSizeBytes() }
             .onAppear {
+                guard openedBaseURL == nil else { return }
                 openedBaseURL = APIClient.baseURL
                 serverDraft = customServerURL
             }
             .onDisappear {
                 customServerURL = serverDraft
                 guard APIClient.baseURL != openedBaseURL else { return }
+                openedBaseURL = APIClient.baseURL
                 Task {
                     await CacheService.shared.clearCache()
                     HostHealthStore.shared.reset()

@@ -27,4 +27,9 @@ nonisolated enum Telemetry {
             attributes: attributes.merging(["category": category]) { current, _ in current }
         )
     }
+
+    static func code(of error: any Error) -> String {
+        let error = error as NSError
+        return "\(error.domain) \(error.code)"
+    }
 }

@@ -40,12 +40,7 @@ extension AudioEngine {
             self.isPlaying = false
             self.awaitingHostCheck = true
             self.error = "Connection timed out — try again"
-            let item = self.player?.currentItem
-            Telemetry.report("Stream timed out", category: "Playback", attributes: Self.failureAttributes(
-                error: item?.error as NSError?,
-                httpStatus: item?.errorLog()?.events.last?.errorStatusCode,
-                link: self.currentTrack?.streamableLink, streamUrl: self.streamUrl
-            ))
+            self.reportFailure("Stream timed out")
             self.player?.pause()
             self.explainIfHostDown()
         }

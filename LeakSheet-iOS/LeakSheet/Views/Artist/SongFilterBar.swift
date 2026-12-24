@@ -20,9 +20,9 @@ struct SongFilterBar: View {
                     }
                 }
                 .padding(.leading, 16)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Song filters")
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Song filters")
 
             Button(action: onShowEras) {
                 Image(systemName: "square.grid.3x2")

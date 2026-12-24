@@ -23,7 +23,7 @@ extension SongDescriptionSheet {
                     HStack(alignment: .top, spacing: 8) {
                         Text(label)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .frame(width: 44, alignment: .leading)
                             .padding(.vertical, 4)
                         FlowLayout(spacing: 6) {

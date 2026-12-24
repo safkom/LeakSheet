@@ -67,7 +67,7 @@ struct MacRootView: View {
                     ?? recents.trackers.first(where: { $0.slug == slug })?.sourceUrl
             else { return }
             guard !(loader.loading && loader.loadingURL == url) else { return }
-            Task { await open(url, forceRefresh: true, select: false) }
+            paneLoad = Task { await open(url, forceRefresh: true, select: false) }
         }
     }
 

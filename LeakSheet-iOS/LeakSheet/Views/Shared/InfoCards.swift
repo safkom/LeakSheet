@@ -17,7 +17,7 @@ struct InfoGrid: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(label)
                             .font(.caption2.weight(.medium))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                         Text(value)
                             .font(.subheadline)
                             .foregroundStyle(.primary)

@@ -92,7 +92,7 @@ actor CacheService {
         do {
             try data.write(to: cacheFile(for: url), options: .atomic)
         } catch {
-            Telemetry.report("Could not cache a tracker: \(error as NSError)", category: "Storage")
+            Telemetry.report("Could not cache a tracker: \(Telemetry.code(of: error))", category: "Storage")
             return
         }
         writeMeta(CachedMeta(etag: etag, timestamp: timestamp), for: url)

@@ -279,3 +279,10 @@ struct ListeningSummaryTests {
         #expect(ranked.map(\.name) == ["Alpha", "Zeta"])
     }
 }
+
+struct ErrorCodeTests {
+    @Test func aFileErrorIsReportedWithoutItsPath() {
+        let error = CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: "/Users/somebody/history.json"])
+        #expect(Telemetry.code(of: error) == "NSCocoaErrorDomain 257")
+    }
+}

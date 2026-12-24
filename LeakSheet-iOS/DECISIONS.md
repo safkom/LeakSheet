@@ -1162,7 +1162,8 @@ The era-tinted progress indicator is explicitly untinted inside glass buttons: `
 to the whole button subtree and would draw it in the era colour on a button filled with it.
 The secondary controls row has incompressible children, so tight spacing plus horizontal
 padding keeps it inside a non-Max iPhone's width. The artwork request uses the lock-screen
-artwork's size so both share one download and cache entry.
+artwork's size so both share one download and cache entry. Text on the era gradient
+uses `.primary` at 75 %: `.secondary` measured 3:1 on a blue cover in light mode.
 
 ## ScrubberSlider.swift::accessibility — adjustable action and labels
 

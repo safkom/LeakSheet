@@ -13,7 +13,7 @@ nonisolated enum StoredFile {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return .missing
         } catch {
-            Telemetry.report("Could not read the saved \(name): \(error as NSError)", category: "Storage")
+            Telemetry.report("Could not read the saved \(name): \(Telemetry.code(of: error))", category: "Storage")
             return .unreadable
         }
     }
