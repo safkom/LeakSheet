@@ -67,7 +67,7 @@ struct MacRootView: View {
                     ?? recents.trackers.first(where: { $0.slug == slug })?.sourceUrl
             else { return }
             guard !(loader.loading && loader.loadingURL == url) else { return }
-            Task { await open(url, forceRefresh: true, select: false) }
+            paneLoad = Task { await open(url, forceRefresh: true, select: false) }
         }
     }
 
@@ -114,6 +114,7 @@ struct MacRootView: View {
                     .foregroundStyle(Color.lsError)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
+                Button("Try Again") { uiState.refreshToken += 1 }
             } else {
                 if let phase = loader.loadPhase, let slug = uiState.selectedSlug,
                    loader.loadingURL == recents.trackers.first(where: { $0.slug == slug })?.sourceUrl {

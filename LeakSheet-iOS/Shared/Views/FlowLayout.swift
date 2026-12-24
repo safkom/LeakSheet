@@ -54,11 +54,20 @@ struct FlowLayout: Layout {
         var yPos: CGFloat = 0
         var rowHeight: CGFloat = 0
         var maxX: CGFloat = 0
+        var rowStart = 0
+
+        func centreRow() {
+            for index in rowStart..<sizes.count {
+                offsets[index].y += (rowHeight - sizes[index].height) / 2
+            }
+            rowStart = sizes.count
+        }
 
         for subview in subviews {
             var size = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
             size.width = min(size.width, maxWidth)
             if xPos + size.width > maxWidth + 1 && xPos > 0 {
+                centreRow()
                 xPos = 0
                 yPos += rowHeight + spacing
                 rowHeight = 0
@@ -69,6 +78,7 @@ struct FlowLayout: Layout {
             xPos += size.width + spacing
             maxX = max(maxX, xPos - spacing)
         }
+        centreRow()
 
         let clampedWidth = maxWidth < .infinity ? min(maxX, maxWidth) : maxX
         return (offsets, sizes, CGSize(width: clampedWidth, height: yPos + rowHeight))

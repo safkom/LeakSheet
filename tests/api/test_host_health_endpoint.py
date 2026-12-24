@@ -199,6 +199,40 @@ def test_a_sniffed_non_media_body_never_marks_the_provider_down(api_client, monk
     assert host_health.down("pillows") is None
 
 
+def _stalls_after_headers(monkeypatch):
+    class Stalled(AudioResponse):
+        async def aiter_bytes(self, chunk_size=65536):
+            raise httpx.ReadTimeout("no first chunk")
+            yield b""
+
+    async def serves(url, *, range_header=None):
+        return Stalled()
+
+    monkeypatch.setattr(api, "stream_audio", serves)
+
+
+def test_a_provider_that_stalls_after_its_headers_is_marked_down(api_client, monkeypatch):
+    _stalls_after_headers(monkeypatch)
+    for link in (PILLOWS, PILLOWS, "https://pillows.su/f/def456"):
+        assert api_client.get("/stream", params={"url": link}).status_code == 503
+    assert host_health.down("pillows") is not None
+
+
+def test_a_mid_file_range_counts_as_an_answer_without_a_sniff(api_client, monkeypatch):
+    class Middle(AudioResponse):
+        status_code = 206
+
+    recorded = []
+
+    async def serves(url, *, range_header=None):
+        return Middle()
+
+    monkeypatch.setattr(api, "stream_audio", serves)
+    monkeypatch.setattr(host_health, "record_success", lambda provider: recorded.append(provider))
+    api_client.get("/stream", params={"url": PILLOWS}, headers={"Range": "bytes=1000-"})
+    assert recorded == ["pillows"]
+
+
 def test_hosts_endpoint(api_client):
     host_health.record_failure("froste", "https://music.froste.lol/song/ab12", hard=True, error="ConnectTimeout")
     r = api_client.get("/hosts")

@@ -25,6 +25,7 @@ struct LeakSheetTVApp: App {
                 .environment(RecentTrackersManager.shared)
         }
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { AudioEngine.shared.handleForegrounding() }
             if newPhase == .background {
                 AudioEngine.shared.handleBackgrounding()
             }

@@ -35,14 +35,15 @@ actor ArtistAliasService {
     func aliases(for names: [String]) async -> [String: [String]] {
         var cache = known ?? Self.load()
         var out: [String: [String]] = [:]
+        var reachable = true
         for name in names {
             if let hit = cache[name] {
                 out[name] = hit
-            } else if !Task.isCancelled, let fetched = await fetch(name) {
+            } else if reachable, !Task.isCancelled, let fetched = await fetch(name) {
                 cache[name] = fetched
                 out[name] = fetched
             } else {
-                break
+                reachable = false
             }
         }
         known = cache

@@ -8,7 +8,7 @@ final class HostHealthStore {
     private(set) var downHosts: [String: String] = [:]
 
     @ObservationIgnored private var lastRefresh: Date?
-    @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var inFlight: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     private static let minimumInterval: TimeInterval = 60
 
@@ -22,20 +22,26 @@ final class HostHealthStore {
     }
 
     func refresh(force: Bool = false) async {
-        guard !refreshing else { return }
+        if let inFlight { return await inFlight.value }
         if !force, let lastRefresh, Date().timeIntervalSince(lastRefresh) < Self.minimumInterval { return }
-        refreshing = true
-        defer { refreshing = false }
         let started = generation
-        guard let hosts = try? await APIClient.shared.fetchHostHealth() else { return }
+        let task = Task { await fetch(started) }
+        inFlight = task
+        await task.value
+    }
+
+    private func fetch(_ started: Int) async {
+        let hosts = try? await APIClient.shared.fetchHostHealth()
         guard started == generation else { return }
+        inFlight = nil
+        guard let hosts else { return }
         downHosts = Self.downHosts(from: hosts)
         lastRefresh = Date()
     }
 
     func reset() {
         generation += 1
-        refreshing = false
+        inFlight = nil
         downHosts = [:]
         lastRefresh = nil
     }

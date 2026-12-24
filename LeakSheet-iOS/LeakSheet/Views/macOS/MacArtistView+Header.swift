@@ -31,22 +31,24 @@ extension MacArtistView {
                     tint: .filterWorstOf
                 ) { viewModel.toggleWorstOf() }
                 MacFilterChip(
-                    label: "Grails",
+                    label: "Grails & Wanted",
                     icon: "trophy.fill",
                     isActive: viewModel.grails,
                     tint: .filterGrail
                 ) { viewModel.toggleGrails() }
-                MacFilterChip(
-                    label: "Recent",
-                    icon: "clock",
-                    isActive: viewModel.recents,
-                    tint: .filterRecent
-                ) {
-                    viewModel.toggleRecents()
-                    viewModel.songFilter?.remember()
+                if viewModel.selectedTabKey == nil || viewModel.recents {
+                    MacFilterChip(
+                        label: "Recent",
+                        icon: "clock",
+                        isActive: viewModel.recents,
+                        tint: .filterRecent
+                    ) {
+                        viewModel.toggleRecents()
+                        viewModel.songFilter?.remember()
+                    }
                 }
                 MacFilterChip(
-                    label: "No Snippets",
+                    label: "Hide Snippets",
                     icon: "waveform.slash",
                     isActive: viewModel.noSnippets,
                     tint: .filterNoSnippets

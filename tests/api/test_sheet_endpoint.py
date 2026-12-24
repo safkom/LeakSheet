@@ -384,24 +384,24 @@ class TestForceRefresh:
 
 class TestErrorMapping:
     @pytest.mark.parametrize(
-        ("exc", "status"),
+        ("exc", "status", "detail"),
         [
-            (InvalidURLError("bad"), 400),
-            (AccessDeniedError("nope"), 403),
-            (NetworkError("down"), 503),
-            (NoTablesError("empty"), 404),
-            (ValueError("garbage"), 422),
-            (TimeoutError(), 503),
-            (RuntimeError("bug"), 500),
+            (InvalidURLError("bad"), 400, "Invalid URL: bad"),
+            (AccessDeniedError("nope"), 403, "This tracker is private or has been taken down."),
+            (NetworkError("down"), 503, "Could not reach the tracker source."),
+            (NoTablesError("empty"), 404, "No table data found at that URL."),
+            (ValueError("garbage"), 422, "Could not parse this tracker."),
+            (TimeoutError(), 503, "This tracker took too long to load. Please try again."),
+            (RuntimeError("bug"), 500, "Internal error"),
         ],
     )
-    def test_fetch_errors_map_to_http_status(self, api_client, monkeypatch, exc, status):
+    def test_fetch_errors_map_to_http_status(self, api_client, monkeypatch, exc, status, detail):
         async def raiser(url, **kwargs):
             raise exc
 
         monkeypatch.setattr(api, "async_fetch_and_parse", raiser)
         r = api_client.post("/sheet", json={"url": URL})
-        assert r.status_code == status
+        assert (r.status_code, r.json()["detail"]) == (status, detail)
 
 
 class TestSSRFGuard:
@@ -775,8 +775,23 @@ class TestRevalidationBackoff:
         monkeypatch.setattr(api, "async_fetch_and_parse", failing_fetch)
         await api._background_revalidate(URL)
         await api._background_revalidate(URL)
-        assert calls == [URL]
+        await api._background_revalidate(URL.replace("SHEETABC", "SHEETDEF"))
+        assert calls == [URL, URL.replace("SHEETABC", "SHEETDEF")]
 
+        monkeypatch.setitem(api._revalidate_backoff, api.request_key(URL), time.monotonic() - 1)
+        await api._background_revalidate(URL)
+        assert calls.count(URL) == 2
+
+    async def test_a_refresh_skips_the_stored_copy_and_replaces_it(self, artist, monkeypatch):
+        asked = []
+
+        async def fetch(url, *, cache_ttl, use_cache, write_cache, **kwargs):
+            asked.append((cache_ttl, use_cache, write_cache))
+            return artist
+
+        monkeypatch.setattr(api, "async_fetch_and_parse", fetch)
+        await api._background_revalidate(URL)
+        assert asked == [(0, True, True)]
 
     async def test_an_entry_another_worker_just_refreshed_is_not_parsed_again(self, artist, monkeypatch):
         calls: list[str] = []
@@ -863,3 +878,18 @@ class TestSheetsApiCountReachesTheTimingLine:
 
         timer = asyncio.run(run())
         assert "api_tabs=2/3" in timer.log_line()
+
+
+@pytest.mark.parametrize("accept", ["application/json", "application/x-ndjson"])
+@pytest.mark.parametrize("field", ["artist_name", "url"])
+def test_a_lone_surrogate_in_the_request_is_not_a_server_error(
+    api_client, workbook_client, patch_sheets_client, field, accept
+):
+    patch_sheets_client(workbook_client({"100": read_synthetic("main_tab")}))
+    body = json.dumps({"url": URL, "artist_name": "x"} | {field: (URL if field == "url" else "Nova") + "\ud800"})
+    for _ in range(2):
+        r = api_client.post(
+            "/sheet", content=body, headers={"Accept": accept, "Content-Type": "application/json"}
+        )
+        assert r.status_code < 500
+        assert '"status":500' not in r.text

@@ -123,7 +123,7 @@ struct FileInfoSection: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.label)
                                 .font(.caption2.weight(.medium))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                             Text(row.value)
                                 .font(.subheadline)
                                 .foregroundStyle(.primary)
@@ -135,14 +135,14 @@ struct FileInfoSection: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 Text(source)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             case .unavailable:
                 Text("File Info")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Text("File info unavailable")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         }
         .task(id: version.id) {
@@ -313,18 +313,20 @@ struct EvidenceSection: View {
         Button {
             onOpenLink(url)
         } label: {
-            Group {
-                if let proxied = APIClient.shared.imageProxyURL(for: url.absoluteString, width: 640) {
-                    CachedImage(url: proxied, maxPixelSize: 640) {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 200)
+                .overlay {
+                    if let proxied = APIClient.shared.imageProxyURL(for: url.absoluteString, width: 640) {
+                        CachedImage(url: proxied, maxPixelSize: 640) {
+                            ArtworkPlaceholder(cornerRadius: 8)
+                        }
+                    } else {
                         ArtworkPlaceholder(cornerRadius: 8)
                     }
-                } else {
-                    ArtworkPlaceholder(cornerRadius: 8)
                 }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 200)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Evidence image")

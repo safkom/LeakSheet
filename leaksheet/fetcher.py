@@ -59,7 +59,7 @@ SERVE_STALE_TTL = 7 * 86400
 CACHE_DIR = Path(__file__).resolve().parent.parent / ".cache"
 
 _SHEET_CACHE_MAX_BYTES = int(
-    os.environ.get("LEAKSHEET_SHEET_CACHE_MAX_BYTES", str(1024 * 1024 * 1024))
+    os.environ.get("LEAKSHEET_SHEET_CACHE_MAX_BYTES") or 1024 * 1024 * 1024
 )
 _SHEET_EVICT_MIN_INTERVAL = 60.0
 _last_sheet_evict = 0.0
@@ -296,10 +296,12 @@ TITLE_SUFFIXES = [
     " - Google Sheets",
     " - Google Docs",
     " Music Tracker",
+    " Unreleased Tracker",
     " Tracker [Currently in Use]",
     " Tracker",
     " Leak Tracker",
     " Leaks Tracker",
+    *(f"{owner}{kind}" for owner in ("'s", "\u2019s") for kind in (" Tracker", " Unreleased Tracker")),
 ]
 
 _EMOJI_RE = re.compile(
@@ -314,6 +316,7 @@ TITLE_PREFIXES = [
 ]
 
 _SUFFIXES_LONGEST_FIRST = sorted(TITLE_SUFFIXES, key=len, reverse=True)
+_OFFICE_EXTENSIONS = frozenset({"xlsx", "xls", "ods", "csv"})
 
 
 def _strip_title_suffixes(name: str) -> str:
@@ -322,6 +325,10 @@ def _strip_title_suffixes(name: str) -> str:
         for suffix in _SUFFIXES_LONGEST_FIRST:
             if name.lower().endswith(suffix.lower()):
                 name = name[: -len(suffix)].strip()
+                break
+        stem, _, extension = name.rpartition(".")
+        if stem.strip() and extension.lower() in _OFFICE_EXTENSIONS:
+            name = stem.strip()
         if name == before:
             return name
 
@@ -415,6 +422,7 @@ _TAB_QUALIFIER_RE = re.compile(r"[\(\[][^()\[\]]*[\)\]]\s*$")
 _SLASH_SPACING_RE = re.compile(r"(?<!\s)\s*/\s*")  # NOSONAR(S8786)
 
 
+_MAINTAINED_BY_RE = re.compile(r"(?<!\s)\s+-\s+Maintained\s+by\b.*", re.IGNORECASE | re.DOTALL)
 _MAX_TITLE_CHARS = 300
 
 
@@ -425,6 +433,7 @@ def _infer_artist_name(title: str) -> str:
 
     while True:
         before = name
+        name = _MAINTAINED_BY_RE.sub("", name).strip()
         name = _strip_title_suffixes(_TRACKER_QUALIFIER_RE.sub("", name).strip())
 
         paren_match = _TRAILING_BRACKET_RE.search(name)
@@ -742,12 +751,21 @@ def _atomic_write_text(path: Path, text: str) -> None:
     _atomic_write_bytes(path, text.encode("utf-8"))
 
 
+@contextmanager
+def _survives_a_full_disk(url: str):
+    try:
+        yield
+    except OSError as e:
+        logger.warning("Could not write the cache for %r: %r", url[:120], e)
+
+
 def _set_cache(url: str, html: str, title: str) -> None:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    key = _cache_key(url)
-    _atomic_write_text(CACHE_DIR / f"{key}.html", html)
-    _write_meta(key, {"url": url, "title": title, "timestamp": time.time()})
-    _maybe_evict_sheet_cache()
+    with _survives_a_full_disk(url):
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        key = _cache_key(url)
+        _atomic_write_text(CACHE_DIR / f"{key}.html", html)
+        _write_meta(key, {"url": url, "title": title, "timestamp": time.time()})
+        _maybe_evict_sheet_cache()
 
 
 def _read_meta(key: str) -> dict:
@@ -888,7 +906,7 @@ def _set_cached_parsed(url: str, artist: Artist, failed_tabs: int = 0) -> None:
         artist._wire = (body, etag)
         _maybe_evict_sheet_cache()
     except (OSError, TypeError) as e:
-        logger.warning("Failed to cache parsed result: %s", e)
+        logger.warning("Failed to cache the parse of %r: %r", url[:120], e)
 
 
 async def _async_get_cached(url: str, cache_ttl: float = DEFAULT_CACHE_TTL) -> tuple[str, str] | None:
@@ -940,17 +958,18 @@ def _entry_url(url: str, gid: str | None = None) -> str:
 
 def _route_gid(url_norm: str, gid: str | None, *, to_tracker: bool, tabs: set[str] | None = None) -> None:
     key = _cache_key(url_norm)
-    with _entry_lock(key):
-        meta = _read_meta(key)
-        updates = {"tabs": sorted(tabs)} if tabs and meta.get("tabs") != sorted(tabs) else {}
-        listed = meta.get("gids", [])
-        gids = [g for g in listed if g != gid] + ([gid] if gid is not None and to_tracker else [])
-        if gids[-_MAX_ROUTED_GIDS:] != listed:
-            updates["gids"] = gids[-_MAX_ROUTED_GIDS:]
-        if updates:
-            _merge_meta(key, updates)
-    if gid is not None and to_tracker:
-        _unlink_entry(_cache_key(_gid_entry_url(url_norm, gid)))
+    with _survives_a_full_disk(url_norm):
+        with _entry_lock(key):
+            meta = _read_meta(key)
+            updates = {"tabs": sorted(tabs)} if tabs and meta.get("tabs") != sorted(tabs) else {}
+            listed = meta.get("gids", [])
+            gids = [g for g in listed if g != gid] + ([gid] if gid is not None and to_tracker else [])
+            if gids[-_MAX_ROUTED_GIDS:] != listed:
+                updates["gids"] = gids[-_MAX_ROUTED_GIDS:]
+            if updates:
+                _merge_meta(key, updates)
+        if gid is not None and to_tracker:
+            _unlink_entry(_cache_key(_gid_entry_url(url_norm, gid)))
 
 
 def cached_state(url: str) -> tuple[str | None, float | None]:
@@ -1923,7 +1942,8 @@ async def async_fetch_and_parse(
                 return artist
         except AccessDeniedError:
             raise
-        except (FetchError, httpx.HTTPError, ValueError):
+        except (FetchError, httpx.HTTPError, ValueError) as e:
+            logger.warning("Tab %s of %s did not load, so the whole tracker is served: %r", gid, url_norm[:120], e)
             run.listable = False
     return await _discover_and_parse(run)
 

@@ -1039,9 +1039,12 @@ _CREDIT_PREFIX_RE = re.compile(
 )
 
 
+_MAX_FUZZY_ERAS = 500
+
+
 def _fuzzy_era_match(key: str, era_by_key: dict[str, Era]) -> Era | None:
     key_words = _significant_words(key)
-    if not key_words:
+    if not key_words or len(era_by_key) > _MAX_FUZZY_ERAS:
         return None
     best = _best_word_overlap(key_words, era_by_key)
     if best is not None:
@@ -1258,10 +1261,6 @@ class _KeptKeys:
                 if _within_two_edits(uid, o_id):
                     return True
         return False
-
-
-def _is_kept_copy(key: tuple[str, ...], kept: Iterable[tuple[str, ...]]) -> bool:
-    return _KeptKeys(kept).holds(key)
 
 
 def _typed_url(raw: str) -> str:
@@ -2078,11 +2077,14 @@ def _reconcile_title_misreads(eras: list[Era]) -> None:
                 _undo_alias_collab(version, names)
 
 
+_MAX_ALIAS_PIECES = 10
+
+
 def _rejoin_split_aliases(alts: list[str], titles: set[str]) -> list[str]:
     out: list[str] = []
     i = 0
     while i < len(alts):
-        for j in range(len(alts), i + 1, -1):
+        for j in range(min(len(alts), i + _MAX_ALIAS_PIECES), i + 1, -1):
             joined = ", ".join(alts[i:j])
             if song_match_key(joined) in titles:
                 out.append(joined)

@@ -37,9 +37,14 @@ final class ArtistViewModel {
     var shownCountLabel: String {
         switch content.page {
         case .entries: return [shownTabName, Format.entries(shownCount)].compactMap { $0 }.joined(separator: " · ")
-        case .groups: return Format.count(shownCount, "result")
-        case .eras, .recents, .songResults: return Format.count(shownCount, "track")
+        case .groups: return countLabel("result")
+        case .eras, .recents, .songResults: return countLabel("track")
         }
+    }
+
+    func countLabel(_ unit: String) -> String {
+        content.searchResults.count == Self.maxSearchResults
+            ? "\(shownCount.formatted())+ \(unit)s" : Format.count(shownCount, unit)
     }
 
     var shownTabName: String? {

@@ -117,7 +117,7 @@ struct QueueSheet: View {
             HStack(spacing: 3) {
                 Text("feat.")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Text(feat)
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)

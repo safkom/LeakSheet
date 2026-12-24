@@ -1162,7 +1162,8 @@ The era-tinted progress indicator is explicitly untinted inside glass buttons: `
 to the whole button subtree and would draw it in the era colour on a button filled with it.
 The secondary controls row has incompressible children, so tight spacing plus horizontal
 padding keeps it inside a non-Max iPhone's width. The artwork request uses the lock-screen
-artwork's size so both share one download and cache entry.
+artwork's size so both share one download and cache entry. Text on the era gradient
+uses `.primary` at 75 %: `.secondary` measured 3:1 on a blue cover in light mode.
 
 ## ScrubberSlider.swift::accessibility — adjustable action and labels
 
@@ -1428,3 +1429,15 @@ rest.
 
 An evolution can hold 100 versions over many eras. Play on Apple TV and on a timeline row lists only
 the versions of the chosen song in its era, as it did before the picker could reach other eras.
+
+## StoredFile.swift — a file that cannot be read is not an empty one
+
+Favourites and listening history treated any read error as "no file yet", and the next save replaced
+the real file. iOS can start the app before the first unlock after a restart, when the file is still
+locked. A failed read now blocks saving. The next time the app becomes active it reads again, and only a
+second failure moves the file aside, so new plays and favourites can be saved.
+
+## SongInfoSections.swift::evidenceImage — the picture is an overlay
+
+An aspect-fill image reports its own width, so a wide screenshot made the whole song sheet wider than
+the screen. A clear frame sets the size and the picture fills it as an overlay.

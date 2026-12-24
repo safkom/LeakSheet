@@ -26,7 +26,9 @@ _BRACKETS_RE = re.compile(r"[(\[][^()\[\]]*[)\]]?")
 _AI_TAB_RE = re.compile(r"\bAI\b")
 
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-_NUMERIC_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)")
+_ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
+_NUMERIC_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})([/-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)")
+_CENTURY_PIVOT = 70
 _WORDED_DATE_RE = re.compile(
     rf"\b({'|'.join(_MONTHS)})[a-z]{{0,6}}\.?,?\s{{0,3}}(?:(\d{{1,2}})(?:st|nd|rd|th)?,?\s{{1,3}})?(\d{{4}})(?!\d)",
     re.IGNORECASE,
@@ -50,11 +52,23 @@ def _dated_first(date: Date | None) -> tuple[bool, Date]:
     return date is None, date or (0, 0, 0)
 
 
+def _full_year(digits: str) -> int:
+    if len(digits) == 4:
+        return int(digits)
+    return int(digits) + (2000 if int(digits) < _CENTURY_PIVOT else 1900)
+
+
+def _checked_date(year: int, month: int, day: int) -> Date:
+    return (year, month, day) if 1 <= month <= 12 and 1 <= day <= 31 else (year, 0, 0)
+
+
 def read_date(text: str | None) -> Date | None:
     text = text or ""
+    if iso := _ISO_DATE_RE.search(text):
+        return _checked_date(*map(int, iso.groups()))
     if numeric := _NUMERIC_DATE_RE.search(text):
-        month, day, year = map(int, numeric.groups())
-        return (year, month, day) if 1 <= month <= 12 and 1 <= day <= 31 else (year, 0, 0)
+        month, _, day, year = numeric.groups()
+        return _checked_date(_full_year(year), int(month), int(day))
     if worded := _WORDED_DATE_RE.search(text):
         name, day, year = worded.groups()
         return int(year), _MONTHS.index(name.lower()) + 1, int(day or 0)
@@ -313,6 +327,7 @@ def _join_unnumbered(entries: list[_Entry]) -> None:
     by_name: dict[str, list[_Entry]] = defaultdict(list)
     for entry in entries:
         by_name[song_match_key(entry.song.base_name)].append(entry)
+    by_name.pop("", None)
     for same_name in by_name.values():
         numbered = list(dict.fromkeys(e.group for e in same_name if e.numbers))
         unnumbered = [e for e in same_name if not e.numbers]

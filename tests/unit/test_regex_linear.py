@@ -11,7 +11,7 @@ MODULES = ["leaksheet.config", "leaksheet.models", "leaksheet.parser", "leakshee
 UNITS = [
     "1", "1 ", " ", "\n", "a\n", "(", "((", "[", "a ", "a,", "&", "-", "/", " /",
     "feat. ", "prod. ", "down ", "fix ", "Samples a's 'x ", '{name:"',
-    "x and y ", "x feat y ",
+    "x and y ", "x feat y ", "x - Maintained by ",
 ]
 SIZE = 32 * 1024
 BUDGET_S = 0.1

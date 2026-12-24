@@ -32,6 +32,11 @@ def test_a_baseline_module_without_results_is_a_regression():
     assert regressions({}, {"models": {"score": 70.0, "scored": 10, "caught": 7}}) == ["models: no results (was 70.0%)"]
 
 
+def test_a_scored_module_without_a_baseline_is_a_regression():
+    out = regressions({"evolution": {"score": 90.0, "scored": 100, "caught": 90}}, {})
+    assert len(out) == 1 and "evolution" in out[0] and "--update" in out[0]
+
+
 def test_losing_scored_or_caught_mutants_beyond_the_margin_is_a_regression():
     base = {"api": {"score": 80.0, "scored": 2000, "caught": 1600}}
     assert regressions({"api": {"score": 80.0, "scored": 1981, "caught": 1585}}, base) == []

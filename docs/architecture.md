@@ -31,7 +31,7 @@ flowchart LR
 | cloudflared | Separate container on the host | Token-mode tunnel; ingress rules live in the Cloudflare dashboard. |
 | nginx | `leaksheet-web` (`web/nginx.conf`) | No HTML; unknown paths 404. Logs `rt`, `urt` and the CF-Ray per request. |
 | API | `leaksheet-api` (`Dockerfile`) | Runs as uid 1000. Workers recycle after ~1,000 requests. 6 GB memory cap. |
-| Disk cache | bind mount `/DATA/AppData/leaksheet/cache` | Tab HTML, wire-ready JSON, covers, resized images, host health. Capped at 1 GiB. |
+| Disk cache | bind mount `/DATA/AppData/leaksheet/cache` | Tab HTML, wire-ready JSON, covers, resized images, host health. Sheets and parses are capped at 1 GiB, images at 2.2 GB. |
 | GlitchTip, Dozzle | CasaOS apps (`ops/casaos/`) | Errors and log lines; container stdout on the LAN. |
 
 Three gunicorn workers share nothing but the disk cache. Rate-limit counters, single-flight

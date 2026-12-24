@@ -14,6 +14,9 @@ struct BrowseArtistsView: View {
     @State private var libraryAccess = MusicLibraryService.access
     @State private var recommendTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
+    #if os(macOS)
+    @FocusState private var searchFocused: Bool
+    #endif
 
     private var filtered: [DiscoveryArtist] {
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
@@ -95,6 +98,8 @@ struct BrowseArtistsView: View {
                     )
                     #else
                     .searchable(text: $searchText, prompt: "Search trackers...")
+                    .searchFocused($searchFocused)
+                    .onChange(of: MacUIState.shared.focusSearchToken) { _, _ in searchFocused = true }
                     #endif
                     .overlay {
                         if filtered.isEmpty && !searchText.isEmpty {

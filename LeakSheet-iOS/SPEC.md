@@ -67,71 +67,8 @@ See [DECISIONS.md](DECISIONS.md).
   model holds only MainActor state
 - **Dependencies:** one, `sentry-cocoa`, for crash and error reports to a self-hosted GlitchTip (`Telemetry.swift`)
 
-### File Structure (52 files)
-```
-LeakSheet/
-├── LeakSheetApp.swift
-├── ContentView.swift               # NavigationStack root; prepares the artist VM before pushing
-├── Models/
-│   ├── Models.swift                # Artist, Era, Section, Song, SongVersion, Badge, MiscEntry, TabSection…
-│   └── StreamResolver.swift        # Streamable-link classification (host parity w/ leaksheet/streaming.py)
-├── Services/
-│   ├── APIClient.swift             # HTTP client actor (sheet, image-proxy, metadata, trackers)
-│   ├── AudioEngine.swift           # @MainActor: AVPlayer + MPNowPlayingInfoCenter + video + queue
-│   ├── CacheService.swift          # Disk cache actor with ETag validation (v2, SHA-256 keys)
-│   ├── ImageCache.swift            # Actor: NSCache + URLCache + ImageIO downsample
-│   └── PlaybackQueueLogic.swift    # Pure value type: queue / era-rollover / list auto-advance
-├── ViewModels/
-│   ├── ArtistViewModel.swift       # MainActor state: chips, debounce, era rows, colors
-│   ├── FilterPipeline.swift        # The pure off-main half: filter / search / recents / stats / dates
-│   ├── PlayerViewModel.swift       # Thin @Observable façade over AudioEngine
-│   ├── FavouritesManager.swift     # File-backed JSON persistence singleton
-│   └── RecentTrackersManager.swift
-├── Views/
-│   ├── Landing/
-│   │   ├── LandingView.swift
-│   │   ├── TrackerInputView.swift
-│   │   ├── BrowseArtistsView.swift     # Explore Trackers — GET /trackers (TrackerHub)
-│   │   └── RecentTrackerCardView.swift
-│   ├── Artist/
-│   │   ├── ArtistView.swift            # Screen shell + ArtistContentView
-│   │   ├── ArtistContentLists.swift    # Filters / search / eras / content tabs / recents branches
-│   │   ├── ArtistRowViews.swift        # EraRowView, FilterChip, NoticeBannerView
-│   │   ├── ArtistStatsBarView.swift
-│   │   ├── EraCardView.swift           # Glass era card — used by the era list AND content tabs
-│   │   ├── SongRowView.swift
-│   │   ├── VersionRowView.swift
-│   │   ├── BadgeRowView.swift
-│   │   ├── CreditTagsView.swift        # feat / prod / with / ref / artist (credited_artists)
-│   │   ├── MiscEntryRowView.swift      # Content-tab entry row
-│   │   └── SongContextMenu.swift       # Shared context menu + 3-dot menu
-│   ├── Player/
-│   │   ├── MiniPlayerBar.swift
-│   │   ├── NowPlayingView.swift        # Full-screen now-playing
-│   │   └── VideoSurfaceView.swift      # Inline video at native aspect
-│   └── Shared/
-│       ├── CachedImage.swift           # ImageCache-backed image view
-│       ├── BadgePill.swift             # BadgePill, DedupedBadgePills, ArtworkPlaceholder
-│       ├── FlowLayout.swift            # Wrapping layout for pill rows
-│       ├── SongDescriptionSheet.swift  # Full metadata sheet
-│       ├── SongInfoSections.swift      # FileInfoSection / FileInfoRows / EvidenceSection
-│       ├── TrackerStatsSheet.swift
-│       ├── TrackerTimelineSheet.swift
-│       ├── BadgeLegendSheet.swift
-│       ├── QueueSheet.swift
-│       ├── FavouritesView.swift
-│       ├── EmbedPlayerView.swift       # Embedded web player fallback
-│       ├── SafariView.swift            # SFSafariViewController wrapper
-│       └── SettingsView.swift          # Backend URL, cache clear, autoplay, streaming mode
-└── Utilities/
-    ├── DesignTokens.swift        # Colors, BadgeVariant, CreditType, Format helpers
-    ├── BadgeLogic.swift          # SPEC §12 badge dedupe rules
-    ├── EraColorExtractor.swift   # Median-cut dominant color from cover art
-    ├── EraDisplayColors.swift    # Derived readable era gradient/text colors
-    ├── MiscLinkClassifier.swift  # Classifies misc links (video/archive/stream/embed)
-    ├── TrackerURLNormalizer.swift
-    └── Haptics.swift
-```
+### File Structure
+See `LeakSheet-iOS/README.md` (folders) and the Xcode project (files).
 
 ---
 
@@ -454,15 +391,7 @@ streamable hosts.
 Tap never starts playback: an accidental brush of the list used to hijack
 whatever was playing. Play is one gesture away — swipe from the leading edge,
 long-press → Play, the three-dot menu, or the Play button inside Details.
-
-| Element | Tap | Swipe Right | Swipe Left | Long Press |
-|---------|-----|-------------|------------|------------|
-| SongRow (single, streamable) | Show description | Play | Add to queue | Context menu |
-| SongRow (single, not streamable) | Show description | — | — | Context menu |
-| SongRow (multi-version) | Expand/collapse | Play primary | Add primary to queue | Context menu |
-| VersionRow (streamable) | Show description | Play | Add to queue | Context menu |
-| VersionRow (not streamable) | Show description | — | — | Context menu |
-| EraCard header | Toggle expand | — | — | — |
+A swipe from the trailing edge favourites the row or adds it to the queue.
 
 ### Context Menu Items (SongContextMenu.swift — shared)
 1. Play (streamable versions only)
@@ -483,17 +412,9 @@ impact and notification styles were defined but never called.
 ## 6. Search & Filtering
 
 ### Search Scoring
-Ranked tiers, highest first (`FilterPipeline.scoreSong`):
-
-| Score | Match |
-|---|---|
-| 100 | base name equals the query |
-| 90  | base name starts with the query |
-| 70  | a word in the base name starts with the query |
-| 60  | base name contains the query |
-| 40  | an alt title contains the query |
-| 20  | a credit (feat / prod / collab / ref) contains the query |
-| 20  | notes contain the query |
+`FilterPipeline.scoreSong` ranks a hit by where the query matches: the base name first, then alt
+titles, credits and notes. `FilterPipelineTests` pins the order. A search returns at most 500 versions
+and says "500+" when it was cut.
 
 A per-song lowercased haystack is precomputed off-main (`Precomputed.searchIndex`)
 and is pinned by test to rank identically to the inline scorer.
@@ -505,7 +426,7 @@ Debounce: 200 ms via `Task.sleep`.
 - **Grails:** keep versions badged grail or wanted
 - **Recents:** every dated version, newest first — a sorted view, not a
   time-boxed window
-- **No Snippets:** drop versions whose availability contains "snippet" or
+- **Hide Snippets:** drop versions whose availability contains "snippet" or
   "unavailable", or whose quality is "not available" — applied per version
   (the same predicate filters misc entries)
 
@@ -522,7 +443,7 @@ the row then shows a badge belonging to the versions it kept.
   Caches/LeakSheet/, schema-versioned (mismatched entries discarded on read)
 - On request: send `If-None-Match: <etag>` → 304 means reopen the local copy
   (if the local copy is gone despite the 304, the entry is dropped and refetched)
-- TTL: 7 days; multiple trackers cached concurrently; size reporting in Settings
+- An entry unused for 30 days is swept; size reporting in Settings
 
 ### Favourites
 - File-backed JSON at `Application Support/leaksheet/favourites.json`
@@ -531,7 +452,7 @@ the row then shows a badge belonging to the versions it kept.
 - Composite key: `{artistSlug}::{eraName}::{baseName}`
 
 ### Recent Trackers
-- UserDefaults key `leaksheet_recent_trackers`, cap 20
+- UserDefaults key `leaksheet_recent_trackers`, cap 20 (200 on the Mac, whose sidebar is the list)
 - Each: { sourceUrl, artistName, slug, artUrl, totalSongs, totalVersions,
   availableCount, snippetCount, confirmedCount }
 - Identity is the normalized URL, so one tracker never appears twice

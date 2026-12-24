@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 VERSION = tomllib.loads((ROOT_DIR / "pyproject.toml").read_text())["project"]["version"]
+COMMIT = os.environ.get("LEAKSHEET_COMMIT") or "dev"
 
 USER_AGENT = f"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) LeakSheet/{VERSION}"
 

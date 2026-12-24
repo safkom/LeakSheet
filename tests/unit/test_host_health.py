@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import fcntl
 
 import httpx
@@ -357,27 +358,34 @@ def test_refusing_when_another_worker_already_took_the_probe(clock, monkeypatch)
     assert host_health.refusing("pillows")["host"] == "pillows.su"
 
 
+class _Body(httpx.AsyncByteStream):
+    def __init__(self, chunk: bytes, wait_s: float = 0) -> None:
+        self._chunk, self._wait_s = chunk, wait_s
+
+    async def __aiter__(self):
+        await asyncio.sleep(self._wait_s)
+        yield self._chunk
+
+
 class TestProberDetails:
     async def test_a_probe_answer_is_closed(self, clock, monkeypatch):
-        closed = []
-
-        class Resp:
-            async def aclose(self):
-                closed.append(1)
-
         async def answer(url, *, range_header=None):
-            return Resp()
+            return answered
 
+        answered = httpx.Response(206, stream=_Body(b"x"))
         monkeypatch.setattr(host_health, "stream_audio", answer)
         assert await host_health._answers(PILLOWS) is True
-        assert closed == [1]
+        assert answered.is_closed
 
-    async def test_an_answer_without_aclose_is_fine(self, clock, monkeypatch):
-        async def answer(url, *, range_header=None):
-            return object()
+    async def test_headers_without_a_body_are_not_an_answer(self, clock, monkeypatch):
+        async def stalled(url, *, range_header=None):
+            return answered
 
-        monkeypatch.setattr(host_health, "stream_audio", answer)
-        assert await host_health._answers(PILLOWS) is True
+        answered = httpx.Response(206, stream=_Body(b"x", wait_s=30))
+        monkeypatch.setattr(host_health, "_PROBE_TIMEOUT_S", 0.05)
+        monkeypatch.setattr(host_health, "stream_audio", stalled)
+        assert await host_health._answers(PILLOWS) is False
+        assert answered.is_closed
 
     async def test_the_probe_status_boundary_is_500(self, clock, monkeypatch):
         async def status(url, *, range_header=None):
@@ -390,8 +398,6 @@ class TestProberDetails:
         assert await host_health._answers(PILLOWS) is False
 
     async def test_a_hanging_probe_times_out_as_not_answering(self, clock, monkeypatch):
-        import asyncio
-
         async def hang(url, *, range_header=None):
             await asyncio.sleep(30)
 

@@ -40,8 +40,7 @@ extension AudioEngine {
             self.isPlaying = false
             self.awaitingHostCheck = true
             self.error = "Connection timed out — try again"
-            Telemetry.report("Stream timed out", category: "Playback",
-                             attributes: ["host": URL(string: self.currentTrack?.streamableLink ?? "")?.host ?? "-"])
+            self.reportFailure("Stream timed out")
             self.player?.pause()
             self.explainIfHostDown()
         }

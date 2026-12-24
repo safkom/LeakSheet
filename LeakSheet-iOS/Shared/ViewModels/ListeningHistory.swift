@@ -52,6 +52,7 @@ final class ListeningHistory {
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var unread = false
 
     var isEnabled: Bool {
         defaults.object(forKey: Self.enabledKey) as? Bool ?? true
@@ -252,7 +253,14 @@ final class ListeningHistory {
     }()
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
+        let data: Data
+        switch StoredFile.read(fileURL, name: "listening history") {
+        case .missing: return
+        case .unreadable:
+            unread = true
+            return
+        case .data(let stored): data = stored
+        }
         do {
             let snapshot = try JSONDecoder().decode(Snapshot.self, from: data)
             let migrated = Self.migrating(snapshot)
@@ -260,17 +268,24 @@ final class ListeningHistory {
             recent = Array(migrated.recent.prefix(Self.recentLimit))
             if migrated.plays != snapshot.plays || migrated.recent.map(\.id) != snapshot.recent.map(\.id) { save() }
         } catch {
-            Self.log.error("""
-                Failed to decode listening history (\(data.count, privacy: .public) bytes): \
-                \(error.localizedDescription, privacy: .public)
-                """)
-            let aside = fileURL.deletingPathExtension().appendingPathExtension("unreadable.json")
-            try? FileManager.default.removeItem(at: aside)
-            try? FileManager.default.moveItem(at: fileURL, to: aside)
+            Telemetry.report(
+                "Failed to decode listening history (\(data.count) bytes): \(error)", category: "Storage"
+            )
+            StoredFile.setAside(fileURL)
         }
     }
 
+    func reloadIfUnread() {
+        guard unread else { return }
+        unread = false
+        load()
+        guard unread else { return }
+        unread = false
+        StoredFile.setAside(fileURL)
+    }
+
     private func save() {
+        guard !unread else { return }
         let snapshot = Snapshot(plays: plays, recent: recent)
         let file = fileURL
         let logger = Self.log
@@ -287,6 +302,7 @@ final class ListeningHistory {
         saveTask = nil
         inFlight?.cancel()
         await inFlight?.value
+        guard !unread else { return }
         await Self.persist(Snapshot(plays: plays, recent: recent), to: fileURL, logger: Self.log)
     }
 

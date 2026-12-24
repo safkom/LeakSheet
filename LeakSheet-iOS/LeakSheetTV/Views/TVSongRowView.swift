@@ -14,6 +14,8 @@ struct TVSongRowView: View {
         song.versions.first(where: \.isStreamable) ?? song.versions.first
     }
 
+    private var title: String { song.title(standingFor: song.onlyShownVersion) }
+
     private var isPlaying: Bool {
         guard let primary, let current = player.currentTrack else { return false }
         return current.id == primary.id
@@ -34,7 +36,7 @@ struct TVSongRowView: View {
                             if let badge = song.badge {
                                 Text(Badge(rawValue: badge)?.emoji ?? "")
                             }
-                            Text(song.baseName)
+                            Text(title)
                                 .lineLimit(1)
                         }
                         if let primary {
@@ -65,7 +67,7 @@ struct TVSongRowView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(TVRowButtonStyle())
-                .accessibilityLabel("Details for \(song.baseName)")
+                .accessibilityLabel("Details for \(title)")
             }
         }
         .padding(.horizontal, 36)

@@ -32,6 +32,7 @@ struct LeakSheetApp: App {
             LeakSheetCommands()
         }
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { AudioEngine.shared.handleForegrounding() }
             if newPhase == .background {
                 AudioEngine.shared.handleBackgrounding()
                 Task { await SpotlightIndexer.refresh() }
@@ -60,6 +61,7 @@ struct LeakSheetApp: App {
                 .preferredColorScheme(appearance.colorScheme)
         }
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { AudioEngine.shared.handleForegrounding() }
             if newPhase == .background {
                 AudioEngine.shared.handleBackgrounding()
                 Task { await SpotlightIndexer.refresh() }

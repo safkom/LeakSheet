@@ -91,26 +91,34 @@ extension FavouritesManager {
             return
         }
 
-        guard let data = try? Data(contentsOf: Self.storageFile) else { return }
+        let data: Data
+        switch StoredFile.read(Self.storageFile, name: "favourites") {
+        case .missing: return
+        case .unreadable:
+            unread = true
+            return
+        case .data(let stored): data = stored
+        }
         do {
             let (stored, dropped) = try Self.decodeStored(data)
             if dropped > 0 {
-                Self.log.error("Skipped \(dropped, privacy: .public) unreadable favourites")
-                try? FileManager.default.copyItem(at: Self.storageFile, to: Self.freshAsideURL())
+                Telemetry.report("Skipped \(dropped) unreadable favourites", category: "Storage")
+                try? FileManager.default.copyItem(at: Self.storageFile, to: StoredFile.asideURL(for: Self.storageFile))
             }
             let migrated = Self.migratingAll(stored)
             entries = migrated
             trackerUrlBySlug = Self.trackerUrls(bySlugIn: migrated)
             if migrated.map(\.key) != stored.map(\.key) {
-                if dropped == 0 { try? FileManager.default.copyItem(at: Self.storageFile, to: Self.freshAsideURL()) }
+                if dropped == 0 {
+                    try? FileManager.default.copyItem(
+                        at: Self.storageFile, to: StoredFile.asideURL(for: Self.storageFile)
+                    )
+                }
                 save()
             }
         } catch {
-            Self.log.error("""
-                Failed to decode favourites (\(data.count, privacy: .public) bytes): \
-                \(error.localizedDescription, privacy: .public)
-                """)
-            try? FileManager.default.moveItem(at: Self.storageFile, to: Self.freshAsideURL())
+            Telemetry.report("Failed to decode favourites (\(data.count) bytes): \(error)", category: "Storage")
+            StoredFile.setAside(Self.storageFile)
             entries = []
         }
     }
@@ -170,13 +178,6 @@ extension FavouritesManager {
         let all = try JSONDecoder().decode([Lossy].self, from: data)
         let kept = all.compactMap(\.entry)
         return (kept, all.count - kept.count)
-    }
-
-    private static func freshAsideURL() -> URL {
-        let base = storageFile.deletingPathExtension()
-        let first = base.appendingPathExtension("unreadable.json")
-        guard FileManager.default.fileExists(atPath: first.path) else { return first }
-        return base.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970)).json")
     }
 
     static func migratingKeyCase(_ stored: [FavouriteEntry]) -> [FavouriteEntry] {
@@ -246,7 +247,17 @@ extension FavouritesManager {
         }
     }
 
+    func reloadIfUnread() {
+        guard unread else { return }
+        unread = false
+        load()
+        guard unread else { return }
+        unread = false
+        StoredFile.setAside(Self.storageFile)
+    }
+
     func save() {
+        guard !unread else { return }
         let snapshot = entries
         let file = Self.storageFile
         let logger = Self.log
@@ -263,6 +274,7 @@ extension FavouritesManager {
         saveTask = nil
         inFlight?.cancel()
         await inFlight?.value
+        guard !unread else { return }
         await Self.persist(entries, to: Self.storageFile, logger: Self.log)
     }
 

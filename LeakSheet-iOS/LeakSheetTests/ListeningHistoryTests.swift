@@ -125,6 +125,51 @@ struct ListeningHistoryTests {
 }
 
 @MainActor
+struct UnreadableHistoryTests {
+    private let defaults = UserDefaults(suiteName: "listening-\(UUID().uuidString)")!
+
+    private func lock(_ file: URL, _ locked: Bool) throws {
+        try FileManager.default.setAttributes([.posixPermissions: locked ? 0 : 0o644], ofItemAtPath: file.path)
+    }
+
+    private func savedHistory() async -> URL {
+        let (history, file) = makeHistory()
+        history.record(version("Paper Lantern"), artistSlug: "a", artistName: "A", eraName: "E", eraArt: nil)
+        await history.flush()
+        return file
+    }
+
+    @Test func `a file that cannot be read yet is not overwritten and loads later`() async throws {
+        let file = await savedHistory()
+        let before = try Data(contentsOf: file)
+        try lock(file, true)
+        let history = ListeningHistory(fileURL: file, defaults: defaults)
+        #expect(history.recent.isEmpty)
+        await history.flush()
+        try lock(file, false)
+        #expect(try Data(contentsOf: file) == before)
+
+        history.reloadIfUnread()
+        #expect(history.recent.map(\.version.name) == ["Paper Lantern"])
+        history.record(version("Glass Harbor"), artistSlug: "a", artistName: "A", eraName: "E", eraArt: nil)
+        await history.flush()
+        #expect(ListeningHistory(fileURL: file, defaults: defaults).recent.count == 2)
+    }
+
+    @Test func `a file that stays unreadable is set aside so new plays are saved`() async throws {
+        let file = await savedHistory()
+        try lock(file, true)
+        let history = ListeningHistory(fileURL: file, defaults: defaults)
+        history.reloadIfUnread()
+        history.record(version("Glass Harbor"), artistSlug: "a", artistName: "A", eraName: "E", eraArt: nil)
+        await history.flush()
+        #expect(ListeningHistory(fileURL: file, defaults: defaults).recent.map(\.version.name) == ["Glass Harbor"])
+        let aside = file.deletingPathExtension().appendingPathExtension("unreadable.json")
+        #expect(FileManager.default.fileExists(atPath: aside.path))
+    }
+}
+
+@MainActor
 struct ListeningSummaryTests {
     private func era(_ name: String, songs: [Song]) -> Era {
         Era(
@@ -232,5 +277,12 @@ struct ListeningSummaryTests {
         let ranked = ListeningHistory.topEras(in: artist(eras), entries: history.entries(for: "artist"))
 
         #expect(ranked.map(\.name) == ["Alpha", "Zeta"])
+    }
+}
+
+struct ErrorCodeTests {
+    @Test func aFileErrorIsReportedWithoutItsPath() {
+        let error = CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: "/Users/somebody/history.json"])
+        #expect(Telemetry.code(of: error) == "NSCocoaErrorDomain 257")
     }
 }

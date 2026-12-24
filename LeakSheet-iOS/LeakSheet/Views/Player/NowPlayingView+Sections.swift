@@ -13,7 +13,7 @@ extension NowPlayingView {
 
             Text(player.eraName.isEmpty ? player.artistName : "\(player.artistName) — \(player.eraName)")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.primary.opacity(0.75))
                 .lineLimit(1)
 
             qualityRow
@@ -35,7 +35,7 @@ extension NowPlayingView {
 
     private var versionTag: Text {
         guard let tag = player.currentTrack?.versionTag else { return Text(verbatim: "") }
-        return Text(verbatim: " [\(tag)]").foregroundStyle(.secondary)
+        return Text(verbatim: " [\(tag)]").foregroundStyle(.primary.opacity(0.75))
     }
 
     @ViewBuilder
@@ -46,7 +46,7 @@ extension NowPlayingView {
                 if let format = player.streamFormat?.badge(for: track.id) {
                     Text(format)
                         .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary.opacity(0.75))
                         .lineLimit(1)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -110,7 +110,7 @@ extension NowPlayingView {
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glassProminent)
             .tint(accentColor ?? Color.lsAccent)
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
@@ -141,7 +141,7 @@ extension NowPlayingView {
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.glass)
@@ -166,7 +166,7 @@ extension NowPlayingView {
                 } label: {
                     Image(systemName: isFav ? "heart.fill" : "heart")
                         .font(.body)
-                        .foregroundStyle(isFav ? Color.lsFavourite : .secondary)
+                        .foregroundStyle(isFav ? Color.lsFavourite : .primary)
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.glass)
@@ -186,7 +186,7 @@ extension NowPlayingView {
             } label: {
                 Image(systemName: "info.circle")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.glass)
@@ -256,6 +256,7 @@ extension NowPlayingView {
             VideoSurfaceView(player: avPlayer)
                 .aspectRatio(player.videoAspectRatio ?? 16.0 / 9.0, contentMode: .fit)
                 .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
                 .padding(.horizontal, 16)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")

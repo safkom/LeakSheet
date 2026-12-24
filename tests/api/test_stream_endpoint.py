@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 import leaksheet.api as api
+from leaksheet import streaming
 
 PILLOWS = "https://pillows.su/f/abc123"
 
@@ -363,6 +364,31 @@ class TestSniffSurvivesTinyChunks:
         assert r.headers["content-type"].startswith("audio/ogg")
 
 
+@pytest.mark.parametrize(("exc", "status", "detail"), [
+    (streaming.GdriveInterstitialError("page"), 409, "gdrive_interstitial"),
+    (streaming.UpstreamStatusError(500), 503, "Upstream error"),
+    (streaming.NonMediaError("html"), 415, "not_media"),
+    (ValueError("bad"), 503, "Upstream error"),
+    (httpx.ConnectError("refused"), 503, "Upstream error"),
+])
+def test_every_failure_reaches_the_host_record_and_the_client(api_client, monkeypatch, exc, status, detail):
+    recorded = []
+
+    async def fail(stream_url, *, range_header=None):
+        assert range_header == "bytes=5-"
+        raise exc
+
+    async def record(provider, link, outcome):
+        recorded.append((provider, link, outcome))
+
+    monkeypatch.setattr(api, "stream_audio", fail)
+    monkeypatch.setattr(api, "_record_stream_outcome", record)
+    r = api_client.get("/stream", params={"url": PILLOWS}, headers={"Range": "bytes=5-"})
+    assert (r.status_code, r.json()["detail"]) == (status, detail)
+    interstitial = isinstance(exc, streaming.GdriveInterstitialError)
+    assert recorded == [("pillows", PILLOWS, None if interstitial else exc)]
+
+
 def test_a_host_that_sends_headers_then_fails_the_body_counts_against_it(api_client, monkeypatch):
     class Stalling(FakeStreamResponse):
         async def aiter_bytes(self, chunk_size=65536):
@@ -378,7 +404,7 @@ def test_a_host_that_sends_headers_then_fails_the_body_counts_against_it(api_cli
     _patch_stream(monkeypatch, Stalling(200, {"content-type": "audio/mp4"}, []))
     r = api_client.get("/stream", params={"url": PILLOWS})
     assert r.status_code == 503
-    assert outcomes == [None, "ReadError"]
+    assert outcomes == ["ReadError"]
 
 
 class _TrickleThenHang(httpx.AsyncByteStream):

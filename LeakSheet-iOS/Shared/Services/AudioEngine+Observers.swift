@@ -109,6 +109,31 @@ extension AudioEngine {
         })
     }
 
+    func reportFailure(_ message: String) {
+        let item = player?.currentItem
+        let link = currentTrack?.streamableLink
+        let url = streamUrl
+        Task {
+            let httpStatus = await item?.errorLog?.events.last?.errorStatusCode
+            Telemetry.report(message, category: "Playback", attributes: Self.failureAttributes(
+                error: item?.error as NSError?, httpStatus: httpStatus, link: link, streamUrl: url
+            ))
+        }
+    }
+
+    static func failureAttributes(
+        error: NSError?, httpStatus: Int?, link: String?, streamUrl: String
+    ) -> [String: String] {
+        func label(_ error: NSError?) -> String { error.map { "\($0.domain) \($0.code)" } ?? "-" }
+        return [
+            "host": URL(string: link ?? "")?.host ?? "-",
+            "error": label(error),
+            "underlying": label(error?.userInfo[NSUnderlyingErrorKey] as? NSError),
+            "http": httpStatus.map(String.init) ?? "-",
+            "route": streamUrl.hasPrefix(APIClient.baseURL) ? "server" : "direct"
+        ]
+    }
+
     private func handleItemStatus(
         _ status: AVPlayerItem.Status, duration dur: CMTime, error errDesc: String?,
         restoreTime: TimeInterval, autoPlay: Bool
@@ -137,8 +162,7 @@ extension AudioEngine {
             loadingTimeoutTask = nil
             awaitingHostCheck = true
             error = errDesc ?? "Playback failed"
-            Telemetry.report("Playback failed: \(errDesc ?? "unknown")", category: "Playback",
-                             attributes: ["host": URL(string: currentTrack?.streamableLink ?? "")?.host ?? "-"])
+            reportFailure("Playback failed: \(errDesc ?? "unknown")")
             explainIfHostDown()
         default:
             break
