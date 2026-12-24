@@ -53,7 +53,6 @@ extension BadgeLogic {
         let badge: Badge
         let detail: String
         var name: String { badge.label }
-        var emoji: String { badge.emoji }
         var id: String { badge.rawValue }
     }
 
