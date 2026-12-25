@@ -297,20 +297,6 @@ outer `clipShape(cardShape)` squares the bottom corners when expanded, so the gl
 shape itself never animates — cheaper than reshaping the effect through the expand
 spring, with an identical visual result.
 
-## RecentTrackerCardView.swift::thumbnail-aspect-ratio — explicit 1:1 crop
-
-Source art can be any aspect ratio; without an `aspectRatio` pin the row was
-rendering a non-square 48×56.7 thumbnail (see U-6). Forced explicitly rather than
-relying on the frame alone.
-
-## RecentTrackerCardView.swift::stat-line-count — matches header count exactly
-
-"N tracks" matches the artist header's `navigationSubtitle` exactly (both count total
-versions, i.e. `ArtistViewModel.artistStats.total`) — previously this showed
-`totalSongs` (unique song count), which reads as the same kind of number as the
-header's count but disagrees with it for any tracker with multi-version songs (see
-U-4).
-
 ## NowPlayingView.swift::video-in-artwork-slot — video renders in the artwork slot
 
 Video items (e.g. an `.mp4` behind an opaque pillows id) render their picture in
@@ -1120,15 +1106,35 @@ The loader refuses a second load while one is in flight, so a pick waits for it 
 vanishing. The view-model build and first-screenful art warm run inside `preparing` so the
 progress row stays up through them.
 
-## RecentTrackerCardView.swift::count-format — grouping matches the header
+## LandingView.swift::startsWithRecents — which home, and when it changes
 
-Counts use `.formatted()`: interpolating an `Int` into a `String` skips the locale grouping
-`Text` applies, so "9368" would not match the header's "9.368".
+With recent trackers the home starts with them and the paste field comes last; without any
+it starts with the paste field, as a first launch needs it. The order is read when the view
+appears and changes only when the recents are cleared: the first tracker someone opens
+would otherwise move the field away while its progress row is showing.
 
-## RecentTrackersListView.swift::clear — role on the confirmation only
+## RecentTrackersShelfView.swift::track-count — the same number as the header
+
+"N tracks" counts versions, like the artist header (`ArtistViewModel.artistStats.total`),
+not unique songs. It uses `.formatted()`: interpolating an `Int` into a `String` skips the
+locale grouping `Text` applies, so "9368" would not match the header's "9.368".
+
+## RecentTrackersShelfView.swift::clear — role on the confirmation only
 
 The Clear button has no destructive role: it only opens the confirmation, whose button is the
 destructive one.
+
+## ArtistThumbnail.swift — cropped from the top, in an overlay
+
+Faces sit in the upper part of a portrait, so the square crop keeps the top. The image lies
+in an overlay of the square: `clipShape` hides what a wide photo has too much, but does not
+take it out of the layout, and the touch area then covers the next tile.
+
+## RecentTrackersManager.swift::withPhotos — which photo belongs to a recent tracker
+
+A recent tracker takes the photo of the listed tracker with the same link, else of the one
+with the same normalised name (a tracker that moved to a new sheet). With no match it keeps
+the photo it has, so an opened tracker that left the catalogue does not lose its picture.
 
 ## TrackerInputView.swift::field — glass, focus and paste
 

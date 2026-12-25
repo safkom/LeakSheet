@@ -57,6 +57,7 @@ from a clean clone.
 Common to every platform:
 
 - 🔗 Tracker URL input and recent trackers
+- 🖼️ Artist photos from Wikimedia Commons, with credits in Settings
 - 📚 Browse artists from the live ArtistGrid feed (`GET /trackers`)
 - 🗂️ Sections menu: content tabs (Released / Stems / Misc / Music Videos / Fakes)
   render as pages of era cards; highlight tabs annotate songs with badges
