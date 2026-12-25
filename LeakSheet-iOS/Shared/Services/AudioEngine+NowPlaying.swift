@@ -52,6 +52,7 @@ extension AudioEngine {
             await HostHealthStore.shared.refresh(force: true)
             guard let self else { return }
             self.awaitingHostCheck = false
+            if let link, self.inspector.known(link)?.problem != nil { return }
             if let link, link == self.currentTrack?.streamableLink, !self.error.isEmpty,
                let host = HostHealthStore.shared.downHost(for: link) {
                 self.error = "\(host) is down right now. Try again in a minute."
@@ -62,20 +63,11 @@ extension AudioEngine {
     }
 
     func playNext() {
-        let advance = logic.next()
-        syncQueue()
-        switch advance {
-        case .play(let target):
-            play(target)
-        case .restart:
-            seekTo(0)
-        case .stop:
-            stopTrack()
-        }
+        advance(orShow: nil)
     }
 
     func playPrevious() {
-        switch logic.previous(currentTime: currentTime) {
+        switch previousPlayable() {
         case .play(let target):
             play(target)
         case .restart:

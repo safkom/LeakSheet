@@ -114,7 +114,7 @@ struct SongDescriptionSheet: View {
         } else {
             Haptics.light()
             let items = page.evolutionPlayback(artistName: payload.artistName, artistSlug: payload.artistSlug)
-            player.playInList(items, startAt: 0)
+            player.playAll(items)
         }
     }
 

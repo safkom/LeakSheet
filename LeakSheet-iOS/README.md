@@ -10,7 +10,7 @@ One Xcode project, one app target, one shared codebase.
 - **SwiftUI**, iOS 27+ / macOS 27+
 - **Swift 6** (strict concurrency, `MainActor` default isolation)
 - **Observation framework** (`@Observable`) for state
-- **AVPlayer** + `MPNowPlayingInfoCenter` for playback
+- **AVQueuePlayer** + `MPNowPlayingInfoCenter` for playback
 - **Liquid Glass** design language — available on both platforms
 - **One third-party dependency:** `sentry-cocoa`, which sends crash and error reports to a self-hosted GlitchTip (`Telemetry.swift`)
 

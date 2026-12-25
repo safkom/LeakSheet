@@ -20,6 +20,18 @@ _MIME_CORRECTIONS: dict[str, str] = {
 _NON_MEDIA_SIGNATURES = (b"%PDF", b"PK\x03\x04", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"Rar!", b"7z\xbc\xaf")
 
 
+_NON_MEDIA_MIMES = frozenset({
+    "application/zip", "application/x-zip-compressed", "application/x-7z-compressed",
+    "application/vnd.rar", "application/x-rar-compressed", "application/x-rar",
+    "application/gzip", "application/x-gzip", "application/x-tar", "application/pdf", "application/rtf", "text/plain",
+})
+
+
+def is_non_media_mime(mime: str | None) -> bool:
+    base = (mime or "").split(";")[0].strip().lower()
+    return base in _NON_MEDIA_MIMES or base.startswith("image/")
+
+
 def is_non_media(head: bytes) -> bool:
     if head.startswith(_NON_MEDIA_SIGNATURES):
         return True

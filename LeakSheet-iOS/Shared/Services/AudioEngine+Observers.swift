@@ -10,17 +10,24 @@ extension AudioEngine {
     func setupPlayer(with item: AVPlayerItem, restoreTime: TimeInterval = 0, autoPlay: Bool = false) {
         resetPlayerObservers()
         if player == nil {
-            player = AVPlayer()
+            player = AVQueuePlayer()
             player?.allowsExternalPlayback = false
             player?.automaticallyWaitsToMinimizeStalling = true
             player?.volume = volume
         }
-        player?.replaceCurrentItem(with: item)
+        let wasReady = prepared?.item === item
+        if wasReady {
+            prepared = nil
+            player?.advanceToNextItem()
+        } else {
+            player?.replaceCurrentItem(with: item)
+        }
         player?.actionAtItemEnd = .none
         installTimeObserver()
         observeItem(item, restoreTime: restoreTime, autoPlay: autoPlay)
-        observeTimeControlStatus()
+        observeTimeControlStatus(for: ObjectIdentifier(item))
         installEndOfTrackObserver(for: item)
+        if wasReady, let player { handleTimeControlStatus(player.timeControlStatus) }
     }
 
     private func resetPlayerObservers() {
@@ -42,7 +49,7 @@ extension AudioEngine {
             queue: .main
         ) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.player?.currentItem != nil else { return }
                 if !self.seekInFlight {
                     self.currentTime = time.seconds
                 }
@@ -58,7 +65,7 @@ extension AudioEngine {
     private func observeItem(_ item: AVPlayerItem, restoreTime: TimeInterval, autoPlay: Bool) {
         let itemID = ObjectIdentifier(item)
 
-        observations.append(item.observe(\.duration) { @Sendable [weak self] item, _ in
+        observations.append(item.observe(\.duration, options: .initial) { @Sendable [weak self] item, _ in
             let dur = item.duration
             Task { @MainActor [weak self] in
                 guard let self,
@@ -70,7 +77,7 @@ extension AudioEngine {
             }
         })
 
-        observations.append(item.observe(\.status) { @Sendable [weak self] item, _ in
+        observations.append(item.observe(\.status, options: .initial) { @Sendable [weak self] item, _ in
             let status = item.status
             let dur = item.duration
             let errDesc = item.error?.localizedDescription
@@ -96,7 +103,8 @@ extension AudioEngine {
                 }
             }
         })
-        observations.append(item.observe(\.isPlaybackLikelyToKeepUp) { @Sendable [weak self] item, _ in
+        let keepsUp = \AVPlayerItem.isPlaybackLikelyToKeepUp
+        observations.append(item.observe(keepsUp, options: .initial) { @Sendable [weak self] item, _ in
             let keepUp = item.isPlaybackLikelyToKeepUp
             Task { @MainActor [weak self] in
                 guard let self, self.isCurrentItem(itemID) else { return }
@@ -114,6 +122,7 @@ extension AudioEngine {
         let link = currentTrack?.streamableLink
         let url = streamUrl
         Task {
+            if let link, await inspector.verdict(for: link)?.problem != nil { return }
             let httpStatus = await item?.errorLog?.events.last?.errorStatusCode
             Telemetry.report(message, category: "Playback", attributes: Self.failureAttributes(
                 error: item?.error as NSError?, httpStatus: httpStatus, link: link, streamUrl: url
@@ -169,12 +178,13 @@ extension AudioEngine {
         }
     }
 
-    private func observeTimeControlStatus() {
+    private func observeTimeControlStatus(for itemID: ObjectIdentifier) {
         guard let player else { return }
         observations.append(player.observe(\.timeControlStatus, changeHandler: { @Sendable [weak self] player, _ in
             let status = player.timeControlStatus
             Task { @MainActor [weak self] in
-                self?.handleTimeControlStatus(status)
+                guard let self, self.isCurrentItem(itemID) else { return }
+                self.handleTimeControlStatus(status)
             }
         }))
     }
@@ -185,6 +195,7 @@ extension AudioEngine {
             isPlaying = true
             loading = false
             error = ""
+            prepareNext()
         case .paused:
             isPlaying = false
             loading = false
@@ -219,10 +230,7 @@ extension AudioEngine {
     private func handleEndOfTrack() {
         isPlaying = false
         currentTime = 0
-        let defaults = UserDefaults.standard
-        let autoplay = defaults.object(forKey: Self.autoplayNextKey) == nil
-            || defaults.bool(forKey: Self.autoplayNextKey)
-        guard autoplay else {
+        guard Self.autoplaysNext() else {
             player?.pause()
             player?.seek(to: .zero)
             return

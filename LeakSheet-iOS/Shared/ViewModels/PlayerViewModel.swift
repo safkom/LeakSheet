@@ -7,7 +7,7 @@ import Observation
 final class PlayerViewModel {
     static let shared = PlayerViewModel()
 
-    private let engine = AudioEngine.shared
+    private let engine: AudioEngine
     @ObservationIgnored private var smartShuffleGeneration = 0
 
     var currentTrack: SongVersion? { engine.currentTrack }
@@ -48,7 +48,9 @@ final class PlayerViewModel {
         set { seekValue = newValue }
     }
 
-    private init() {}
+    init(engine: AudioEngine = .shared) {
+        self.engine = engine
+    }
 
     func playTrack(
         _ version: SongVersion,
@@ -120,7 +122,8 @@ final class PlayerViewModel {
         artistName: String,
         artUrl: String,
         versions: [SongVersion],
-        artistSlug: String? = nil
+        artistSlug: String? = nil,
+        skipping: Bool = false
     ) {
         engine.playInEra(
             version,
@@ -128,7 +131,8 @@ final class PlayerViewModel {
             artistName: artistName,
             artUrl: artUrl,
             versions: versions,
-            artistSlug: artistSlug
+            artistSlug: artistSlug,
+            skipping: skipping
         )
     }
 
@@ -140,13 +144,17 @@ final class PlayerViewModel {
         engine.playInList(items, startAt: index)
     }
 
+    func playAll(_ items: [PlaybackListItem]) {
+        engine.playInList(items, startAt: 0, skipping: true)
+    }
+
     // MARK: - Whole-era actions
 
     func playEra(_ era: FilteredEra, artistName: String, artistSlug: String) {
         let versions = era.streamableVersions
         guard let first = versions.first else { return }
         playInEra(first, eraName: era.era.name, artistName: artistName, artUrl: era.era.artUrl ?? "",
-                  versions: versions, artistSlug: artistSlug)
+                  versions: versions, artistSlug: artistSlug, skipping: true)
     }
 
     func shuffleEra(_ era: FilteredEra, artistName: String, artistSlug: String) {
@@ -154,26 +162,24 @@ final class PlayerViewModel {
             PlaybackListItem(version: $0, artistName: artistName, eraName: era.era.name,
                              artUrl: era.era.artUrl ?? "", artistSlug: artistSlug)
         }
-        guard !items.isEmpty else { return }
-        playInList(items, startAt: 0)
+        playAll(items)
     }
 
     // MARK: - Radio
 
     func playEraRadio(_ era: FilteredEra, artistName: String, artistSlug: String) {
         var rng = SystemRandomNumberGenerator()
-        playInList(RadioBuilder.eraRadio(era: era, artistName: artistName, artistSlug: artistSlug, using: &rng),
-                   startAt: 0)
+        playAll(RadioBuilder.eraRadio(era: era, artistName: artistName, artistSlug: artistSlug, using: &rng))
     }
 
     func playCreditRadio(_ versions: [CreditProfile.Credited], artistName: String, artistSlug: String) {
         var rng = SystemRandomNumberGenerator()
-        playInList(RadioBuilder.creditRadio(versions: versions, artistName: artistName, artistSlug: artistSlug,
-                                            using: &rng), startAt: 0)
+        playAll(RadioBuilder.creditRadio(versions: versions, artistName: artistName, artistSlug: artistSlug,
+                                         using: &rng))
     }
 
     func playNewestLeaks(_ artist: Artist) {
-        playInList(RadioBuilder.newestLeaks(artist: artist), startAt: 0)
+        playAll(RadioBuilder.newestLeaks(artist: artist))
     }
 
     func playSmartShuffle(_ entries: [FavouritesManager.FavouriteEntry]) async {
@@ -201,7 +207,7 @@ final class PlayerViewModel {
             using: &rng
         )
         guard generation == smartShuffleGeneration, engine.currentTrack?.id == playingAtStart else { return }
-        playInList(station, startAt: 0)
+        playAll(station)
     }
 
     func queueEra(_ era: FilteredEra, artistName: String, artistSlug: String) {

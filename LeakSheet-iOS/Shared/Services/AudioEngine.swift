@@ -12,10 +12,6 @@ final class AudioEngine {
     static let autoplayNextKey = "leaksheet_autoplay_next"
     static let originalQualityKey = "leaksheet_streaming_mode"
 
-    static func prefersOriginalQuality(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: originalQualityKey) == nil || defaults.bool(forKey: originalQualityKey)
-    }
-
     nonisolated static let log = Logger(subsystem: "si.safko.LeakSheet", category: "Audio")
 
     // MARK: - State
@@ -53,7 +49,13 @@ final class AudioEngine {
     // MARK: - Private
     var audioCategoryConfigured = false
 
-    var player: AVPlayer?
+    var player: AVQueuePlayer?
+    @ObservationIgnored var prepared: (url: URL, item: AVPlayerItem)?
+    @ObservationIgnored var prepareTask: Task<Void, Never>?
+    @ObservationIgnored let inspector: FileInspector
+    @ObservationIgnored let playbackURL: (String) -> URL?
+    @ObservationIgnored let savesData: () -> Bool
+    @ObservationIgnored var skipsUnplayable = false
     var currentPlayer: AVPlayer? { player }
     var hasVideo = false
     var videoAspectRatio: Double?
@@ -65,7 +67,7 @@ final class AudioEngine {
     @ObservationIgnored var resumeAfterInterruption = false
     @ObservationIgnored var awaitingHostCheck = false
     var loadingTimeoutTask: Task<Void, Never>?
-    private var videoHintTask: Task<Void, Never>?
+    @ObservationIgnored var fileCheckTask: Task<Void, Never>?
     var routeChangeObserver: (any NSObjectProtocol)?
     var seekInFlight = false
     @ObservationIgnored private var listenedSeconds: TimeInterval = 0
@@ -76,7 +78,15 @@ final class AudioEngine {
     var cachedArtwork: MPMediaItemArtwork?
     var artworkAttemptedUrl: String?
 
-    private init() {
+    init(
+        inspector: FileInspector = .shared,
+        playbackURL: @escaping (String) -> URL? = { AudioEngine.playbackURL(for: $0) },
+        savesData: @escaping () -> Bool = { AudioEngine.networkSavesData }
+    ) {
+        self.savesData = savesData
+        self.inspector = inspector
+        self.playbackURL = playbackURL
+        _ = savesData()
         setupRemoteCommands()
         setupInterruptionHandling()
     }
@@ -90,8 +100,11 @@ final class AudioEngine {
         artUrl: String = "",
         artistSlug: String = "",
         preservingQueueContext: Bool = false,
+        skipsUnplayable: Bool = false,
         resumeAt: TimeInterval = 0
     ) {
+        self.skipsUnplayable = skipsUnplayable
+        fileCheckTask?.cancel()
         if !preservingQueueContext {
             logic.clearContexts()
             syncQueue()
@@ -101,7 +114,7 @@ final class AudioEngine {
             stopWithoutStream()
             return
         }
-        guard let url = StreamResolver.streamURL(for: link) else {
+        guard let url = playbackURL(link) else {
             error = "Stream host not supported"
             Telemetry.report(
                 "Unsupported stream host",
@@ -112,32 +125,23 @@ final class AudioEngine {
             return
         }
 
+        if let problem = inspector.known(link)?.problem {
+            giveUp(problem)
+            return
+        }
+
         activateAudioSession()
 
-        let prefersOriginal = Self.prefersOriginalQuality()
-        let originalURL = prefersOriginal ? StreamResolver.originalQualityURL(for: link) : nil
-        let initialURL = originalURL ?? url
-
-        streamUrl = initialURL.absoluteString
+        streamUrl = url.absoluteString
         loading = true
 
-        let asset = AVURLAsset(url: initialURL)
-        let playerItem = AVPlayerItem(asset: asset)
-        playerItem.preferredForwardBufferDuration = 10
-        setupPlayer(with: playerItem, restoreTime: resumeAt)
+        setupPlayer(with: takeItem(for: url), restoreTime: resumeAt)
+        if loading { startLoadingTimeout() }
         player?.play()
         updateNowPlayingInfo()
-        startLoadingTimeout()
         Task { await HostHealthStore.shared.refresh() }
 
-        let trackKey = version.id
-        videoHintTask?.cancel()
-        videoHintTask = Task { [weak self] in
-            guard let meta = try? await APIClient.shared.fetchMetadata(for: link),
-                  meta.mediaKind == "video" else { return }
-            guard let self, self.currentTrack?.id == trackKey else { return }
-            self.hasVideo = true
-        }
+        checkFile(link)
     }
 
     func pause() {
@@ -164,6 +168,7 @@ final class AudioEngine {
 
     func retryCurrent() {
         guard let track = currentTrack else { return }
+        track.streamableLink.map(inspector.forget)
         playTrack(track, artistName: artistName, eraName: eraName, artUrl: artUrl,
                   artistSlug: artistSlug, preservingQueueContext: true, resumeAt: currentTime)
     }
@@ -204,8 +209,8 @@ final class AudioEngine {
         cancelPendingSeek()
         loadingTimeoutTask?.cancel()
         loadingTimeoutTask = nil
-        videoHintTask?.cancel()
-        videoHintTask = nil
+        fileCheckTask?.cancel()
+        dropPrepared()
         observations.forEach { $0.invalidate() }
         observations = []
         if let observer = timeObserver {
@@ -315,7 +320,10 @@ extension AudioEngine {
         recordedThisLoad = false
     }
 
-    private func stopWithoutStream() {
+    func stopWithoutStream() {
+        dropPrepared()
+        loadingTimeoutTask?.cancel()
+        loadingTimeoutTask = nil
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         streamUrl = ""

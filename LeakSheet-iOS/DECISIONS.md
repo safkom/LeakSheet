@@ -65,9 +65,9 @@ Intentional: `AudioEngine` is a process-lifetime singleton, and the
 `@MainActor`-isolated, non-`Sendable` observer tokens cannot be safely touched from a
 nonisolated `deinit` under Swift 6 isolation rules.
 
-## AudioEngine.swift::early-video-hint — video hint from /metadata
+## AudioEngine+Skip.swift::checkFile — one /metadata answer, two uses
 
-The backend's stream-HEAD fallback knows the mime before `AVAsset` finishes loading
+The answer about a song that has started is a video hint and a file check. The backend's stream-HEAD fallback knows the mime before `AVAsset` finishes loading
 tracks, so the Now Playing surface can show video without a late swap. The asset's
 own track list (`captureStreamFormat`) stays authoritative once loaded.
 
@@ -766,7 +766,8 @@ plain values and hop to the main actor. A hopped callback queued before a track 
 not act on the next track, so each re-checks the current item (and track key) first. The
 `.status` observer can fire before a progressive or FLAC/VBR body knows its duration, so the
 duration observer is separate and ignores a zero, which would destroy the duration seeded from
-the tracker's length on a quality switch.
+the tracker's length on a quality switch. The player's own status hops the same way and carries the
+item it was observed for: a late "waiting" from a skipped zip switched the loading sign on again.
 
 ## AudioEngine+Observers.swift::stall-timeout — the load timeout is re-armed on a stall
 
@@ -782,6 +783,34 @@ A seek bumps a generation and shows the target position at once, suppressing tim
 writes until it lands. A superseded seek's completion still runs with `finished == false`, so
 only the newest generation may clear `seekInFlight`. Changing the track bumps it too, so the
 outgoing seek cannot freeze the new track's scrubber.
+
+## AudioEngine+Skip.swift::advance — which failures are skipped
+
+About half of the sampled stems and one in seventeen pillows files are zips, and a playlist used to stop on
+each. Only a file that can never play is skipped: the API names it "not_media", or answers 410 for a deleted
+one. A host that is down, a timeout or an unknown failure stops playback as before, or one outage would run
+through a whole list. A song that the user tapped is never skipped, it says what the file is. "Tapped" is the
+default; `skipsUnplayable` is set for auto-advance, Next, the queue and the buttons that play a whole list.
+A failed `/metadata` request, or a 404 from it, marks nothing and is asked again. Try Again forgets the
+answer, so a wrong one never needs a restart. Someone who paused during a check stays paused after the skip.
+Previous steps over known zips on a copy of
+the queue logic, so the place in the list stays right when only zips come before the song.
+
+## AudioEngine+Prepare.swift::prepareNext — the next song waits in the same player
+
+An `AVPlayerItem` belongs to one player for life, so the next song sits behind the current one in an
+`AVQueuePlayer`. Measured on pillows: 0.16 s from one song to the next, against 0.23 to 0.65 s cold and up to
+8 s on slower hosts. Reading only the headers early gained nothing. `actionAtItemEnd` stays `.none`: the queue
+logic decides what follows, and the player must not move on by itself.
+
+A waiting item keeps `status == .unknown` until its turn, even when it is fully loaded.
+`isPlaybackLikelyToKeepUp` is the sign that it is ready; without it the song loads afresh, as it would have.
+The item is swapped after each start and each queue change, never inside `syncQueue()`, which runs in the
+middle of an advance. `NWPathMonitor` keeps it off in Low Data Mode, and is read once when the engine is
+made, because a new monitor knows nothing yet. The asset option for that mode would stay with the song after
+it takes over, and stop it when the phone changes to such a network.
+The observers of a taken-over item start with `.initial`, because its duration and buffer no longer change,
+and the player's status is read once by hand for the same reason.
 
 ## AudioEngine+NowPlaying.swift::sendable-handlers — remote commands and notifications are @Sendable
 

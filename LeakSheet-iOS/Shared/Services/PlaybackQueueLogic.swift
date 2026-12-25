@@ -127,7 +127,6 @@ nonisolated struct PlaybackQueueLogic {
         artistSlug: String = "",
         playNext: Bool = false
     ) {
-        guard queue.count < 200 else { return }
         queueIdCounter += 1
         let item = QueueItem(
             id: queueIdCounter,
