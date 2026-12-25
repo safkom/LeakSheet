@@ -14,6 +14,7 @@ final class RecentTrackersManager {
     #endif
 
     var trackers: [RecentTracker] = []
+    @ObservationIgnored private var listed: [DiscoveryArtist] = []
 
     nonisolated struct RecentTracker: Codable, Identifiable, Sendable {
         var id: String { RecentTrackersManager.identityKey(sourceUrl: sourceUrl, slug: slug) }
@@ -25,11 +26,14 @@ final class RecentTrackersManager {
         let artUrl: String?
         let availableCount: Int
         let snippetCount: Int
+        var photo: ArtistPhoto?
+
+        var imageUrl: String? { photo?.url ?? artUrl }
 
         init(
             name: String, slug: String, sourceUrl: String,
             totalSongs: Int, totalVersions: Int? = nil, artUrl: String?,
-            availableCount: Int, snippetCount: Int
+            availableCount: Int, snippetCount: Int, photo: ArtistPhoto? = nil
         ) {
             self.name = name
             self.slug = slug
@@ -39,6 +43,7 @@ final class RecentTrackersManager {
             self.artUrl = artUrl
             self.availableCount = availableCount
             self.snippetCount = snippetCount
+            self.photo = photo
         }
 
         init(from decoder: Decoder) throws {
@@ -51,6 +56,7 @@ final class RecentTrackersManager {
             artUrl = try container.decodeIfPresent(String.self, forKey: .artUrl)
             availableCount = try container.decode(Int.self, forKey: .availableCount)
             snippetCount = try container.decode(Int.self, forKey: .snippetCount)
+            photo = try container.decodeIfPresent(ArtistPhoto.self, forKey: .photo)
         }
     }
 
@@ -80,6 +86,15 @@ final class RecentTrackersManager {
         #else
         trackers = Self.upserted(entry, into: trackers, keepPosition: false)
         #endif
+        trackers = Self.withPhotos(trackers, from: listed)
+        save()
+    }
+
+    func noteListed(_ artists: [DiscoveryArtist]) {
+        listed = artists
+        let updated = Self.withPhotos(trackers, from: artists)
+        guard updated.map(\.photo) != trackers.map(\.photo) else { return }
+        trackers = updated
         save()
     }
 
@@ -125,6 +140,8 @@ final class RecentTrackersManager {
         cap: Int = RecentTrackersManager.maxEntries
     ) -> [RecentTracker] {
         var result = entries
+        var entry = entry
+        entry.photo = entry.photo ?? entries.first { $0.id == entry.id }?.photo
         if keepPosition, let index = result.firstIndex(where: { $0.id == entry.id }) {
             result[index] = entry
             return result
@@ -132,6 +149,23 @@ final class RecentTrackersManager {
         result.removeAll { $0.id == entry.id }
         result.insert(entry, at: 0)
         return Array(result.prefix(cap))
+    }
+
+    nonisolated static func withPhotos(
+        _ entries: [RecentTracker], from listed: [DiscoveryArtist]
+    ) -> [RecentTracker] {
+        let byLink = Dictionary(
+            listed.map { (identityKey(sourceUrl: $0.url, slug: ""), $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        let byName = Dictionary(
+            listed.map { (LibraryMatcher.normalize($0.name), $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        return entries.map { entry in
+            guard let match = byLink[entry.id] ?? byName[LibraryMatcher.normalize(entry.name)] else { return entry }
+            var entry = entry
+            entry.photo = match.photo
+            return entry
+        }
     }
 
     func clearAll() {
