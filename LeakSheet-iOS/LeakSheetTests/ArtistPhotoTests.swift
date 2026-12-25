@@ -90,4 +90,16 @@ struct ArtistPhotoTests {
         #expect(credits.map(\.names) == [["Nova Quill", "Quill / Ember"], ["Zed Marlow"]])
         #expect(credits.first?.photo == shared)
     }
+
+    @Test func `the photo of a recent tracker that left the list keeps its credit`() {
+        let list = [listed("Nova Quill", url: "https://a.example/", photo: photo("nova"))]
+        let recents = [
+            recent("Nova Quill [Alt]", url: "https://a.example/", photo: photo("nova")),
+            recent("Ember Vale", url: "https://gone.example/", photo: photo("ember")),
+            recent("Tin Harbor", url: "https://t.example/")
+        ]
+        let credits = PhotoCreditsView.credits(from: list, recents: recents)
+        #expect(credits.map(\.names) == [["Ember Vale"], ["Nova Quill"]])
+        #expect(credits.first?.photo == photo("ember"))
+    }
 }

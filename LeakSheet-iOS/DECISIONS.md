@@ -1113,6 +1113,12 @@ it starts with the paste field, as a first launch needs it. The order is read wh
 appears and changes only when the recents are cleared: the first tracker someone opens
 would otherwise move the field away while its progress row is showing.
 
+Progress and errors stand under the title, far from the field at the bottom. A load
+therefore scrolls the page to the top: with the keyboard open the page is scrolled down,
+and a bad link would look like a button that does nothing. The scroll reacts to
+`loader.loading`. Set before the load, in the same step, it kept the progress row and the
+spinner from showing at all (seen in the simulator, iOS 27.0).
+
 ## RecentTrackersShelfView.swift::track-count — the same number as the header
 
 "N tracks" counts versions, like the artist header (`ArtistViewModel.artistStats.total`),

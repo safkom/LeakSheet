@@ -11,11 +11,13 @@ struct PhotoCreditsView: View {
     @State private var credits: [Credit]?
     @State private var error: String?
 
-    static func credits(from artists: [DiscoveryArtist]) -> [Credit] {
+    static func credits(
+        from artists: [DiscoveryArtist], recents: [RecentTrackersManager.RecentTracker] = []
+    ) -> [Credit] {
         var names: [ArtistPhoto: Set<String>] = [:]
-        for artist in artists {
-            guard let photo = artist.photo else { continue }
-            names[photo, default: []].insert(LibraryMatcher.searchTitle(artist.name))
+        for (name, photo) in artists.map({ ($0.name, $0.photo) }) + recents.map({ ($0.name, $0.photo) }) {
+            guard let photo else { continue }
+            names[photo, default: []].insert(LibraryMatcher.searchTitle(name))
         }
         return names
             .map { Credit(names: $0.value.sorted(by: Self.inOrder), photo: $0.key) }
@@ -111,7 +113,9 @@ struct PhotoCreditsView: View {
     private func load() async {
         error = nil
         do {
-            credits = Self.credits(from: try await APIClient.shared.fetchTrackers())
+            credits = Self.credits(
+                from: try await APIClient.shared.fetchTrackers(), recents: RecentTrackersManager.shared.trackers
+            )
         } catch where error is CancellationError || (error as? URLError)?.code == .cancelled {
         } catch {
             self.error = error.localizedDescription

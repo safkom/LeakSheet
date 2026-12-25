@@ -10,6 +10,7 @@ struct LandingView: View {
 
     @State private var loader = TrackerLoader()
     @State private var startsWithRecents = !RecentTrackersManager.shared.trackers.isEmpty
+    @State private var position = ScrollPosition(edge: .top)
 
     var onArtistLoaded: (Artist, String?) async -> Void
     var onBrowseTapped: () -> Void = {}
@@ -27,6 +28,7 @@ struct LandingView: View {
                 Spacer(minLength: 100)
             }
         }
+        .scrollPosition($position)
         .background(Color.lsBackground)
         .scrollDismissesKeyboard(.interactively)
         .onAppear { startsWithRecents = !recents.trackers.isEmpty }
@@ -37,7 +39,10 @@ struct LandingView: View {
             if let listed = try? await APIClient.shared.fetchTrackers() { recents.noteListed(listed) }
         }
         .onChange(of: pendingBrowse) { _, _ in openPending() }
-        .onChange(of: loader.loading) { _, _ in openPending() }
+        .onChange(of: loader.loading) { _, loading in
+            if loading, startsWithRecents { withAnimation { position.scrollTo(edge: .top) } }
+            openPending()
+        }
     }
 
     @ViewBuilder
