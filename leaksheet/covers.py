@@ -15,7 +15,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 
-from leaksheet.config import image_host_allowed, is_allowed_domain
+from leaksheet.config import image_host_allowed, is_allowed_domain, USER_AGENT
 from leaksheet.fetcher import (
     atomic_write_bytes,
     era_art_base,
@@ -302,6 +302,8 @@ def _fits_width(data: bytes, w: int) -> bool:
 def _image_request_headers(url: str) -> dict[str, str]:
     if is_allowed_domain(url, set(), _GOOGLE_IMAGE_DOMAINS):
         return {"Referer": "https://docs.google.com/"}
+    if is_allowed_domain(url, set(), {"wikimedia.org"}):
+        return {"User-Agent": USER_AGENT}
     return {}
 
 
