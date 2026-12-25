@@ -85,30 +85,12 @@ private struct MacTrackerRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Group {
-                if let artUrl = entry.artUrl {
-                    CachedImage(url: APIClient.shared.imageProxyURL(for: artUrl, width: 128), maxPixelSize: 128) {
-                        placeholder
-                    }
-                } else {
-                    placeholder
-                }
-            }
-            .frame(width: 22, height: 22)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            ArtistThumbnail(name: entry.name, imageUrl: entry.imageUrl, size: 22, cornerRadius: 4)
 
             Text(entry.name)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-    }
-
-    private var placeholder: some View {
-        Text(Format.initials(entry.name))
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(.secondary)
-            .frame(width: 22, height: 22)
-            .background(Color.lsCard)
     }
 }
 #endif

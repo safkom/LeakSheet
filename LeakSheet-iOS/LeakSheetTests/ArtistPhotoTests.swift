@@ -77,4 +77,17 @@ struct ArtistPhotoTests {
             #expect(result.map(\.photo) == [photo("nova")])
         }
     }
+
+    @Test func `the credits name each photo once with every artist it shows`() {
+        let shared = photo("quill")
+        let credits = PhotoCreditsView.credits(from: [
+            listed("Zed Marlow", url: "https://1.example/", photo: photo("zed")),
+            listed("Nova Quill [Alt #2]", url: "https://2.example/", photo: shared),
+            listed("Nova Quill", url: "https://3.example/", photo: shared),
+            listed("Quill / Ember", url: "https://4.example/", photo: shared),
+            listed("Nobody", url: "https://5.example/")
+        ])
+        #expect(credits.map(\.names) == [["Nova Quill", "Quill / Ember"], ["Zed Marlow"]])
+        #expect(credits.first?.photo == shared)
+    }
 }
