@@ -1224,6 +1224,14 @@ with the first for an original and with the second for a scaled copy. Wikimedia 
 browser name the proxy sends elsewhere, so `covers._image_request_headers` names LeakSheet
 for these hosts.
 
+## models.py::extract_samples — one search per title, not per lead-in
+
+Each "Samples" used to search the rest of its line for a quoted title, so a line with
+thousands of them and no title took quadratic time (131k characters: 187 ms). The next title
+found from one lead-in is also the next one for every lead-in before it, so it is kept until
+a lead-in passes it. The timing test uses 32k and 128k characters: at 8k and 16k the fixed
+allowance hid the growth.
+
 ## artist_photos.py::PHOTOS — a checked list, not a lookup at request time
 
 `artist_photos.json` is built by `tests/tools/artist_photos.py` and looked through by a
@@ -1240,7 +1248,7 @@ without the author and licence that Creative Commons asks us to show.
 
 Wikimedia answers a burst of about 300 photos with 429 for part of them. There is no
 limiter for that: a photo is fetched once per width, then the disk cache serves it for a
-week, and the app shows initials or the era cover until then.
+week, and the app shows initials until then.
 
 ## config.py::_url_host — a port that cannot connect
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import re
 import unicodedata
 from enum import Enum
@@ -1165,22 +1164,20 @@ def _format_sample(song: str, artist: str | None) -> str:
     return f"{song} \u2014 {artist}" if artist else song
 
 
-def _sample_title_fits(segment: str, prev_end: int, title_match: "re.Match[str]", first: bool) -> bool:
-    gap = segment[prev_end:title_match.start()]
-    if first:
-        ok = len(gap) <= 50
-    else:
-        ok = len(gap) <= 60 and bool(re.search(r"(?:,|;|\band\b|&)\s*$", gap, re.IGNORECASE))
+def _sample_title_fits(line: str, prev_end: int, title_match: "re.Match[str]", first: bool) -> bool:
+    if title_match.start() - prev_end > (50 if first else 60):
+        return False
+    gap = line[prev_end:title_match.start()]
+    ok = first or bool(re.search(r"(?:,|;|\band\b|&)\s*$", gap, re.IGNORECASE))
     return ok and len(title_match.group(1).strip()) <= 80
 
 
-def _quoted_samples(segment: str, titles) -> list[str]:
+def _quoted_samples(line: str, prev_end: int, first_title: "re.Match[str]") -> list[str]:
     results: list[str] = []
-    title_match = next(titles, None)
-    prev_end = 0
-    while title_match and _sample_title_fits(segment, prev_end, title_match, not results):
-        following = next(titles, None)
-        tail = segment[title_match.end():following.start() if following else len(segment)]
+    title_match: re.Match[str] | None = first_title
+    while title_match and _sample_title_fits(line, prev_end, title_match, not results):
+        following = _SAMPLE_TITLE_PATTERN.search(line, title_match.end())
+        tail = line[title_match.end():following.start() if following else len(line)]
         artist_match = _SAMPLE_ARTIST_PATTERN.match(tail.strip())
         artist = _clean_sample_artist(artist_match.group(1)) if artist_match else None
         results.append(_format_sample(title_match.group(1).strip(), artist))
@@ -1190,21 +1187,18 @@ def _quoted_samples(segment: str, titles) -> list[str]:
 
 
 def extract_samples(notes: str) -> list[str]:
-    text = _normalize_quotes(notes)
     results: list[str] = []
-    for lead in _SAMPLES_LEADIN_PATTERN.finditer(text):
-        end = text.find("\n", lead.end())
-        end = end if end != -1 else len(text)
-        segment = text[lead.end():end]
-        titles = _SAMPLE_TITLE_PATTERN.finditer(segment)
-        first = next(titles, None)
-        if first:
-            results.extend(_quoted_samples(segment, itertools.chain([first], titles)))
-            continue
-        stop = min(end, lead.start() + _POSSESSIVE_MAX_CHARS)
-        possessive = _SAMPLE_POSSESSIVE_PATTERN.match(text[lead.start():stop])
-        if possessive:
-            results.append(_format_sample(possessive.group(2).strip(), possessive.group(1).strip() or None))
+    for line in _normalize_quotes(notes).split("\n"):
+        title = _SAMPLE_TITLE_PATTERN.search(line)
+        for lead in _SAMPLES_LEADIN_PATTERN.finditer(line):
+            if title and title.start() < lead.end():
+                title = _SAMPLE_TITLE_PATTERN.search(line, lead.end())
+            if title:
+                results.extend(_quoted_samples(line, lead.end(), title))
+                continue
+            possessive = _SAMPLE_POSSESSIVE_PATTERN.match(line[lead.start():lead.start() + _POSSESSIVE_MAX_CHARS])
+            if possessive:
+                results.append(_format_sample(possessive.group(2).strip(), possessive.group(1).strip() or None))
     return results
 
 

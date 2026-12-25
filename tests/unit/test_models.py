@@ -214,6 +214,18 @@ def test_sample_without_artist_is_just_the_title():
     assert extract_samples('Samples "Some Song"') == ["Some Song"]
 
 
+def test_a_title_before_the_lead_in_is_not_a_sample():
+    assert extract_samples('"Glass Era" samples "Moon Tape" by Ana Vex') == ["Moon Tape \u2014 Ana Vex"]
+
+
+def test_every_lead_in_on_a_line_names_its_own_sample():
+    assert extract_samples('Samples "Moon Tape". Also samples "Glass Era"') == ["Moon Tape", "Glass Era"]
+
+
+def test_a_title_on_the_next_line_does_not_hide_a_possessive_sample():
+    assert extract_samples("Samples Ana Vex's 'Moon Tape'\nOG name \"Glass Era\"") == ["Moon Tape \u2014 Ana Vex"]
+
+
 def test_sample_lead_in_gap_limit_is_fifty():
     assert extract_samples("Samples" + " " * 50 + '"Song"') == ["Song"]
     assert extract_samples("Samples" + " " * 51 + '"Song"') == []

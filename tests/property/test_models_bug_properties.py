@@ -12,7 +12,7 @@ from leaksheet.models import Era, SongVersion, extract_badge, extract_version_ta
 
 
 FLOOR_S = 0.002
-SMALL, BIG = 8 * 1024, 16 * 1024
+SMALL, BIG = 32 * 1024, 128 * 1024
 SLACK = 1.5
 
 
@@ -45,6 +45,7 @@ _REGEX_TARGETS = {
     "artist_name_inner_spaces": (lambda s: fetcher._infer_artist_name("a" + s + "x"), [" "]),
     "sample_artist_tails": (lambda s: models._clean_sample_artist(s), [" and ", " and x ", " vs ", " feat. "]),
     "samples_leadin": (lambda s: models.extract_samples(s), ["Samples a's 'x ", 'Samples "a" by b, ']),
+    "samples_leadin_far_title": (lambda s: models.extract_samples(s + '"a"'), ["Samples "]),
     "credit_group_inline": (lambda s: parse_song_credits("Moon Tape " + s), ["( ", "(prod. A ", "[prod. A ("]),
     "credit_group_unclosed_lines": (lambda s: parse_song_credits("Moon Tape\n" + s), ["(, \n", "(, "]),
 }
