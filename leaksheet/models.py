@@ -443,6 +443,16 @@ class TabSection(BaseModel):
     entries: list[MiscEntry] = Field(default_factory=list)
 
 
+class ArtistPhoto(BaseModel):
+    """A freely licensed photo of an artist, with what its licence asks to show."""
+
+    url: str
+    page: str
+    author: str
+    license: str
+    license_url: str | None = None
+
+
 class TrackerEntry(BaseModel):
     """One row of the ArtistGrid tracker registry — a discoverable artist tracker."""
 
@@ -452,6 +462,7 @@ class TrackerEntry(BaseModel):
     best: bool = False
     up_to_date: bool | None = None
     working_links: bool | None = None
+    photo: ArtistPhoto | None = None
 
 
 class Notice(BaseModel):
