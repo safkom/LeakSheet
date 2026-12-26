@@ -63,6 +63,8 @@ _IMAGE_ALLOWED_DOMAINS = {
     "i.imgur.com",
     "i.ibb.co",
     "i.postimg.cc",
+    "upload.wikimedia.org",
+    "thumb.wikimedia.org",
     "lh3.googleusercontent.com",
     "lh4.googleusercontent.com",
     "lh5.googleusercontent.com",

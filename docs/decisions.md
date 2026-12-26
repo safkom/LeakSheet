@@ -1219,6 +1219,36 @@ Besides Google's image CDNs, the proxy fetches Misc-tab YouTube thumbnails
 (`img.youtube.com`, `i.ytimg.com`: the client routes every thumbnail through it) and the
 image hosts that serve files for evidence screenshots shown inline (`i.imgur.com`,
 `i.ibb.co`, `i.postimg.cc`). Subdomains of the parent-domain set are allowed too.
+`upload.wikimedia.org` and `thumb.wikimedia.org` serve the artist photos: Commons answers
+with the first for an original and with the second for a scaled copy. Wikimedia refuses the plain
+browser name the proxy sends elsewhere, so `covers._image_request_headers` names LeakSheet
+for these hosts.
+
+## models.py::extract_samples — one search per title, not per lead-in
+
+Each "Samples" used to search the rest of its line for a quoted title, so a line with
+thousands of them and no title took quadratic time (131k characters: 187 ms). The next title
+found from one lead-in is also the next one for every lead-in before it, so it is kept until
+a lead-in passes it. The timing test uses 32k and 128k characters: at 8k and 16k the fixed
+allowance hid the growth.
+
+## artist_photos.py::PHOTOS — a checked list, not a lookup at request time
+
+`artist_photos.json` is built by `tests/tools/artist_photos.py` and looked through by a
+person. An artist name alone is not enough to find a photo: "Foxes" is a singer and an
+animal, "Dream" and "Lawson" are several people, and a wrong face is worse than initials.
+A name with the value `null` was looked at and has no usable photo (none on Commons, a
+drawing, a signature or a logo, no author for a licence that asks for one, or a picture
+that shows someone else), so the tool leaves it alone. A name that is missing was never
+looked at; `--check` counts those, and the weekly check reports them.
+
+Trackers of one artist (`Name`, `Name [Alt #2]`) share a photo: the key drops the bracketed
+parts. The photo and its credit are one object on the wire, so a photo cannot arrive
+without the author and licence that Creative Commons asks us to show.
+
+Wikimedia answers a burst of about 300 photos with 429 for part of them. There is no
+limiter for that: a photo is fetched once per width, then the disk cache serves it for a
+week, and the app shows initials until then.
 
 ## config.py::_url_host — a port that cannot connect
 

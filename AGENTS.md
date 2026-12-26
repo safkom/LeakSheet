@@ -8,8 +8,9 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS and macOS from one project).
 - `uv run pytest` — the offline gate: markers exclude `live`/`accuracy`/`slow`, and
   `tests/conftest.py` refuses network access.
 - `uv run pytest -m live` (real trackers) · `uv run pytest -m accuracy` (local corpus + labels)
-- `uv run python -m tests.tools.weekly_check` — accuracy, live and yetracker.cc checks together, with
-  a macOS notification. `--install` runs it every Sunday at 11:00 on this Mac (launchd).
+- `uv run python -m tests.tools.weekly_check` — accuracy, live, yetracker.cc and artist photo
+  checks together, with a macOS notification. `--install` runs it every Sunday at 11:00 on this
+  Mac (launchd).
 - `uv run ruff check .`
 - `cd LeakSheet-iOS && swiftlint lint --only-rule no_comments` — the Swift comment ban (the
   Python one is in the offline gate).
@@ -21,6 +22,9 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS and macOS from one project).
   intended change to a link rule.
 - `uv run python tests/tools/yetracker_diff.py` — diff the Ye parse against yetracker.cc, an
   independent parser. Run it after parser changes.
+- `uv run python -m tests.tools.artist_photos [--check]` — look up a photo for each tracker name
+  that has no line in `leaksheet/artist_photos.json`. Look at every new photo before a commit:
+  the lookup goes by name. The weekly check runs `--check`.
 - `k6 run tests/load/api.js` — load test of the hot paths; CI runs it on the Docker image
   with a seeded cache. `k6 run -e PROFILE=smoke tests/load/journey.js` — an app user's journey
   through the public domain (profiles in the file header; the `load-prod` workflow runs it too).
@@ -56,6 +60,7 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS and macOS from one project).
 - `leaksheet/api.py` — the app: middleware, lifespan, `/health`, and the routers below
 - `leaksheet/sheet_routes.py` — `/sheet` (ETag, stale-while-revalidate, NDJSON progress), `/cache/clear`
 - `leaksheet/covers.py` — `/image-proxy`, cover storage and warming · `leaksheet/tracker_feed.py` — `/trackers`
+- `leaksheet/artist_photos.py` — the checked photo list (`artist_photos.json`) that `/trackers` joins
 - `leaksheet/stream_proxy.py` — `/stream` (ranges, sniffing), `/hosts` · `leaksheet/metadata.py` — `/metadata`
 - `leaksheet/rate_limit.py`, `leaksheet/app_logging.py` (log lines, Sentry; imported before any route),
   `leaksheet/media_types.py`, `leaksheet/http_helpers.py` — what the routes share

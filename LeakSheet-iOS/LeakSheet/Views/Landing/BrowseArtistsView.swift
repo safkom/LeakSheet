@@ -156,12 +156,7 @@ struct BrowseArtistsView: View {
             onPick(artist.url, artist.name)
         } label: {
             HStack(spacing: 12) {
-                Text(Format.initials(artist.name))
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 36)
-                    .background(Color.lsCard)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                ArtistThumbnail(name: artist.name, imageUrl: artist.photo?.url, size: 36, cornerRadius: 8)
 
                 rowText(artist)
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -196,6 +191,7 @@ struct BrowseArtistsView: View {
                     if lhs.best != true && rhs.best == true { return false }
                     return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
                 }
+            RecentTrackersManager.shared.noteListed(artists)
             recommendTask?.cancel()
             recommendTask = Task { await recommendFromLibrary() }
         } catch where error is CancellationError || (error as? URLError)?.code == .cancelled {

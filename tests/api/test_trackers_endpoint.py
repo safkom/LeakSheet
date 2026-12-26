@@ -3,8 +3,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from leaksheet import tracker_feed
+from leaksheet import artist_photos, tracker_feed
 from leaksheet.api import app
+from leaksheet.models import ArtistPhoto
 from leaksheet.parser import _clean_link, parse_artistgrid_csv
 
 REDIRECT = (
@@ -149,6 +150,30 @@ class TestTrackersEndpoint:
         r = client.get("/trackers")
         assert r.status_code == 200
         assert r.headers["X-Cache-Status"] == "seed"
+
+    def test_a_listed_artist_comes_with_a_photo_and_its_credit(self, trackers_env, monkeypatch):
+        client, fake = trackers_env
+        photo = {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a.jpg",
+            "page": "https://commons.wikimedia.org/wiki/File:A.jpg",
+            "author": "Ann Example",
+            "license": "CC BY 4.0",
+            "license_url": "https://creativecommons.org/licenses/by/4.0",
+        }
+        seed_name = tracker_feed.SEED_TRACKERS[0][0]
+        monkeypatch.setattr(artist_photos, "PHOTOS", {
+            "plain artist": ArtistPhoto(**photo), artist_photos.photo_key(seed_name): ArtistPhoto(**photo),
+        })
+        photos = {t["name"]: t["photo"] for t in client.get("/trackers").json()}
+        assert photos["Plain Artist"] == photo
+        assert photos["Flagless Artist"] is None
+
+        monkeypatch.setattr(tracker_feed, "_trackers_cache", tracker_feed.TTLCache(ttl=3600.0, max_entries=1))
+        monkeypatch.setattr(tracker_feed, "_trackers_stale", None)
+        fake.response = None
+        r = client.get("/trackers")
+        assert r.headers["X-Cache-Status"] == "seed"
+        assert {t["name"]: t["photo"] for t in r.json()}[seed_name] == photo
 
 
 class TestColdFetchIsSingleFlight:

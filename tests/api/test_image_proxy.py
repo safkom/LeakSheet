@@ -375,3 +375,24 @@ class TestCoverAlreadySmallEnough:
 def test_evidence_screenshot_hosts_are_allowed(url):
     from leaksheet.config import image_host_allowed
     assert image_host_allowed(url)
+
+
+@pytest.mark.parametrize("host,allowed", [
+    ("upload.wikimedia.org", True),
+    ("thumb.wikimedia.org", True),
+    ("commons.wikimedia.org", False),
+    ("evil-wikimedia.org", False),
+    ("upload.wikimedia.org.evil.example", False),
+])
+def test_only_the_file_hosts_of_wikimedia_are_allowed(host, allowed):
+    from leaksheet.config import image_host_allowed
+    assert image_host_allowed(f"https://{host}/wikipedia/commons/a.jpg") is allowed
+
+
+def test_wikimedia_is_asked_under_the_name_of_the_app():
+    from leaksheet.config import USER_AGENT
+    from leaksheet.covers import _image_request_headers
+    assert _image_request_headers("https://thumb.wikimedia.org/a.jpg") == {"User-Agent": USER_AGENT}
+    assert _image_request_headers("https://upload.wikimedia.org/a.jpg") == {"User-Agent": USER_AGENT}
+    assert _image_request_headers("https://lh3.googleusercontent.com/a") == {"Referer": "https://docs.google.com/"}
+    assert _image_request_headers("https://i.imgur.com/a.jpg") == {}

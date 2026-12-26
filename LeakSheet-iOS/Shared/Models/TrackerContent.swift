@@ -185,6 +185,19 @@ nonisolated struct TimelineEvent: Codable, Identifiable, Hashable, Sendable {
     var id: String { "\(date):\(event)" }
 }
 
+nonisolated struct ArtistPhoto: Codable, Hashable, Sendable {
+    let url: String
+    let page: String
+    let author: String
+    let license: String
+    let licenseUrl: String?
+
+    enum CodingKeys: String, CodingKey {
+        case url, page, author, license
+        case licenseUrl = "license_url"
+    }
+}
+
 nonisolated struct DiscoveryArtist: Codable, Identifiable, Sendable {
     let name: String
     let url: String
@@ -192,11 +205,12 @@ nonisolated struct DiscoveryArtist: Codable, Identifiable, Sendable {
     let best: Bool?
     let upToDate: Bool?
     let workingLinks: Bool?
+    var photo: ArtistPhoto?
 
     var id: String { url }
 
     enum CodingKeys: String, CodingKey {
-        case name, url, credit, best
+        case name, url, credit, best, photo
         case upToDate = "up_to_date"
         case workingLinks = "working_links"
     }

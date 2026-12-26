@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var confirmingClearCache = false
     @State private var confirmingClearHistory = false
     @State private var openedBaseURL = ""
+    @State private var showsPhotoCredits = false
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -202,6 +203,8 @@ struct SettingsView: View {
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
+                    Button("Photo Credits") { showsPhotoCredits = true }
+                        .font(.subheadline)
                 } header: {
                     Text("About")
                 }
@@ -209,6 +212,7 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Color.lsBackground)
             .navigationTitle("Settings")
+            .sheet(isPresented: $showsPhotoCredits) { PhotoCreditsView() }
             #if os(iOS)
             .toolbarTitleDisplayMode(.inline)
             #endif

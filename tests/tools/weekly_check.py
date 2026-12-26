@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 
+from tests.tools.artist_photos import OUTDATED
 from tests.tools.yetracker_diff import NOT_CHECKED
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +22,7 @@ CHECKS = {
     "accuracy": [sys.executable, "-m", "pytest", "-q", "-m", "accuracy"],
     "live": [sys.executable, "-m", "pytest", "-q", "-m", "live and not slow"],
     "yetracker": [sys.executable, "tests/tools/yetracker_diff.py", "--fail-under", "95"],
+    "photos": [sys.executable, "-m", "tests.tools.artist_photos", "--check"],
 }
 
 
@@ -45,13 +47,18 @@ def run(checks: dict[str, list[str]], log: Path, timeout: float = 1800) -> dict[
     return codes
 
 
+def _failed(code: int) -> bool:
+    return code not in (0, NOT_CHECKED, OUTDATED)
+
+
 def summary(codes: dict[str, int]) -> str:
     good = ", ".join(n for n, c in codes.items() if c == 0)
     unchecked = ", ".join(n for n, c in codes.items() if c == NOT_CHECKED)
-    failed = ", ".join(n for n, c in codes.items() if c not in (0, NOT_CHECKED))
-    if not failed and not unchecked:
+    outdated = ", ".join(n for n, c in codes.items() if c == OUTDATED)
+    failed = ", ".join(n for n, c in codes.items() if _failed(c))
+    if not failed and not unchecked and not outdated:
         return f"All good: {good}"
-    parts = [("FAILED", failed), ("Not checked", unchecked), ("Good", good)]
+    parts = [("FAILED", failed), ("Not checked", unchecked), ("Needs an update", outdated), ("Good", good)]
     return ". ".join(f"{label}: {names}" for label, names in parts if names)
 
 
@@ -77,7 +84,7 @@ def install() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Check the parser against the local corpus, live trackers and yetracker.cc, then notify.",
+        description="Check the parser against the local corpus, live trackers and yetracker.cc, look for trackers without a photo, then notify.",
         epilog=f"--install runs it every Sunday at 11:00. Stop it: launchctl bootout gui/$(id -u)/{LABEL}",
     )
     parser.add_argument("--install", action="store_true", help="schedule the weekly run on this Mac")
@@ -89,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     text = summary(codes)
     print(f"{text}\n{LOG}")
     notify(text)
-    return int(any(code not in (0, NOT_CHECKED) for code in codes.values()))
+    return int(any(map(_failed, codes.values())))
 
 
 if __name__ == "__main__":

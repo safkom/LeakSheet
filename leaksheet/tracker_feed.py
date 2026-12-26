@@ -7,6 +7,7 @@ import time
 from fastapi import APIRouter
 from fastapi.responses import Response
 
+from leaksheet.artist_photos import photo_for
 from leaksheet.config import ARTISTGRID_URL
 from leaksheet.fetcher import fetch_artistgrid_entries
 from leaksheet.http_helpers import CC_METADATA, CC_TRACKERS_STALE, log_upstream_failure, MIME_JSON
@@ -21,9 +22,9 @@ _trackers_stale: str | None = None
 _TRACKERS_FAIL_BACKOFF_S = 60.0
 _trackers_fail_until = 0.0
 
-_SEED_PAYLOAD = json.dumps([
-    TrackerEntry(name=name, url=url).model_dump() for name, url in SEED_TRACKERS
-])
+
+def _payload(entries: list[TrackerEntry]) -> str:
+    return json.dumps([entry.model_copy(update={"photo": photo_for(entry.name)}).model_dump() for entry in entries])
 
 
 @router.get("/trackers")
@@ -77,7 +78,7 @@ async def _fetch_trackers_payload() -> str:
     except Exception as e:
         log_upstream_failure("ArtistGrid fetch failed", ARTISTGRID_URL, e)
         raise
-    payload = json.dumps([e.model_dump() for e in entries])
+    payload = _payload(entries)
     _trackers_cache.set("trackers", payload)
     _trackers_stale = payload
     return payload
@@ -94,7 +95,7 @@ def _trackers_fallback_response() -> Response:
             },
         )
     return Response(
-        content=_SEED_PAYLOAD,
+        content=_payload([TrackerEntry(name=name, url=url) for name, url in SEED_TRACKERS]),
         media_type=MIME_JSON,
         headers={
             "Cache-Control": CC_TRACKERS_STALE,
