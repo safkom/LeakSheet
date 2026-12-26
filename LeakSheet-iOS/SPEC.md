@@ -20,13 +20,12 @@ services, view models and platform-neutral views; each platform owns its own vie
 | Song actions | swipe + context menu | hover controls, double-click, right-click |
 | Details | sheet | `.inspector` tab |
 | Refresh | `.refreshable` | ⌘R |
-| Queue | sheet | `.inspector` tab (⌥⌘Q) |
-| Now Playing | sheet | separate `Window` (⇧⌘0) |
+| Now Playing and queue | two sheets | `.inspector` tab "Playing" (⇧⌘0) |
 | Settings | sheet | `Settings` scene (⌘,) |
 | Appearance | system | system |
 | Web links | `SFSafariViewController` | `NSWorkspace` |
 | Embeds | `WKWebView` | `WKWebView` (AppKit) |
-| Video | `AVPlayerLayer` + `AVPlayerViewController` | AVKit `VideoPlayer` |
+| Video | `AVPlayerLayer` + `AVPlayerViewController` | AVKit `AVPlayerView` |
 | Audio session | `AVAudioSession` | none (CoreAudio) |
 | Haptics | yes | no-op |
 | Clipboard | `UIPasteboard` | `NSPasteboard` |
@@ -38,7 +37,7 @@ Liquid Glass (`glassEffect`, `GlassEffectContainer`, `buttonStyle(.glass)`,
 Platform divergence is confined to `Shared/Utilities/Platform.swift`,
 `Shared/Utilities/Metrics.swift` (control metrics per input device), the
 `#if os(macOS)` regions in `AudioEngine`/`LeakSheetApp`/`VideoSurfaceView`/
-`EmbedPlayerView`/`SafariView`/`MiniPlayerBar`/`NowPlayingView`, two mid-chain
+`EmbedPlayerView`/`SafariView`/`MiniPlayerBar`/`QueueList`, two mid-chain
 `#if`s in `ArtistView`, and the per-platform view folders.
 
 macOS forks its own row and list views (`LeakSheet/Views/macOS/`) rather than
@@ -114,7 +113,7 @@ ContentView (NavigationStack root)
 
 MiniPlayerBar (fixed bottom overlay, Liquid Glass)
   ├── CachedImage + track info + play/pause + progress line
-  └── Tap → NowPlayingView sheet
+  └── Tap → NowPlayingView sheet (Mac: Playing tab)
 
 NowPlayingView (sheet)
   ├── CachedImage album art
