@@ -6,13 +6,10 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AudioEngineRetryTests {
-    private func song(_ name: String, id: String) -> SongVersion {
-        SongVersion(name: name, links: ["https://pillows.su/f/\(id)"])
-    }
-
-    @Test func `retryCurrent keeps the era context so auto-advance survives`() {
-        let engine = AudioEngine.shared
-        let a = song("A", id: "aaa"), b = song("B", id: "bbb")
+    @Test func `retryCurrent keeps the era context so auto-advance survives`() throws {
+        let files = try AudioFixture()
+        let engine = files.engine()
+        let a = try files.song("A"), b = try files.song("B")
         engine.playInEra(a, eraName: "E", artistName: "X", artUrl: "", versions: [a, b])
 
         engine.retryCurrent()
@@ -25,8 +22,9 @@ struct AudioEngineRetryTests {
     }
 
     @Test func `retryCurrent replaces the player item`() throws {
-        let engine = AudioEngine.shared
-        engine.playTrack(song("A", id: "aaa"), artistName: "X")
+        let files = try AudioFixture()
+        let engine = files.engine()
+        engine.playTrack(try files.song("A"), artistName: "X")
         let first = try #require(engine.currentPlayer?.currentItem)
 
         engine.retryCurrent()
@@ -35,9 +33,8 @@ struct AudioEngineRetryTests {
         engine.stopTrack()
     }
 
-    @Test func `retryCurrent without a track does nothing`() {
-        let engine = AudioEngine.shared
-        engine.stopTrack()
+    @Test func `retryCurrent without a track does nothing`() throws {
+        let engine = try AudioFixture().engine()
         engine.retryCurrent()
         engine.resumePlayback()
         #expect(engine.currentTrack == nil)

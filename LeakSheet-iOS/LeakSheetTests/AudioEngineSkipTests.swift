@@ -4,7 +4,7 @@ import Testing
 @testable import LeakSheet
 
 @MainActor
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .audioReady, .timeLimit(.minutes(1)))
 struct AudioEngineSkipTests {
     private let zipProblem = "This is a zip file, not audio"
 
@@ -58,8 +58,9 @@ struct AudioEngineSkipTests {
         engine.playInList(list.map(AudioFixture.item), startAt: 0, skipping: true)
         engine.pause()
         #expect(await AudioFixture.waitUntil { engine.currentTrack?.name == "song" })
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(!engine.isPlaying && !engine.loading)
+        #expect(await AudioFixture.waitUntil { engine.currentPlayer?.currentItem?.status == .readyToPlay })
+        #expect(await AudioFixture.waitUntil { !engine.loading })
+        #expect(!engine.isPlaying)
         #expect(engine.player?.rate == 0)
         engine.togglePlay()
         #expect(await AudioFixture.waitUntil { engine.isPlaying })

@@ -1401,6 +1401,17 @@ from its own serializer, resolver and grouping code. A field or rule the two sid
 differently fails on both. `stream_links.json` lists the known differences, and a test
 pins them both ways, so closing one also fails until it is moved out of the list.
 
+## LeakSheetTests::one-by-one — tests run one after another
+
+The scheme sets `parallelizable = "NO"`. Nearly all of the code and its tests run on the main actor, so 570
+tests started together only wait for each other. On a slow runner a playback test had one or two turns in
+8 seconds and failed while the player was fine. One by one the suite takes 9 seconds in place of 4.
+
+`.audioReady` plays a file once before the playback suites. The first sound after a start took up to 36
+seconds on GitHub's runner, longer than the player's own 15 second limit. It waits outside the time limit of
+the tests. Playback tests use `AudioFixture.engine()`, never `AudioEngine.shared`: the shared one asks the
+live API about each file, and its "deleted" answer emptied the player in the next test.
+
 ## SongFilter.swift::remembered — what the app remembers about filters
 
 Only the four chips are stored. Worst Of, Grails & Wanted and Hide Snippets are for one visit:

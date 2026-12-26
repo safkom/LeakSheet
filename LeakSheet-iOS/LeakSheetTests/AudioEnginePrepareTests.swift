@@ -5,7 +5,7 @@ import Testing
 @testable import LeakSheet
 
 @MainActor
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .audioReady, .timeLimit(.minutes(1)))
 struct AudioEnginePrepareTests {
     private func preparedName(_ engine: AudioEngine) -> String? {
         engine.prepared?.url.deletingPathExtension().lastPathComponent

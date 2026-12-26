@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Testing
 
 @testable import LeakSheet
 
@@ -65,5 +66,28 @@ struct AudioFixture {
 
     private static func name(_ link: String) -> String { String(link.split(separator: "/").last ?? "") }
 
-    private func url(_ name: String) -> URL { folder.appending(path: "\(name).wav") }
+    fileprivate func url(_ name: String) -> URL { folder.appending(path: "\(name).wav") }
+}
+
+struct AudioReadyTrait: SuiteTrait, TestScoping {
+    private static let firstPlay = Task { @MainActor in
+        let files = try AudioFixture()
+        _ = try files.song("first")
+        let player = AVPlayer(url: files.url("first"))
+        player.play()
+        let started = await AudioFixture.waitUntil(.seconds(120)) { player.timeControlStatus == .playing }
+        player.pause()
+        try #require(started, "The audio system did not start within 2 minutes")
+    }
+
+    func provideScope(
+        for test: Test, testCase: Test.Case?, performing function: @concurrent @Sendable () async throws -> Void
+    ) async throws {
+        try await Self.firstPlay.value
+        try await function()
+    }
+}
+
+extension Trait where Self == AudioReadyTrait {
+    static var audioReady: Self { Self() }
 }
