@@ -8,7 +8,7 @@ extension MacArtistView {
     func content(_ rows: [MacListRow]) -> some View {
         if case .entries(let tabKey) = viewModel.content.page {
             miscContent(tabKey)
-        } else if viewModel.isFiltering && rows.isEmpty && viewModel.content.eras.isEmpty {
+        } else if openEra == nil && viewModel.isFiltering && rows.isEmpty && viewModel.content.eras.isEmpty {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if openEra == nil && !isFlatMode {
@@ -72,7 +72,7 @@ extension MacArtistView {
             artistSlug: artist.slug,
             sourceUrl: artist.sourceUrl,
             rowsAreVersions: viewModel.content.page != .eras,
-            onToggleExpansion: openEra == nil ? nil : { eraName, ordinal in
+            onToggleExpansion: openEra == nil || viewModel.content.page != .eras ? nil : { eraName, ordinal in
                 viewModel.toggleSongExpansion(eraName: eraName, ordinal: ordinal)
             },
             onPlay: { version, row in play(version, from: row, in: rows) },
@@ -95,6 +95,12 @@ extension MacArtistView {
     private var emptyState: some View {
         if !viewModel.content.state.query.isEmpty {
             ContentUnavailableView.search(text: viewModel.content.state.query)
+        } else if let openEra, let title = Self.emptyTitle(for: viewModel.content.state, era: openEra) {
+            ContentUnavailableView {
+                Label(title, systemImage: "line.3.horizontal.decrease.circle")
+            } actions: {
+                Button("Show all eras") { viewModel.openEra(nil) }
+            }
         } else if viewModel.content.page == .recents {
             ContentUnavailableView(
                 "No Recent Leaks", systemImage: "clock",
@@ -113,6 +119,14 @@ extension MacArtistView {
         }
     }
 
+    static func emptyTitle(for state: FilterState, era: String) -> String? {
+        if state.bestOf { return "No Best Of songs in \(era)" }
+        if state.worstOf { return "No Worst Of songs in \(era)" }
+        if state.grails { return "No Grails & Wanted songs in \(era)" }
+        if state.recents { return "No songs with a date in \(era)" }
+        return state.noSnippets ? "Hide Snippets leaves no songs in \(era)" : nil
+    }
+
     // MARK: - Rows
 
     var visibleRows: [MacListRow] {
@@ -126,15 +140,7 @@ extension MacArtistView {
                 }
             }
         case .songResults:
-            return viewModel.content.searchResults.map {
-                .song(
-                    $0.song,
-                    version: $0.version,
-                    eraName: $0.era.name,
-                    eraArt: $0.era.artUrl,
-                    ordinal: $0.songOrdinal
-                )
-            }
+            return rows(of: viewModel.content.searchResults)
         case .recents:
             return viewModel.visibleRecents.map {
                 .song(
@@ -146,8 +152,15 @@ extension MacArtistView {
                 )
             }
         case .eras:
-            if viewModel.isBadgeFilterActive { return flatEraRows }
-            return openEra.map(rows(forEra:)) ?? []
+            if let openEra { return rows(forEra: openEra) }
+            guard viewModel.content.state.hasBadgeFilter else { return [] }
+            return viewModel.content.state.sort == nil ? flatEraRows : rows(of: viewModel.content.sortedSongs)
+        }
+    }
+
+    private func rows(of results: [ArtistViewModel.SearchResult]) -> [MacListRow] {
+        results.map {
+            .song($0.song, version: $0.version, eraName: $0.era.name, eraArt: $0.era.artUrl, ordinal: $0.songOrdinal)
         }
     }
 
@@ -229,7 +242,7 @@ extension MacArtistView {
             return
         }
         guard let eraName = row.eraName else { return }
-        if let openEra, !isFlatMode, openEra == eraName,
+        if openEra == eraName,
            let filtered = viewModel.filteredEra(named: eraName) {
             player.playInEra(
                 version, eraName: eraName, artistName: artist.name,

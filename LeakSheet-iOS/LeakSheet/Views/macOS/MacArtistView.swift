@@ -30,11 +30,15 @@ struct MacArtistView: View {
     }
 
     var openEra: String? {
-        isFlatMode ? nil : viewModel.expandedEra
+        switch viewModel.content.page {
+        case .eras: viewModel.expandedEra
+        case .recents: viewModel.content.state.era
+        case .entries, .groups, .songResults: nil
+        }
     }
 
     var isFlatMode: Bool {
-        viewModel.content.page != .eras || viewModel.isBadgeFilterActive
+        openEra == nil && (viewModel.content.page != .eras || viewModel.content.state.hasBadgeFilter)
     }
 
     func eraArt(_ eraName: String) -> String? {
@@ -85,10 +89,11 @@ struct MacArtistView: View {
     }
 
     private var subtitleText: String {
-        if let openEra, let era = viewModel.filteredEra(named: openEra) {
-            return "\(Format.count(era.allSongs.count, "song")) · \(artist.name)"
-        }
-        return viewModel.shownCountLabel
+        guard let openEra else { return viewModel.shownCountLabel }
+        let count = viewModel.content.page == .recents
+            ? viewModel.shownCountLabel
+            : Format.count(viewModel.filteredEra(named: openEra)?.allSongs.count ?? 0, "song")
+        return "\(count) · \(artist.name)"
     }
 }
 

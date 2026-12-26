@@ -124,18 +124,18 @@ extension MacArtistView {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    private func eraTitles(_ name: String, _ filtered: FilteredEra?) -> some View {
+    private func eraTitles(_ name: String, _ era: Era?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name)
                 .font(.title2.weight(.semibold))
                 .lineLimit(2)
-            if let alts = filtered?.era.altNames, !alts.isEmpty {
+            if let alts = era?.altNames, !alts.isEmpty {
                 Text(alts.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            if let stats = filtered?.stats {
+            if let stats = viewModel.eraStatsByName[name] {
                 Text("\(stats.total) tracks · \(stats.available) available · \(stats.snippets) snippets")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -145,10 +145,10 @@ extension MacArtistView {
 
     @ViewBuilder
     private func eraHeader(_ name: String) -> some View {
-        let filtered = viewModel.filteredEra(named: name)
+        let era = artist.eras.first { $0.name == name }
         HStack(alignment: .center, spacing: 14) {
-            eraCover(filtered?.era.artUrl)
-            eraTitles(name, filtered)
+            eraCover(era?.artUrl)
+            eraTitles(name, era)
 
             Spacer(minLength: 8)
 
@@ -161,10 +161,8 @@ extension MacArtistView {
             .accessibilityLabel("\(name) info")
             .help("About this era")
 
-            if let filtered, !filtered.streamableVersions.isEmpty {
-                Button {
-                    player.playEra(filtered, artistName: artist.name, artistSlug: artist.slug)
-                } label: {
+            if let play = playShownSongs(of: name) {
+                Button(action: play) {
                     Label("Play", systemImage: "play.fill")
                 }
                 .buttonStyle(.borderedProminent)
@@ -172,12 +170,23 @@ extension MacArtistView {
             }
         }
 
-        if let desc = filtered?.era.description, !desc.isEmpty {
+        if let desc = era?.description, !desc.isEmpty {
             Text(desc)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func playShownSongs(of eraName: String) -> (() -> Void)? {
+        if viewModel.content.page == .recents {
+            let items = viewModel.content.recentPlaybackItems
+            return items.isEmpty ? nil : { player.playAll(items) }
+        }
+        guard let filtered = viewModel.filteredEra(named: eraName), !filtered.streamableVersions.isEmpty else {
+            return nil
+        }
+        return { player.playEra(filtered, artistName: artist.name, artistSlug: artist.slug) }
     }
 
     private func statRow(_ stats: ArtistViewModel.Stats) -> some View {

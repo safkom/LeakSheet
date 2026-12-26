@@ -136,6 +136,39 @@ struct FilterInEraTests: SectionSearchFixture {
         #expect(songNames(model) == ["Plain A", "Bright A"])
     }
 
+    @Test func `a sort leaves the playing song and its Up Next alone until the next click`() async throws {
+        let model = await model(tracker([
+            era("Era A", songs: ["Moss", "Zinc", "Amber"].map { song($0, versions: [version($0)]) }),
+            era("Era B", songs: [song("Tide", versions: [version("Tide")])])
+        ]))
+        model.openEra("Era A")
+        func context() throws -> EraSongContext {
+            try #require(model.eraPlaybackContexts.first { $0.eraName == "Era A" })
+        }
+        var queue = PlaybackQueueLogic()
+        queue.setArtistEras(model.eraPlaybackContexts)
+        let unsorted = try context()
+        _ = queue.playInEra(unsorted.versions[0], context: unsorted)
+        #expect(queue.upcoming(limit: 9).map(\.version.name) == ["Zinc", "Amber"])
+
+        model.sort(by: .title)
+        await settle(model)
+        queue.setArtistEras(model.eraPlaybackContexts)
+        #expect(queue.upcoming(limit: 9).map(\.version.name) == ["Zinc", "Amber"])
+
+        let sorted = try context()
+        #expect(sorted.versions == model.filteredEra(named: "Era A")?.streamableVersions)
+        _ = queue.playInEra(sorted.versions[0], context: sorted)
+        #expect(queue.upcoming(limit: 9).map(\.version.name) == ["Moss", "Zinc"])
+        _ = queue.next()
+        _ = queue.next()
+        guard case .play(let following) = queue.next() else {
+            Issue.record("the next era must follow the last song")
+            return
+        }
+        #expect(following.version.name == "Tide")
+    }
+
     @Test func `sorting keeps open songs open and a filter closes them`() async {
         let model = await model(artist)
         model.openEra("Era A")

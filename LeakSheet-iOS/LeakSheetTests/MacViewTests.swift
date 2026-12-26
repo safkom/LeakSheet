@@ -113,6 +113,19 @@ struct MacViewTests: FilterPipelineFixture {
         #expect(model.visibleRecents.count == 120)
     }
 
+    @Test(arguments: [
+        (FilterState(bestOf: true), "No Best Of songs in Paper Lanterns"),
+        (FilterState(worstOf: true), "No Worst Of songs in Paper Lanterns"),
+        (FilterState(grails: true), "No Grails & Wanted songs in Paper Lanterns"),
+        (FilterState(recents: true), "No songs with a date in Paper Lanterns"),
+        (FilterState(noSnippets: true), "Hide Snippets leaves no songs in Paper Lanterns"),
+        (FilterState(bestOf: true, recents: true), "No Best Of songs in Paper Lanterns"),
+        (FilterState(), nil)
+    ] as [(FilterState, String?)])
+    func `an era without a match says which filter is empty`(state: FilterState, title: String?) {
+        #expect(MacArtistView.emptyTitle(for: state, era: "Paper Lanterns") == title)
+    }
+
     @Test func `a measured load shows a bar`() {
         let measured = size(LoadPhaseRow(phase: .server(message: "Reading tabs…", done: 2, total: 5)).fixedSize())
         let unmeasured = size(LoadPhaseRow(phase: .server(message: "Reading tabs…", done: nil, total: nil)).fixedSize())
