@@ -11,6 +11,10 @@ struct MacSongRow: View {
     let eraArt: String?
     var showVersionBadge = false
     var indented = false
+    let columns: [MacSongColumn]
+    var arrow: MacRowArrow.State?
+    let selection: MacListSelection
+    let rowID: MacListRow.ID
     var onPlay: ((SongVersion) -> Void)?
     var onShowDescription: (DescriptionSheet.Payload) -> Void
 
@@ -19,8 +23,6 @@ struct MacSongRow: View {
 
     @State private var hovering = false
 
-    private var showsControls: Bool { hovering || isFavourited }
-
     private var isPlaying: Bool {
         player.isNowPlaying(version, inEra: eraName)
     }
@@ -28,9 +30,8 @@ struct MacSongRow: View {
     private var canStream: Bool { version?.isStreamable ?? false }
 
     private var isHeard: Bool {
-        let shown = hasMultiple && !showVersionBadge ? song.bestPlayableVersion : version
-        guard let shown else { return false }
-        return ListeningHistory.shared.isHeard(shown, artistSlug: artistSlug, eraName: eraName)
+        guard let version else { return false }
+        return ListeningHistory.shared.isHeard(version, artistSlug: artistSlug, eraName: eraName)
     }
     private var hasMultiple: Bool { song.hasMultipleVersions }
 
@@ -40,55 +41,105 @@ struct MacSongRow: View {
 
     private var akaTitle: String? { song.altTitle(standingFor: standsFor) }
 
+    private var countsVersions: Bool { hasMultiple && !showVersionBadge }
+
     var body: some View {
-        HStack(spacing: 8) {
-            leadingIcon
-                .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(title)
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if isHeard {
-                        HeardDot()
-                    }
-                    if let tag = standsFor?.versionTag {
-                        Text("[\(tag)]")
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let aka = akaTitle, !indented {
-                        Text(aka)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .accessibilityLabel("Also known as \(aka)")
-                    }
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if !hasMultiple || showVersionBadge, let shown = version {
-                        BadgeRowView(version: shown)
-                        CreditTagsView(version: shown, inline: true)
-                    } else if let best = song.bestPlayableVersion {
-                        BadgeRowView(version: best)
-                        Text("\(song.versions.count) versions")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+        HStack(spacing: MacSongColumn.spacing) {
+            if let arrow {
+                MacRowArrow(state: arrow)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            trailingControls
+            leadingIcon
+                .frame(width: MacSongColumn.iconWidth, height: Metrics.hitTarget)
+            titleCell
+            ForEach(columns, id: \.self) { column in
+                cell(column)
+                    .frame(width: column.width, alignment: column.alignment)
+            }
         }
-        .padding(.vertical, Metrics.rowVerticalPadding)
-        .padding(.leading, indented ? 28 : 0)
+        .padding(.leading, indented ? 20 : 0)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
+    }
+
+    // MARK: - Cells
+
+    private var titleCell: some View {
+        HStack(spacing: 5) {
+            Text(title)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if isHeard {
+                HeardDot()
+            }
+            if let tag = standsFor?.versionTag {
+                Text("[\(tag)]")
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            if countsVersions {
+                Text("\(song.versions.count) versions")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            if let aka = akaTitle, !indented {
+                Text(aka)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityLabel("Also known as \(aka)")
+            }
+            Spacer(minLength: 0)
+            if isFavourited {
+                Image(systemName: "heart.fill")
+                    .font(.caption2)
+                    .foregroundStyle(Color.lsFavourite)
+                    .accessibilityLabel("Favourited")
+            }
+            MacRowButtons(selection: selection, rowID: rowID, isHovered: hovering) { rowButtons }
+        }
+        .frame(maxWidth: .infinity, minHeight: Metrics.hitTarget, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func cell(_ column: MacSongColumn) -> some View {
+        switch column {
+        case .quality:
+            if let version {
+                BadgeRowView(version: version)
+                    .frame(width: column.width, height: 20, alignment: .topLeading)
+                    .clipped()
+            }
+        case .credits:
+            if let version {
+                CreditLineView(version: version, font: .subheadline, lineLimit: 1)
+                    .help(version.listedCredits.map { "\($0.type.label) \($0.text)" }.joined(separator: " · "))
+            }
+        case .era:
+            fact(eraName, spoken: "Era \(eraName)")
+        case .length:
+            if let length = DisplayValue.line(version?.trackLength) {
+                fact(length, spoken: "Length \(length)")
+            }
+        case .leaked:
+            if let date = version?.listedDate {
+                fact(date.text, spoken: date.spoken)
+            }
+        }
+    }
+
+    private func fact(_ text: String, spoken: String) -> some View {
+        Text(text)
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .help(text)
+            .accessibilityLabel(spoken)
     }
 
     // MARK: - Pieces
@@ -131,7 +182,7 @@ struct MacSongRow: View {
     }
 
     @ViewBuilder
-    private var trailingControls: some View {
+    private var rowButtons: some View {
         HStack(spacing: 2) {
             if canStream, let shown = version {
                 let downHost = HostHealthStore.shared.downHost(for: shown.streamableLink)
@@ -169,18 +220,8 @@ struct MacSongRow: View {
                 .frame(width: Metrics.hitTarget)
                 .accessibilityLabel("Song options")
             }
-
-            if isFavourited {
-                Image(systemName: "heart.fill")
-                    .font(.caption2)
-                    .foregroundStyle(Color.lsFavourite)
-                    .accessibilityLabel("Favourited")
-            }
         }
         .foregroundStyle(.secondary)
-        .disabled(!showsControls)
-        .accessibilityHidden(!showsControls)
-        .opacity(showsControls ? 1 : 0)
     }
 
     private var isFavourited: Bool {
@@ -198,6 +239,54 @@ struct MacSongRow: View {
                 artUrl: eraArt ?? "",
                 artistSlug: artistSlug
             )
+        }
+    }
+}
+
+struct MacRowArrow: View {
+    enum State {
+        case none, closed, open
+    }
+
+    let state: State
+
+    var body: some View {
+        Group {
+            if state == .none {
+                Color.clear.frame(height: 1)
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(state == .open ? 90 : 0))
+                    .accessibilityLabel("Versions")
+                    .accessibilityValue(state == .open ? "Open" : "Closed")
+            }
+        }
+        .frame(width: MacSongColumn.arrowWidth)
+    }
+}
+
+private struct MacRowButtons<Buttons: View>: View {
+    let selection: MacListSelection
+    let rowID: MacListRow.ID
+    let isHovered: Bool
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        if isHovered || selection.id == rowID {
+            buttons()
+        }
+    }
+}
+
+private extension ListedDate {
+    var spoken: String {
+        let date = DisplayValue.line(raw) ?? raw
+        return switch kind {
+        case .leaked: "Leaked \(date)"
+        case .file: "File date \(date)"
+        case .preview: "Preview date \(date)"
         }
     }
 }

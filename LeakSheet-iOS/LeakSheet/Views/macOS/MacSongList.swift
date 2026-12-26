@@ -28,6 +28,10 @@ struct MacSongList<Header: View>: View {
     let artistSlug: String
     let sourceUrl: String?
     var rowsAreVersions = false
+    let columns: [MacSongColumn]
+    var sort: SongSort?
+    var onSort: ((SongSort.Key) -> Void)?
+    var isOpen: (String, Int) -> Bool = { _, _ in false }
     var onToggleExpansion: ((String, Int) -> Void)?
     let onPlay: (SongVersion, MacListRow) -> Void
     let onChoose: (SearchGroup) -> Void
@@ -38,9 +42,17 @@ struct MacSongList<Header: View>: View {
     @ViewBuilder var header: Header
 
     @State private var selected = MacListSelection()
+    @State private var width = Metrics.contentMaxWidth
     @FocusState private var listFocused: Bool
 
+    private static var widthStep: CGFloat { 10 }
+    private static var rowInset: CGFloat { 10 }
+
     private var selection: MacListRow.ID? { selected.id }
+
+    private var shownColumns: [MacSongColumn] {
+        MacSongColumn.fitting(columns, in: width - 2 * Self.rowInset)
+    }
 
     private func select(_ id: MacListRow.ID?) {
         guard id != selected.id else { return }
@@ -49,6 +61,7 @@ struct MacSongList<Header: View>: View {
     }
 
     var body: some View {
+        let shownColumns = shownColumns
         ScrollViewReader { proxy in
             List {
                 header
@@ -56,14 +69,24 @@ struct MacSongList<Header: View>: View {
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
 
+                if let onSort {
+                    MacColumnTitles(
+                        columns: shownColumns, sort: sort, hasArrows: onToggleExpansion != nil, onSort: onSort
+                    )
+                    .selectionDisabled()
+                }
+
                 ForEach(rows.enumerated(), id: \.element.id) { index, row in
-                    rowView(row)
+                    rowView(row, columns: shownColumns)
                         .onAppear { onRowAppear?(index) }
                         .listRowBackground(MacSelectionFill(selected: selected, id: row.id))
                         .modifier(MacSelectedTrait(selected: selected, id: row.id))
                 }
             }
             .listStyle(.inset)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                (proxy.size.width / Self.widthStep).rounded(.down) * Self.widthStep
+            } action: { width = $0 }
             .scrollContentBackground(.hidden)
             .focusable()
             .focused($listFocused)
@@ -93,7 +116,7 @@ struct MacSongList<Header: View>: View {
     }
 
     @ViewBuilder
-    private func rowView(_ row: MacListRow) -> some View {
+    private func rowView(_ row: MacListRow, columns: [MacSongColumn]) -> some View {
         switch row {
         case .header(let text, _):
             Text(text)
@@ -114,6 +137,8 @@ struct MacSongList<Header: View>: View {
                 artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl,
                 eraName: eraName, eraArt: eraArt,
                 showVersionBadge: rowsAreVersions,
+                columns: columns, arrow: arrow(for: song, eraName: eraName, ordinal: ordinal),
+                selection: selected, rowID: row.id,
                 onPlay: { onPlay($0, row) },
                 onShowDescription: onShowDescription
             )
@@ -129,6 +154,7 @@ struct MacSongList<Header: View>: View {
                 artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl,
                 eraName: eraName, eraArt: eraArt,
                 showVersionBadge: true, indented: true,
+                columns: columns, arrow: MacRowArrow.State.none, selection: selected, rowID: row.id,
                 onPlay: { onPlay($0, row) },
                 onShowDescription: onShowDescription
             )
@@ -141,13 +167,15 @@ struct MacSongList<Header: View>: View {
                 .selectionDisabled()
 
         case .match(let match, _, let eraArt):
-            matchRow(match.item, eraArt: eraArt, in: row)
+            matchRow(match.item, eraArt: eraArt, in: row, columns: columns)
                 .onTapGesture { _ = click(row) }
         }
     }
 
     @ViewBuilder
-    private func matchRow(_ item: SearchGroup.Item, eraArt: String?, in row: MacListRow) -> some View {
+    private func matchRow(
+        _ item: SearchGroup.Item, eraArt: String?, in row: MacListRow, columns: [MacSongColumn]
+    ) -> some View {
         switch item {
         case .song(let result):
             MacSongRow(
@@ -155,6 +183,7 @@ struct MacSongList<Header: View>: View {
                 artistName: artistName, artistSlug: artistSlug, sourceUrl: sourceUrl,
                 eraName: result.era.name, eraArt: result.era.artUrl,
                 showVersionBadge: true,
+                columns: columns, selection: selected, rowID: row.id,
                 onPlay: { onPlay($0, row) },
                 onShowDescription: onShowDescription
             )
@@ -167,6 +196,12 @@ struct MacSongList<Header: View>: View {
             )
             .contentShape(Rectangle())
         }
+    }
+
+    private func arrow(for song: Song, eraName: String, ordinal: Int) -> MacRowArrow.State? {
+        guard onToggleExpansion != nil else { return nil }
+        guard song.hasMultipleVersions else { return MacRowArrow.State.none }
+        return isOpen(eraName, ordinal) ? .open : .closed
     }
 
     private func click(_ row: MacListRow) -> Bool {
@@ -187,11 +222,7 @@ struct MacSongList<Header: View>: View {
               let index = rows.firstIndex(where: { $0.id == selection }) else { return .ignored }
         switch rows[index] {
         case .song(let song, _, let eraName, _, let ordinal) where song.hasMultipleVersions:
-            var expanded = false
-            if index + 1 < rows.count, case .version(_, _, let versionEra, _, _, let versionOrdinal) = rows[index + 1] {
-                expanded = versionEra == eraName && versionOrdinal == ordinal
-            }
-            guard expand != expanded else { return .ignored }
+            guard expand != isOpen(eraName, ordinal) else { return .ignored }
             onToggleExpansion(eraName, ordinal)
             return .handled
         case .version(_, _, let eraName, _, _, let ordinal) where !expand:

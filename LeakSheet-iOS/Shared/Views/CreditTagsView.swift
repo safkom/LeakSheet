@@ -64,23 +64,25 @@ struct CreditTagsView: View {
     }
 }
 
-struct CreditLineView: View {
-    let version: SongVersion
-
-    private var parts: [(CreditType, String)] {
+extension SongVersion {
+    var listedCredits: [(type: CreditType, text: String)] {
         [
-            (.featuring, version.featuring), (.producers, version.producers),
-            (.collaboration, version.collaboration), (.refs, version.refs),
-            (.director, version.director), (.engineer, version.engineer),
-            (.creditedArtists, version.creditedArtists)
+            (.featuring, featuring), (.producers, producers), (.collaboration, collaboration), (.refs, refs),
+            (.director, director), (.engineer, engineer), (.creditedArtists, creditedArtists)
         ].compactMap { type, text in
             guard let text, !text.isEmpty else { return nil }
             return (type, text)
         }
     }
+}
+
+struct CreditLineView: View {
+    let version: SongVersion
+    var font: Font = .caption
+    var lineLimit = 3
 
     var body: some View {
-        let parts = parts
+        let parts = version.listedCredits
         if !parts.isEmpty {
             parts.enumerated().reduce(Text(verbatim: "")) { line, item in
                 let (type, text) = item.element
@@ -88,9 +90,9 @@ struct CreditLineView: View {
                 let separator = item.offset == 0 ? "" : "  ·  "
                 return Text("\(line)\(separator)\(label) \(text)")
             }
-            .font(.caption)
+            .font(font)
             .foregroundStyle(.secondary)
-            .lineLimit(3)
+            .lineLimit(lineLimit)
             .accessibilityLabel(parts.map { "\($0.0.accessibilityLabel) \($0.1)" }.joined(separator: ", "))
         }
     }

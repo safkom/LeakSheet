@@ -66,13 +66,19 @@ extension MacArtistView {
 
     private func songList(_ rows: [MacListRow]) -> some View {
         let listID = openEra ?? "\(viewModel.content.page)"
+        let page = viewModel.content.page
+        let onSort: ((SongSort.Key) -> Void)? = page == .groups ? nil : { viewModel.sort(by: $0) }
         return MacSongList(
             rows: rows,
             artistName: artist.name,
             artistSlug: artist.slug,
             sourceUrl: artist.sourceUrl,
-            rowsAreVersions: viewModel.content.page != .eras,
-            onToggleExpansion: openEra == nil || viewModel.content.page != .eras ? nil : { eraName, ordinal in
+            rowsAreVersions: page != .eras,
+            columns: MacSongColumn.filled(in: listedVersions, mixesEras: mixesEras),
+            sort: viewModel.content.state.sort,
+            onSort: onSort,
+            isOpen: { viewModel.isSongExpanded(eraName: $0, ordinal: $1) },
+            onToggleExpansion: openEra == nil || page != .eras ? nil : { eraName, ordinal in
                 viewModel.toggleSongExpansion(eraName: eraName, ordinal: ordinal)
             },
             onPlay: { version, row in play(version, from: row, in: rows) },
@@ -82,13 +88,29 @@ extension MacArtistView {
             onSelect: { row in
                 uiState.selectedSong = row?.payload(artistName: artist.name, artistSlug: artist.slug)
             },
-            onRowAppear: viewModel.content.page == .recents ? { viewModel.recentAppeared(at: $0) } : nil,
+            onRowAppear: page == .recents ? { viewModel.recentAppeared(at: $0) } : nil,
             header: { pageHeader }
         )
         .id(listID)
         .onChange(of: listID) { _, _ in uiState.selectedSong = nil }
         .frame(maxWidth: Metrics.contentMaxWidth)
         .frame(maxWidth: .infinity)
+    }
+
+    private var listedVersions: [SongVersion] {
+        let content = viewModel.content
+        switch content.page {
+        case .entries: return []
+        case .groups, .songResults: return content.searchResults.map(\.version)
+        case .recents: return content.recentResults.map(\.version)
+        case .eras:
+            guard let openEra else { return content.eras.flatMap(\.allSongs).compactMap(\.bestPlayableVersion) }
+            return viewModel.filteredEra(named: openEra)?.allSongs.flatMap(\.versions) ?? []
+        }
+    }
+
+    private var mixesEras: Bool {
+        openEra == nil && (viewModel.content.page != .eras || viewModel.content.state.sort != nil)
     }
 
     @ViewBuilder

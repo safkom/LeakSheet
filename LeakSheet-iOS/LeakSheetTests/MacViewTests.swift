@@ -25,6 +25,29 @@ struct MacViewTests: FilterPipelineFixture {
         return MiniPlayerBar().environment(PlayerViewModel(engine: engine))
     }
 
+    private var credited: SongVersion {
+        SongVersion(
+            name: String(repeating: "Long Working Title ", count: 4), versionTag: "V2", featuring: "Ada Brooks",
+            producers: "Sol Kestrel, Nine Lamps", collaboration: "Ivo & Lark", refs: "Mara Okoro",
+            director: "Juno Static", engineer: "Wren Halloway", creditedArtists: "Milo Tran", trackLength: "3:12",
+            fileDate: "Oct 14, 2027", availableLength: "OG File", quality: "CD Quality",
+            links: ["https://pillows.su/f/abc123"]
+        )
+    }
+
+    private func songRow(columns: [MacSongColumn], marked: Bool) -> some View {
+        let selection = MacListSelection()
+        selection.id = marked ? "row" : nil
+        return MacSongRow(
+            song: song("Long Working Title", versions: [credited, credited]), version: credited,
+            artistName: "Test Artist", artistSlug: "test-artist", sourceUrl: nil,
+            eraName: "Orchard Road Sessions with the Ensemble", eraArt: nil,
+            columns: columns, arrow: .closed, selection: selection, rowID: "row", onShowDescription: { _ in }
+        )
+        .environment(PlayerViewModel(engine: AudioEngine()))
+        .environment(FavouritesManager.shared)
+    }
+
     @Test func `a sheet opens at a size that shows its content and fits the window`() throws {
         let stats = try JSONDecoder().decode(TrackerStats.self, from: Data(#"{"lossless": 3, "full": 9}"#.utf8))
         let blank = try #require(URL(string: "about:blank"))
@@ -94,7 +117,7 @@ struct MacViewTests: FilterPipelineFixture {
             song("Song \(index)", versions: [version("Song \(index)", leakDate: "01/15/2024")])
         }
         let artist = tracker([era("Era A", songs: songs)])
-        let model = await ArtistViewModel.make(artist: artist, openingOn: .recent)
+        let model = await ArtistViewModel.make(artist: artist, openingOn: .recent, filtersStayInEra: true)
         let window = NSWindow(contentViewController: NSHostingController(
             rootView: MacArtistView(artist: artist, viewModel: model)
                 .environment(PlayerViewModel(engine: AudioEngine()))
@@ -124,6 +147,46 @@ struct MacViewTests: FilterPipelineFixture {
     ] as [(FilterState, String?)])
     func `an era without a match says which filter is empty`(state: FilterState, title: String?) {
         #expect(MacArtistView.emptyTitle(for: state, era: "Paper Lanterns") == title)
+    }
+
+    @Test(arguments: [
+        (886, [.quality, .credits, .era, .length, .leaked]), (885, [.quality, .era, .length, .leaked]),
+        (685, [.quality, .length, .leaked]), (545, [.length, .leaked]), (375, [.length])
+    ] as [(CGFloat, [MacSongColumn])])
+    func `columns drop in a fixed order when space runs out`(width: CGFloat, shown: [MacSongColumn]) {
+        #expect(MacSongColumn.fitting(MacSongColumn.allCases, in: width) == shown)
+    }
+
+    @Test func `a column without any value hides`() {
+        let bare = [version("A", length: "?:??"), version("B", leakDate: "N/A")]
+        #expect(MacSongColumn.filled(in: bare, mixesEras: false) == [.quality])
+        #expect(MacSongColumn.filled(in: bare, mixesEras: true) == [.quality, .era])
+        let full = bare + [version("C", length: "3:12"), version("D", fileDate: "2027"), credited]
+        #expect(MacSongColumn.filled(in: full, mixesEras: true) == MacSongColumn.allCases)
+    }
+
+    @Test(arguments: [270, 576, 916] as [CGFloat])
+    func `a song row never widens its column`(width: CGFloat) {
+        let row = songRow(columns: MacSongColumn.fitting(MacSongColumn.allCases, in: width), marked: true)
+        let size = NSHostingController(rootView: row).sizeThatFits(in: CGSize(width: width, height: 200))
+        #expect(size.width <= width)
+        #expect(size.height <= 32, "one line per song")
+    }
+
+    @Test func `a song row keeps its height when its buttons show`() {
+        #expect(size(songRow(columns: [.length], marked: true)).height
+            == size(songRow(columns: [.length], marked: false)).height)
+    }
+
+    @Test func `an arrow in the column titles tells the direction`() {
+        let spoken = SongSort.Key.allCases.flatMap { key in
+            [false, true].map { SongSort(key: key, isReversed: $0).spoken }
+        }
+        #expect(spoken == [
+            "A to Z", "Z to A", "longest first", "shortest first", "newest first", "oldest first"
+        ])
+        #expect(SongSort(key: .title).pointsUp)
+        #expect(!SongSort.newest.pointsUp)
     }
 
     @Test func `a measured load shows a bar`() {
