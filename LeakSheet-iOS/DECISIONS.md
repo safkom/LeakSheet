@@ -1417,6 +1417,10 @@ seconds on GitHub's runner, longer than the player's own 15 second limit. It wai
 the tests. Playback tests use `AudioFixture.engine()`, never `AudioEngine.shared`: the shared one asks the
 live API about each file, and its "deleted" answer emptied the player in the next test.
 
+`AudioFixture.waitUntil` waits up to 30 seconds. It returns as soon as its condition holds, so only a failing
+test takes longer. With 8 seconds a song that started late on an overloaded runner failed the test, although
+the player's own limit is 15 seconds. The time limit of one minute still ends a test that hangs.
+
 ## SongFilter.swift::remembered — what the app remembers about filters
 
 Only the four chips are stored. Worst Of, Grails & Wanted and Hide Snippets are for one visit:

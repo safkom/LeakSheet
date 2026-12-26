@@ -47,7 +47,7 @@ struct AudioFixture {
         )
     }
 
-    static func waitUntil(_ limit: Duration = .seconds(8), _ condition: () -> Bool) async -> Bool {
+    static func waitUntil(_ limit: Duration = .seconds(30), _ condition: () -> Bool) async -> Bool {
         let start = ContinuousClock.now
         while !condition() {
             if start.duration(to: .now) > limit { return false }
