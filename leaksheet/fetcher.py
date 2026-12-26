@@ -422,7 +422,7 @@ _TAB_QUALIFIER_RE = re.compile(r"[\(\[][^()\[\]]*[\)\]]\s*$")
 _SLASH_SPACING_RE = re.compile(r"(?<!\s)\s*/\s*")  # NOSONAR(S8786)
 
 
-_MAINTAINED_BY_RE = re.compile(r"(?<!\s)\s+-\s+Maintained\s+by\b.*", re.IGNORECASE | re.DOTALL)
+_MAINTAINED_BY_RE = re.compile(r"(?<!\s)\s+-\s+Maintained\s+by\b.*", re.IGNORECASE | re.DOTALL)  # NOSONAR(S8786)
 _MAX_TITLE_CHARS = 300
 
 
