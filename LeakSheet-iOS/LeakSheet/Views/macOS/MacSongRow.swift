@@ -52,7 +52,7 @@ struct MacSongRow: View {
                 .frame(width: MacSongColumn.iconWidth, height: Metrics.hitTarget)
             titleCell
             ForEach(columns, id: \.self) { column in
-                cell(column)
+                HStack(spacing: 0) { cell(column) }
                     .frame(width: column.width, alignment: column.alignment)
             }
         }

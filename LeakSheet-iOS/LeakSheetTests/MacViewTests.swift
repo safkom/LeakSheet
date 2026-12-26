@@ -35,11 +35,14 @@ struct MacViewTests: FilterPipelineFixture {
         )
     }
 
-    private func songRow(columns: [MacSongColumn], marked: Bool) -> some View {
+    private func songRow(
+        _ version: SongVersion? = nil, columns: [MacSongColumn], marked: Bool = false
+    ) -> some View {
+        let version = version ?? credited
         let selection = MacListSelection()
         selection.id = marked ? "row" : nil
         return MacSongRow(
-            song: song("Long Working Title", versions: [credited, credited]), version: credited,
+            song: song("Long Working Title", versions: [version, version]), version: version,
             artistName: "Test Artist", artistSlug: "test-artist", sourceUrl: nil,
             eraName: "Orchard Road Sessions with the Ensemble", eraArt: nil,
             columns: columns, arrow: .closed, selection: selection, rowID: "row", onShowDescription: { _ in }
@@ -176,6 +179,12 @@ struct MacViewTests: FilterPipelineFixture {
     @Test func `a song row keeps its height when its buttons show`() {
         #expect(size(songRow(columns: [.length], marked: true)).height
             == size(songRow(columns: [.length], marked: false)).height)
+    }
+
+    @Test func `a song without a value keeps the place of that column`() {
+        let bare = SongVersion(name: credited.name, versionTag: credited.versionTag)
+        let columns = MacSongColumn.allCases
+        #expect(size(songRow(bare, columns: columns)).width == size(songRow(columns: columns)).width)
     }
 
     @Test func `an arrow in the column titles tells the direction`() {

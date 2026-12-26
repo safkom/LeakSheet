@@ -73,11 +73,16 @@ struct MacSongList<Header: View>: View {
                     MacColumnTitles(
                         columns: shownColumns, sort: sort, hasArrows: onToggleExpansion != nil, onSort: onSort
                     )
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     .selectionDisabled()
                 }
 
                 ForEach(rows.enumerated(), id: \.element.id) { index, row in
-                    rowView(row, columns: shownColumns)
+                    HStack(spacing: 0) { rowView(row, columns: shownColumns) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .listRowSeparator(row.isSelectable ? .automatic : .hidden)
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                        .selectionDisabled(!row.isSelectable)
                         .onAppear { onRowAppear?(index) }
                         .listRowBackground(MacSelectionFill(selected: selected, id: row.id))
                         .modifier(MacSelectedTrait(selected: selected, id: row.id))
@@ -124,12 +129,9 @@ struct MacSongList<Header: View>: View {
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)
                 .padding(.top, 10)
-                .selectionDisabled()
 
         case .eraHeader(let era, let songCount):
             MacEraHeaderRow(era: era, songCount: songCount)
-                .listRowSeparator(.hidden)
-                .selectionDisabled()
 
         case .song(let song, let version, let eraName, let eraArt, let ordinal):
             MacSongRow(
@@ -163,8 +165,6 @@ struct MacSongList<Header: View>: View {
         case .groupHeading(let group):
             SearchGroupHeading(group: group) { onChoose(group) }
                 .padding(.top, 6)
-                .listRowSeparator(.hidden)
-                .selectionDisabled()
 
         case .match(let match, _, let eraArt):
             matchRow(match.item, eraArt: eraArt, in: row, columns: columns)

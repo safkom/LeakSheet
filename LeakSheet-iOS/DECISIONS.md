@@ -449,9 +449,11 @@ overlay and clipped, bounds it.
 
 ## MacArtistView.swift::flat-modes — badge filters skip the grid
 
-A badge filter leaves a few songs per era, so a grid would cost a click for each handful.
-Song results, the badge filters and recents render one flat cross-era list instead, and a
-search over several sections renders their groups in that same list. Content
+An open era stays open under every filter, Recent included, and the list shows its songs only.
+Without an open era a badge filter leaves a few songs per era, so a grid would cost a click for
+each handful: song results, the badge filters and Recent render one flat cross-era list, and a
+search over several sections renders their groups in that same list. The page reads the landed
+`content.state`, not the toggles, so it changes once, when the filtered list is there. Content
 tabs carry `MiscEntry` values rather than songs, so they still render through the
 shared `MiscListView` accordion.
 
@@ -943,8 +945,9 @@ on an indicator-less strip, so chips past the fold would be invisible. The secti
 is one `Label` with the chevron inside its text: a separate image becomes a second menu button
 for VoiceOver. The header sits inside the scrolling list so it does not take the top part of
 a short window. The era-playback hook is keyed on the view model's identity, not the slug, since
-⌘R replaces the parsed tracker in place under the same slug. The open era reads
-`viewModel.expandedEra` directly: a second copy desyncs when turning off a badge filter clears it.
+⌘R replaces the parsed tracker in place under the same slug. The era header reads the tracker
+(`artist.eras`, `eraStatsByName`), not the filtered eras: a filter that leaves nothing in the era
+would take its cover, name and text away.
 `MacArtistView+Content` re-ids the list per page and era so selection starts fresh, and clears
 `selectedSong` itself because the new list starts unselected without reporting it.
 
@@ -999,7 +1002,7 @@ view is showing leaves the detail column pointed at a slug with no source URL.
 Double-click is read from `NSApp.currentEvent.clickCount`: a `count: 2` gesture delays every
 single click by the double-click interval. `clickCount` can be 2 on non-mouse events (a VoiceOver
 press after arrowing), so only mouse-down and mouse-up events count. A multi-version song
-expands on one click; the tap gesture takes the click from the `List`, so it sets the selection
+expands on one click, and its arrow and ←/→ read the same `isOpen`, not the row that follows; the tap gesture takes the click from the `List`, so it sets the selection
 itself. A `.song` row id includes the version id, because two versions of one song can both
 match a search.
 
@@ -1007,11 +1010,13 @@ match a search.
 
 The title is plain `.primary`, never the accent: SwiftUI inverts a primary label on a selected
 row, while an accent title on the accent selection is blue on blue. `backgroundProminence` does
-not reach that read, so the speaker glyph marks the playing row. The trailing controls hide with
-`opacity`, not `if`: removing the buttons changes the row height and makes the list twitch as
-the pointer crosses it. Hidden controls are also `disabled` and `accessibilityHidden`, so they
-stay out of the key-view loop and VoiceOver; the context menu and Return keep every action
-reachable. A collapsed multi-version row badges `bestPlayableVersion`, the version a play would
+not reach that read, so the speaker glyph marks the playing row. Play and ⋯ exist only on the
+row under the pointer and on the selected row, so the title gets their space on all others. The
+title cell has a fixed minimum height, so the row does not grow when they come. `MacRowButtons`
+reads the selection itself: read in the row, it would redraw every visible row on each arrow key.
+The context menu and Return keep every action reachable without a pointer. Each column cell sits
+in an `HStack`, because a cell without a value would otherwise vanish and pull the later columns
+to the left. A collapsed multi-version row badges `bestPlayableVersion`, the version a play would
 reach, not `versions.first`. The also-known-as title is `.secondary`: `.tertiary` falls under
 2:1 contrast on the light background.
 
@@ -1482,3 +1487,57 @@ second failure moves the file aside, so new plays and favourites can be saved.
 
 An aspect-fill image reports its own width, so a wide screenshot made the whole song sheet wider than
 the screen. A clear frame sets the size and the picture fills it as an overlay.
+
+## MacSongList.swift::row-container — one container per row
+
+Every row sits in one `HStack`, and the separator and selection rules stand outside it. `List`
+can only jump to a row when each `ForEach` element is exactly one view; with a bare `switch` it
+walks the rows from the top for every row that moved. In an era of 650 songs a sort blocked the
+main thread for 950 ms without the container and for 150 ms with it (debug build, M3 Pro).
+Opening that era went from 577 to 202 ms, opening one song in it from 450 to 100 ms.
+
+## MacSongList.swift::width-steps — the width is stored in steps
+
+The columns depend on the width and on the list, so the view keeps the width and works them out.
+It rounds down to 10 points: the exact width would redraw every visible row on each frame of a
+resize.
+
+## MacSongColumns.swift::drop-order — which column goes first
+
+Credits go first, then Era, Quality and Leaked; Title and Length always stay. The widths are
+fixed, so the values stay in one line down the list and a row never measures its neighbours. A
+column without any value in the list hides, and Era shows only where the list mixes eras and has
+no era headings.
+
+## SongSort.swift::order — how songs sort
+
+A song that stands for several versions sorts by the version its row shows. Songs without a value
+stay at the end in both directions: turning a list round should not put the blanks on top. Ties
+keep the order of the list before the sort, which is the tracker's. The first click sorts the way
+people look for something (A to Z, longest, newest), the second turns it round, and the third
+brings the tracker's order back, as another list or era does. Recent has no tracker order to
+show, so there the third click brings its newest-first order. The date is the leak
+date, else the file date, else the preview date, and only one that can be read; the row shows the
+same date that the sort uses.
+
+## FilterTypes.swift::sort-in-state — the sort is part of the filter state
+
+`FilterState` carries the sort and the open era, so one background pass returns lists in their
+final order, and Recent's pages, Next and Up Next read that order. A sort in the view would sort
+only the rows that are loaded and would leave playback in the tracker's order. `FilteredEra.order`
+holds positions in `allSongs` instead of a sorted copy: the position is part of a row's id and of
+the key of an open song, so sorting must not change it. A sorted era has no section headings.
+
+## ArtistViewModel.swift::filtersStayInEra — the Mac keeps the era, the iPhone does not
+
+The Mac shows an era on a page of its own, where a filter that closes the page looks like a
+mistake. The iPhone shows all eras in one list and opens them in place, so its filters go across
+all eras, as before. The Mac also gets Recent's newest-first order as a real sort, by the date
+each row shows; the iPhone keeps the order of the leak dates.
+
+## FilterPipeline+Helpers.swift::parseLeakDate-cache — each text is read once
+
+A tracker repeats its dates: 6,670 dated versions of the largest one hold far fewer texts, and
+reading them took 1.9 s. The fixed formats come first when the text has no line break, and each
+distinct text is read once per launch, which takes 0.12 s. The cache grows with the distinct
+dates of the trackers opened since launch (about 22,000 in all saved trackers together).
