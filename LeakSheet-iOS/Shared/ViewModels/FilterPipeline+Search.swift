@@ -33,6 +33,12 @@ extension ArtistViewModel {
            let open = content.searchGroups.firstIndex(where: { $0.section == .tab(tabKey) }) {
             content.searchGroups.insert(content.searchGroups.remove(at: open), at: 0)
         }
+        if let sort = state.sort, content.page == .songResults {
+            let results = content.searchResults
+            content.searchResults = sort
+                .order(of: results, title: { $0.song.title(standingFor: $0.version) }, version: \.version)
+                .map { results[$0] }
+        }
         guard case .entries(let tabKey) = content.page else { return content }
         return content.listing(matches[tabKey] ?? [], eraOrder: artist.eras.map(\.name))
     }

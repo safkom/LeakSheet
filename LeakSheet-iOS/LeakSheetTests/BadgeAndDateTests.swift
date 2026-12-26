@@ -13,6 +13,12 @@ struct LeakDateParsingTests {
         #expect(b - a == 86_400)
     }
 
+    @Test func `a year on the second line is not read, the first time or later`() {
+        for _ in 0..<2 {
+            #expect(ArtistViewModel.parseLeakDate("Aug 21,\n2025") == 0)
+        }
+    }
+
     @Test func fullMonthDayParses() {
         #expect(ArtistViewModel.parseLeakDate("March 20, 2023") ==
                 ArtistViewModel.parseLeakDate("Mar 20, 2023"))

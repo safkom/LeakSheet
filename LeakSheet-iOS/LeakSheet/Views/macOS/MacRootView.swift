@@ -216,9 +216,11 @@ struct MacRootView: View {
         let refreshed = forceRefresh ? uiState.tracker(artist.slug)?.viewModel : nil
         let viewModel = await loader.preparing {
             guard let refreshed else {
-                return await ArtistViewModel.make(artist: artist, openingOn: .remembered())
+                return await ArtistViewModel.make(
+                    artist: artist, openingOn: .remembered(), filtersStayInEra: true
+                )
             }
-            let fresh = await ArtistViewModel.make(artist: artist)
+            let fresh = await ArtistViewModel.make(artist: artist, filtersStayInEra: true)
             await fresh.adoptUserState(from: refreshed)
             return fresh
         }

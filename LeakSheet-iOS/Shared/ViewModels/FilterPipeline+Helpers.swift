@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 extension ArtistViewModel {
     // MARK: - Stats
@@ -190,7 +191,17 @@ extension ArtistViewModel {
         return text
     }
 
+    private nonisolated static let readDates = Mutex<[String: TimeInterval]>([:])
+
     nonisolated static func parseLeakDate(_ raw: String) -> TimeInterval {
+        if let known = readDates.withLock({ $0[raw] }) { return known }
+        let isOneLine = !raw.contains(where: \.isNewline)
+        let time = (isOneLine ? exactDate(raw) : nil) ?? looseDate(raw)
+        readDates.withLock { $0[raw] = time }
+        return time
+    }
+
+    private nonisolated static func looseDate(_ raw: String) -> TimeInterval {
         let dateStr = leadingDate(raw)
         if let time = exactDate(dateStr) { return time }
         let normalized = normalizedDate(dateStr)

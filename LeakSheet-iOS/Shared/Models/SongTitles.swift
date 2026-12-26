@@ -5,6 +5,8 @@ nonisolated extension Song {
         versions.count == 1 && allVersions.count > 1 ? versions.first : nil
     }
 
+    var listedTitle: String { title(standingFor: onlyShownVersion) }
+
     func title(standingFor version: SongVersion?) -> String {
         version?.name ?? baseName
     }

@@ -14,6 +14,18 @@ extension ArtistViewModel {
         guard expandedEra != name else { return }
         expandedEra = name
         rebuildEraRows()
+        applyFilters()
+    }
+
+    func sort(by key: SongSort.Key) {
+        songSort = SongSort.afterClick(on: key, showing: currentFilterState.sort)
+        applyFilters()
+    }
+
+    private func closeEra() {
+        guard !filtersStayInEra || expandedEra == nil else { return }
+        expandedEra = nil
+        songSort = nil
     }
 
     func eraChoices() async -> [FilteredEra] {
@@ -60,27 +72,27 @@ extension ArtistViewModel {
     func toggleBestOf() {
         bestOf.toggle()
         if bestOf { worstOf = false; grails = false }
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
     func toggleWorstOf() {
         worstOf.toggle()
         if worstOf { bestOf = false; grails = false }
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
     func toggleGrails() {
         grails.toggle()
         if grails { bestOf = false; worstOf = false }
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
     func toggleRecents() {
         recents.toggle()
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
@@ -118,7 +130,15 @@ extension ArtistViewModel {
                 rows.append(.divider(eraName: eraName))
                 let startCount = rows.count
                 var ordinal = 0
-                if filtered.sections.isEmpty {
+                if let order = filtered.order {
+                    let songs = filtered.allSongs
+                    for position in order {
+                        ordinal = position
+                        appendSongRows(
+                            &rows, songs: [songs[position]], eraName: eraName, eraArt: eraArt, ordinal: &ordinal
+                        )
+                    }
+                } else if filtered.sections.isEmpty {
                     appendSongRows(&rows, songs: filtered.songs, eraName: eraName, eraArt: eraArt, ordinal: &ordinal)
                 } else {
                     var previousGroup: String?

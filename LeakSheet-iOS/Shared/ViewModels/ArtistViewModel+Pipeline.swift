@@ -7,11 +7,14 @@ extension ArtistViewModel {
 
     static let coldStartArtCount = 8
 
-    static func make(artist: Artist, openingOn filter: SongFilter = .all) async -> ArtistViewModel {
+    static func make(
+        artist: Artist, openingOn filter: SongFilter = .all, filtersStayInEra: Bool = false
+    ) async -> ArtistViewModel {
         let precomputed = await Task.detached(priority: .userInitiated) {
             Precomputed(artist: artist)
         }.value
         let viewModel = ArtistViewModel(artist: artist, precomputed: precomputed)
+        viewModel.filtersStayInEra = filtersStayInEra
         await viewModel.open(on: filter)
         await viewModel.warmEraArt(limit: coldStartArtCount)
         return viewModel
@@ -121,6 +124,8 @@ extension ArtistViewModel {
         let bestOf = self.bestOf && !isSearching
         let recents = self.recents && !isSearching
         #endif
+        let listsSongs = !isSearching && selectedTabKey == nil
+        let sort = songSort ?? (filtersStayInEra && listsSongs && recents ? .newest : nil)
         return FilterState(
             query: debouncedQuery.lowercased(),
             bestOf: bestOf,
@@ -130,7 +135,9 @@ extension ArtistViewModel {
             noSnippets: noSnippets,
             tabKey: selectedTabKey,
             narrowed: isSearching ? narrowed : nil,
-            stemsLast: isSearching && Self.putsStemsLast
+            stemsLast: isSearching && Self.putsStemsLast,
+            era: listsSongs && sort != nil ? expandedEra : nil,
+            sort: sort
         )
     }
 
@@ -145,10 +152,13 @@ extension ArtistViewModel {
         searchQuery = old.searchQuery
         narrowed = old.narrowed.flatMap { section in sections.contains { $0.section == section } ? section : nil }
         colorScheme = old.colorScheme
+        let eraNames = Set(artist.eras.map(\.name))
+        let openEra = old.expandedEra.flatMap { eraNames.contains($0) ? $0 : nil }
+        expandedEra = openEra
+        songSort = openEra == old.expandedEra ? old.songSort : nil
         applyFilters()
         await filterTask?.value
-        let eraNames = Set(artist.eras.map(\.name))
-        expandedEra = old.expandedEra.flatMap { eraNames.contains($0) ? $0 : nil }
+        expandedEra = openEra
         expandedSongs = old.expandedSongs.filter { key in
             eraNames.contains { key.hasPrefix($0 + "::") }
         }
@@ -186,6 +196,7 @@ extension ArtistViewModel {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 guard self.currentFilterState == state else { return }
+                let isOnlySorted = result.state.unsorted == self.content.state.unsorted
                 self.content = result
                 self.isFiltering = false
                 if contexts != nil || self.eraPlaybackIsFiltered {
@@ -193,7 +204,7 @@ extension ArtistViewModel {
                     self.eraPlaybackIsFiltered = contexts != nil
                     self.eraPlaybackRevision += 1
                 }
-                self.expandedSongs.removeAll()
+                if !isOnlySorted { self.expandedSongs.removeAll() }
                 self.resetRecentsWindow()
                 self.openOnlyMatchingEra()
                 self.rebuildEraRows()
@@ -202,7 +213,7 @@ extension ArtistViewModel {
     }
 
     private func openOnlyMatchingEra() {
-        guard expandedEra == nil, isBadgeFilterActive, content.eras.count == 1 else { return }
+        guard !filtersStayInEra, expandedEra == nil, isBadgeFilterActive, content.eras.count == 1 else { return }
         expandedEra = content.eras.first?.era.name
     }
 
