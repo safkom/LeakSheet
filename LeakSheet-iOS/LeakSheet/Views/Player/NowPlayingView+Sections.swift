@@ -3,61 +3,6 @@ import SwiftUI
 
 extension NowPlayingView {
     @ViewBuilder
-    var trackInfo: some View {
-        VStack(spacing: 4) {
-            Text("\(player.currentTrack?.name ?? "Not Playing")\(versionTag)")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-
-            Text(player.eraName.isEmpty ? player.artistName : "\(player.artistName) — \(player.eraName)")
-                .font(.subheadline)
-                .foregroundStyle(.primary.opacity(0.75))
-                .lineLimit(1)
-
-            qualityRow
-
-            if !player.error.isEmpty {
-                Text(player.error)
-                    .font(.caption)
-                    .foregroundStyle(Color.lsError)
-                    .multilineTextAlignment(.center)
-                if player.currentTrack != nil {
-                    Button("Try Again") { player.retryCurrent() }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.glass)
-                }
-            }
-        }
-        .padding(.horizontal, 24)
-    }
-
-    private var versionTag: Text {
-        guard let tag = player.currentTrack?.versionTag else { return Text(verbatim: "") }
-        return Text(verbatim: " [\(tag)]").foregroundStyle(.primary.opacity(0.75))
-    }
-
-    @ViewBuilder
-    private var qualityRow: some View {
-        if let track = player.currentTrack {
-            HStack(spacing: 4) {
-                BadgeRowView(version: track)
-                if let format = player.streamFormat?.badge(for: track.id) {
-                    Text(format)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.primary.opacity(0.75))
-                        .lineLimit(1)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .overlay { Capsule().stroke(Color.lsBorder, lineWidth: 1) }
-                        .accessibilityLabel("Audio format: \(format)")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
     var progressBar: some View {
         VStack(spacing: 4) {
             ScrubberSlider(tint: readableAccent ?? Color.lsAccent)
@@ -146,21 +91,10 @@ extension NowPlayingView {
             .buttonStyle(.glass)
             .accessibilityLabel("Queue")
 
-            if let track = player.currentTrack {
-                let isFav = favourites.isFavouritedByVersion(
-                    track,
-                    artistSlug: player.artistSlug,
-                    eraName: player.eraName
-                )
+            if player.currentTrack != nil {
+                let isFav = favourites.isFavourite(playingIn: player)
                 Button {
-                    favourites.toggleFromVersion(
-                        version: track,
-                        artistSlug: player.artistSlug,
-                        artistName: player.artistName,
-                        sourceUrl: nil,
-                        eraName: player.eraName,
-                        eraArt: player.artUrl.isEmpty ? nil : player.artUrl
-                    )
+                    favourites.toggleFavourite(playingIn: player)
                     Haptics.light()
                 } label: {
                     Image(systemName: isFav ? "heart.fill" : "heart")
@@ -173,15 +107,7 @@ extension NowPlayingView {
             }
 
             Button {
-                if let track = player.currentTrack {
-                    showDescription = DescriptionSheet.Payload(
-                        song: nil, version: track,
-                        artistName: player.artistName,
-                        artistSlug: player.artistSlug,
-                        eraName: player.eraName,
-                        eraArt: player.artUrl.isEmpty ? nil : player.artUrl
-                    )
-                }
+                showDescription = player.detailPayload
             } label: {
                 Image(systemName: "info.circle")
                     .font(.body)
@@ -197,41 +123,20 @@ extension NowPlayingView {
     var overflowMenu: some ToolbarContent {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        if let track = player.currentTrack {
+                        if player.currentTrack != nil {
+                            let isFav = favourites.isFavourite(playingIn: player)
                             Button {
-                                player.addToQueue(
-                                    track,
-                                    artistName: player.artistName,
-                                    eraName: player.eraName,
-                                    artUrl: player.artUrl,
-                                    artistSlug: player.artistSlug
-                                )
+                                player.queueCurrentTrack()
                                 Haptics.light()
                             } label: {
                                 Label("Add to Queue", systemImage: "text.append")
                             }
                             Button {
-                                favourites.toggleFromVersion(
-                                    version: track,
-                                    artistSlug: player.artistSlug,
-                                    artistName: player.artistName,
-                                    sourceUrl: nil,
-                                    eraName: player.eraName,
-                                    eraArt: player.artUrl.isEmpty ? nil : player.artUrl
-                                )
+                                favourites.toggleFavourite(playingIn: player)
                                 Haptics.light()
                             } label: {
                                 Label(
-                                    favourites.isFavouritedByVersion(
-                                        track,
-                                        artistSlug: player.artistSlug,
-                                        eraName: player.eraName
-                                    ) ? "Unfavourite" : "Favourite",
-                                    systemImage: favourites.isFavouritedByVersion(
-                                        track,
-                                        artistSlug: player.artistSlug,
-                                        eraName: player.eraName
-                                    ) ? "heart.fill" : "heart"
+                                    isFav ? "Unfavourite" : "Favourite", systemImage: isFav ? "heart.fill" : "heart"
                                 )
                             }
                         }

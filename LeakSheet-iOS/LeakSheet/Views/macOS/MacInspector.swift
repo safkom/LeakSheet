@@ -49,7 +49,7 @@ struct MacInspector: View {
                         )
                     }
                 case .playing:
-                    QueueSheet(embedded: true)
+                    MacPlayingTab()
                 }
             }
             .frame(maxHeight: .infinity)

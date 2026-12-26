@@ -128,7 +128,8 @@ struct MacPanelTests: FilterPipelineFixture {
         let host = MacClickHost(
             TabEntryRow(
                 entry: entry, entries: [entry], artistName: "Test Artist", artistSlug: "a", eraArt: { _ in nil },
-                onShowDescription: { _ in opened += 1 }, onOpenLink: { _ in }, onMark: { marked.append($0.version.name) }
+                onShowDescription: { _ in opened += 1 }, onOpenLink: { _ in },
+                onMark: { marked.append($0.version.name) }
             )
             .environment(player)
             .environment(FavouritesManager.shared),
@@ -144,6 +145,69 @@ struct MacPanelTests: FilterPipelineFixture {
         try await host.click(at: CGPoint(x: 200, y: 30), count: 2)
         #expect(player.currentTrack?.name == "Paper Moon")
         #expect(opened == 0)
+    }
+
+    // MARK: - Playing tab
+
+    private func playing(_ name: String, tag: String? = nil) -> AudioEngine {
+        let engine = AudioEngine(inspector: FileInspector { _ in nil }, playbackURL: { _ in nil })
+        engine.playTrack(
+            version(name, tag: tag), artistName: "Test Artist", eraName: "The Long Winter", artistSlug: "a"
+        )
+        return engine
+    }
+
+    private func tab(_ engine: AudioEngine) -> some View {
+        MacPlayingTab().environment(PlayerViewModel(engine: engine)).environment(FavouritesManager.shared)
+    }
+
+    @Test(arguments: [
+        (CGSize(width: 340, height: 600), 200), (CGSize(width: 280, height: 900), 256), (CGSize.zero, 0)
+    ] as [(CGSize, CGFloat)])
+    func `the cover leaves room for the queue`(panel: CGSize, side: CGFloat) {
+        #expect(MacPlayingTab.coverSide(in: panel) == side)
+    }
+
+    @Test func `the tab fits the narrowest panel`() {
+        let engine = playing(String(repeating: "Long Working ", count: 5), tag: "V12")
+        let host = NSHostingController(rootView: tab(engine))
+        #expect(host.sizeThatFits(in: CGSize(width: 280, height: 560)).width <= 280)
+    }
+
+    @Test func `the tab says when nothing plays`() {
+        let engine = AudioEngine()
+        let player = PlayerViewModel(engine: engine)
+        #expect(MacPlayingTab.isEmpty(player))
+        player.addToQueue(version("Paper Moon"), artistName: "", eraName: "", artUrl: "")
+        #expect(!MacPlayingTab.isEmpty(player))
+        #expect(!MacPlayingTab.isEmpty(PlayerViewModel(engine: playing("Paper Moon"))))
+    }
+
+    @Test func `the playing song opens its own details`() {
+        #expect(PlayerViewModel(engine: AudioEngine()).detailPayload == nil)
+        let payload = PlayerViewModel(engine: playing("Paper Moon", tag: "V2")).detailPayload
+        #expect(payload?.version.versionTag == "V2")
+        #expect(payload?.artistSlug == "a")
+        #expect(payload?.eraName == "The Long Winter")
+        #expect(payload?.eraArt == nil)
+    }
+
+    @Test func `a double-click jumps to a song further down and keeps the own queue`() async throws {
+        let engine = AudioEngine(inspector: FileInspector { _ in nil }, playbackURL: { _ in nil })
+        let player = PlayerViewModel(engine: engine)
+        player.playInList(["a", "b", "c", "d"].map { name in
+            PlaybackListItem(version: version(name), artistName: "", eraName: "", artUrl: "", artistSlug: "")
+        }, startAt: 0)
+        player.addToQueue(version("Q"), artistName: "", eraName: "", artUrl: "")
+        let host = MacClickHost(QueueList().environment(player), size: CGSize(width: 300, height: 400))
+        defer { host.close() }
+        let rowOfC = try #require(host.center(ofRow: 4))
+        try await host.click(at: rowOfC, count: 1)
+        #expect(player.currentTrack?.name == "a")
+        try await host.click(at: rowOfC, count: 2)
+        #expect(player.currentTrack?.name == "c")
+        #expect(player.queue.map(\.version.name) == ["Q"])
+        #expect(player.upNext.map(\.version.name) == ["d"])
     }
 }
 #endif

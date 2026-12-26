@@ -20,6 +20,14 @@ struct MacClickHost {
         window.layoutIfNeeded()
     }
 
+    func center(ofRow row: Int) -> CGPoint? {
+        guard let table = window.contentView?.firstDescendant(of: NSTableView.self), row < table.numberOfRows else {
+            return nil
+        }
+        let frame = table.convert(table.rect(ofRow: row), to: nil)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
     func click(at point: CGPoint, count: Int) async throws {
         for press in 1...count {
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {

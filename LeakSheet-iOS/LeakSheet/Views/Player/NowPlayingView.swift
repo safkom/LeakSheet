@@ -77,7 +77,8 @@ struct NowPlayingView: View {
                 artworkView
                     .shadow(color: (accentColor ?? .black).opacity(0.4), radius: 20, y: 10)
 
-                trackInfo
+                PlayingTrackInfo()
+                    .padding(.horizontal, 24)
                 progressBar
                 transportControls
                 secondaryControls

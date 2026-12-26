@@ -15,6 +15,22 @@ final class PlayerViewModel {
     var artistSlug: String { engine.artistSlug }
     var eraName: String { engine.eraName }
 
+    var detailPayload: SongDetailPayload? {
+        currentTrack.map {
+            SongDetailPayload(
+                song: nil, version: $0, artistName: artistName, artistSlug: artistSlug,
+                eraName: eraName, eraArt: artUrl.isEmpty ? nil : artUrl
+            )
+        }
+    }
+
+    func queueCurrentTrack() {
+        guard let currentTrack else { return }
+        addToQueue(
+            currentTrack, artistName: artistName, eraName: eraName, artUrl: artUrl, artistSlug: artistSlug
+        )
+    }
+
     func isNowPlaying(_ version: SongVersion?, inEra era: String) -> Bool {
         guard let version, let current = currentTrack else { return false }
         guard current.name == version.name,

@@ -221,7 +221,7 @@ struct MacViewTests: FilterPipelineFixture {
     }
 }
 
-private extension NSView {
+extension NSView {
     func firstDescendant<View: NSView>(of type: View.Type) -> View? {
         for child in subviews {
             if let match = child as? View ?? child.firstDescendant(of: type) { return match }
