@@ -314,6 +314,7 @@ struct CreditPageSheet: View {
                     }
                 }
         }
+        .macSheetSize()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }

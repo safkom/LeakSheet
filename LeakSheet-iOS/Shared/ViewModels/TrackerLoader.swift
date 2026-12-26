@@ -4,7 +4,11 @@ import SwiftUI
 @Observable
 final class TrackerLoader {
     var url: String = "" {
-        didSet { if url != oldValue, error != nil { error = nil } }
+        didSet {
+            guard url != oldValue else { return }
+            if error != nil { error = nil }
+            errors = [:]
+        }
     }
     private(set) var loading = false
     private(set) var loadingURL: String?
@@ -17,7 +21,28 @@ final class TrackerLoader {
             AccessibilityNotification.Announcement(error).post()
         }
     }
+    private var errors: [String: String] = [:]
     private(set) var staleNotice: String?
+
+    func error(for url: String?) -> String? { url.flatMap { errors[$0] } }
+
+    func start(_ urlString: String) {
+        withAnimation {
+            error = nil
+            errors[urlString] = nil
+        }
+        staleNotice = nil
+        loading = true
+        loadingURL = urlString
+        loadPhase = nil
+    }
+
+    func fail(_ message: String) {
+        withAnimation {
+            error = message
+            if let loadingURL { errors[loadingURL] = message }
+        }
+    }
 
     func load(
         _ urlString: String,
@@ -32,11 +57,7 @@ final class TrackerLoader {
         let resolvedName = artistName ?? recents.savedName(forSourceUrl: trimmed)
         while waitForInFlight && loading && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         guard !loading, !Task.isCancelled else { return nil }
-        withAnimation { error = nil }
-        staleNotice = nil
-        loading = true
-        loadingURL = urlString
-        loadPhase = nil
+        start(urlString)
         LoadActivity.shared.begin(name: resolvedName ?? URL(string: trimmed)?.host() ?? "tracker")
         defer {
             loading = false
@@ -62,7 +83,7 @@ final class TrackerLoader {
             case .done(let artist):
                 return artist
             case .failed(let message, let cause):
-                withAnimation { self.error = message }
+                fail(message)
                 if let cause {
                     Telemetry.report(
                         "Tracker load failed: \(cause)", category: "TrackerLoader", attributes: ["tracker": trimmed]
@@ -237,7 +258,7 @@ final class TrackerLoader {
             Telemetry.report(
                 "Tracker refresh failed: \(error)", category: "TrackerLoader", attributes: ["tracker": trimmed]
             )
-            withAnimation { self.error = "Failed to load tracker" }
+            fail("Failed to load tracker")
             return nil
         }
     }

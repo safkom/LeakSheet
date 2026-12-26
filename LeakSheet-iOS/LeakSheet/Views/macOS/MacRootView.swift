@@ -8,6 +8,7 @@ struct MacRootView: View {
     @State private var loader = TrackerLoader()
     @State private var selectToken = 0
     @State private var paneLoad: Task<Void, Never>?
+    @State private var browseURL: String?
 
     private var vmForCurrentPlayback: ArtistViewModel? {
         uiState.trackers[PlayerViewModel.shared.artistSlug]?.viewModel
@@ -16,6 +17,10 @@ struct MacRootView: View {
     private var vmForInspector: ArtistViewModel? {
         if let slug = uiState.selectedSlug, let viewModel = uiState.tracker(slug)?.viewModel { return viewModel }
         return vmForCurrentPlayback
+    }
+
+    private var selectedEntry: RecentTrackersManager.RecentTracker? {
+        recents.trackers.first { $0.slug == uiState.selectedSlug }
     }
 
     var body: some View {
@@ -50,25 +55,29 @@ struct MacRootView: View {
         }
         .onChange(of: DeepLinkRouter.shared.pending) { _, _ in consumeDeepLink() }
         .onAppear { consumeDeepLink() }
-        .onChange(of: uiState.selection) { _, selection in
+        .onChange(of: uiState.selection) { left, selection in
             uiState.selectedSong = nil
             uiState.selectedEra = nil
+            if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { browseURL = nil }
             if selection == .browse || selection == nil,
                uiState.inspectorTab != .queue { uiState.showInspector = false }
             if case .tracker(let slug) = selection { uiState.touch(slug) }
             guard case .tracker(let slug) = selection, uiState.tracker(slug) == nil,
-                  let entry = recents.trackers.first(where: { $0.slug == slug })
+                  let entry = selectedEntry
             else { return }
             paneLoad = Task { await open(entry.sourceUrl, artistName: entry.name, select: false) }
         }
         .onChange(of: uiState.refreshToken) { _, _ in
             guard let slug = uiState.selectedSlug,
-                  let url = uiState.tracker(slug)?.artist.sourceUrl
-                    ?? recents.trackers.first(where: { $0.slug == slug })?.sourceUrl
+                  let url = uiState.tracker(slug)?.artist.sourceUrl ?? selectedEntry?.sourceUrl
             else { return }
             guard !(loader.loading && loader.loadingURL == url) else { return }
             paneLoad = Task { await open(url, forceRefresh: true, select: false) }
         }
+    }
+
+    static func keepsBrowseError(leaving left: MacSelection?, loading: Bool) -> Bool {
+        loading || (left != .browse && left != nil)
     }
 
     private func consumeDeepLink() {
@@ -108,7 +117,7 @@ struct MacRootView: View {
 
     private var loadingPane: some View {
         VStack(spacing: 10) {
-            if let error = loader.error {
+            if let error = loader.error(for: selectedEntry?.sourceUrl) {
                 Text(error)
                     .font(.callout)
                     .foregroundStyle(Color.lsError)
@@ -116,8 +125,7 @@ struct MacRootView: View {
                     .padding(.horizontal, 24)
                 Button("Try Again") { uiState.refreshToken += 1 }
             } else {
-                if let phase = loader.loadPhase, let slug = uiState.selectedSlug,
-                   loader.loadingURL == recents.trackers.first(where: { $0.slug == slug })?.sourceUrl {
+                if let phase = loader.loadPhase, loader.loadingURL == selectedEntry?.sourceUrl {
                     LoadPhaseRow(phase: phase)
                         .fixedSize()
                 } else {
@@ -135,6 +143,7 @@ struct MacRootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(selectedEntry?.name ?? "Tracker")
     }
 
     private var browsePane: some View {
@@ -149,7 +158,7 @@ struct MacRootView: View {
             .padding(16)
             .frame(maxWidth: Metrics.contentMaxWidth)
 
-            if let error = loader.error {
+            if let error = loader.error(for: browseURL) {
                 Text(error)
                     .font(.callout)
                     .foregroundStyle(Color.lsError)
@@ -190,12 +199,15 @@ struct MacRootView: View {
         select: Bool = true
     ) async {
         let shown = uiState.selectedSlug.flatMap { uiState.tracker($0) }
-        if select { selectToken += 1 }
+        if select {
+            selectToken += 1
+            browseURL = url
+        }
         let token = selectToken
         guard let artist = await loader.load(
             url, artistName: artistName, forceRefresh: forceRefresh, waitForInFlight: true, recents: recents
         ) else {
-            if let shown, shown.artist.sourceUrl == url, let error = loader.error {
+            if let shown, shown.artist.sourceUrl == url, let error = loader.error(for: url) {
                 shown.viewModel.loadNotice = error
             }
             return
@@ -213,6 +225,7 @@ struct MacRootView: View {
         viewModel.loadNotice = notice
         uiState.store(LoadedTracker(artist: artist, viewModel: viewModel))
         if select && token == selectToken {
+            browseURL = nil
             uiState.selection = .tracker(slug: artist.slug)
         }
     }

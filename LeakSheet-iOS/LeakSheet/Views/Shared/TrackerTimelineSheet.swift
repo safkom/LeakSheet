@@ -44,6 +44,7 @@ struct TrackerTimelineSheet: View {
                 }
             }
         }
+        .macSheetSize()
     }
 
     private func eraSection(_ era: Era, _ events: [TimelineEvent]) -> some View {

@@ -38,6 +38,7 @@ struct BadgeLegendSheet: View {
                 }
             }
         }
+        .macSheetSize()
     }
 
     private func swatchRow(_ name: String, _ detail: String, color: Color) -> some View {

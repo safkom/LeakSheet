@@ -34,6 +34,7 @@ struct MacSongList<Header: View>: View {
     let onOpenLink: (MiscLink) -> Void
     let onShowDescription: (DescriptionSheet.Payload) -> Void
     let onSelect: (MacListRow?) -> Void
+    var onRowAppear: ((Int) -> Void)?
     @ViewBuilder var header: Header
 
     @State private var selected = MacListSelection()
@@ -55,8 +56,9 @@ struct MacSongList<Header: View>: View {
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
 
-                ForEach(rows) { row in
+                ForEach(rows.enumerated(), id: \.element.id) { index, row in
                     rowView(row)
+                        .onAppear { onRowAppear?(index) }
                         .listRowBackground(MacSelectionFill(selected: selected, id: row.id))
                         .modifier(MacSelectedTrait(selected: selected, id: row.id))
                 }

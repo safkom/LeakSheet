@@ -94,11 +94,7 @@ struct RecentsListView: View {
                     isLast: idx == visible.count - 1
                         || visible[idx + 1].era.name != result.era.name
                 )
-                .onAppear {
-                    if idx >= viewModel.visibleRecents.count - 8 {
-                        viewModel.loadMoreRecents()
-                    }
-                }
+                .onAppear { viewModel.recentAppeared(at: idx) }
               }
             }
         }

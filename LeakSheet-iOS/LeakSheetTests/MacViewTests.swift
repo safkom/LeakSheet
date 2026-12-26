@@ -1,0 +1,131 @@
+#if os(macOS)
+import AVKit
+import SwiftUI
+import Testing
+
+@testable import LeakSheet
+
+@MainActor
+struct MacViewTests: FilterPipelineFixture {
+    private static let settingsContentHeight: CGFloat = 520
+    private static let sheetButtonBarHeight: CGFloat = 60
+
+    private func size(_ view: some View) -> CGSize { NSHostingView(rootView: view).fittingSize }
+
+    private func wait(until isDone: () -> Bool) async throws {
+        for _ in 0..<100 where !isDone() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    private var playerBar: some View {
+        let engine = AudioEngine()
+        engine.currentTrack = version("A Song With A Rather Long Working Title", tag: "V2")
+        engine.artistName = "Test Artist"
+        engine.eraName = "The Long Winter"
+        engine.duration = 200
+        return MiniPlayerBar().environment(PlayerViewModel(engine: engine))
+    }
+
+    @Test func `a sheet opens at a size that shows its content and fits the window`() throws {
+        let stats = try JSONDecoder().decode(TrackerStats.self, from: Data(#"{"lossless": 3, "full": 9}"#.utf8))
+        let blank = try #require(URL(string: "about:blank"))
+        let dated = Era(
+            name: "Era A", altNames: nil, description: nil,
+            timeline: (1...60).map { TimelineEvent(date: "Day \($0)", event: "Event \($0)") },
+            artUrl: nil, sections: [], songCount: nil, versionCount: nil
+        )
+        let sheets: [(String, AnyView)] = [
+            ("Timeline", AnyView(TrackerTimelineSheet(artist: tracker([dated])))),
+            ("Stats", AnyView(TrackerStatsSheet(stats: stats, artist: artist))),
+            ("Legend", AnyView(BadgeLegendSheet())),
+            ("Embedded player", AnyView(
+                EmbedPlayerView(item: EmbedItem(originalURL: blank, embedURL: blank, title: "Clip"))
+            )),
+            ("Photo Credits", AnyView(PhotoCreditsView())),
+            ("Song", AnyView(SongDescriptionSheet(payload: SongDetailPayload(
+                song: nil, version: version("Song"), artistName: "Test Artist", artistSlug: nil,
+                eraName: "Era A", eraArt: nil
+            )))),
+            ("Credit page", AnyView(CreditPageSheet(ref: CreditRef(key: "nobody", role: .producer))))
+        ]
+        for (name, sheet) in sheets {
+            let size = size(
+                sheet
+                    .environment(ArtistViewModel(artist: artist))
+                    .environment(PlayerViewModel(engine: AudioEngine()))
+                    .environment(FavouritesManager.shared)
+            )
+            #expect(size.width >= 400 && size.height >= 360, "\(name) opens at \(size): give it a sheet size")
+            #expect(size.height <= 560, "\(name) opens at \(size): taller than the smallest window")
+        }
+    }
+
+    @Test func `the photo credits fit inside the Settings window`() {
+        let height = size(PhotoCreditsView()).height
+        #expect(height + Self.sheetButtonBarHeight <= Self.settingsContentHeight)
+    }
+
+    @Test(arguments: [608, 328, 120] as [CGFloat])
+    func `the player bar never widens its column`(column: CGFloat) {
+        let width = NSHostingController(rootView: playerBar).sizeThatFits(in: CGSize(width: column, height: 200)).width
+        #expect(width <= column)
+    }
+
+    @Test(arguments: [(470, true), (328, false)] as [(CGFloat, Bool)])
+    func `the volume and output controls show when there is room`(column: CGFloat, shown: Bool) {
+        let host = NSHostingView(rootView: playerBar)
+        host.frame = CGRect(x: 0, y: 0, width: column, height: 80)
+        host.layoutSubtreeIfNeeded()
+        #expect((host.firstDescendant(of: AVRoutePickerView.self) != nil) == shown)
+    }
+
+    @Test func `a failed load stays on Browse until the user leaves it`() {
+        let elsewhere: [MacSelection] = [.favourites, .tracker(slug: "a")]
+        for selection in elsewhere {
+            #expect(MacRootView.keepsBrowseError(leaving: selection, loading: false), "coming back shows it")
+        }
+        for browse in [MacSelection.browse, nil] {
+            #expect(MacRootView.keepsBrowseError(leaving: browse, loading: true), "the load can still fail")
+            #expect(!MacRootView.keepsBrowseError(leaving: browse, loading: false))
+        }
+    }
+
+    @Test func `scrolling Recent to its end loads the next page`() async throws {
+        let songs = (1...150).map { index in
+            song("Song \(index)", versions: [version("Song \(index)", leakDate: "01/15/2024")])
+        }
+        let artist = tracker([era("Era A", songs: songs)])
+        let model = await ArtistViewModel.make(artist: artist, openingOn: .recent)
+        let window = NSWindow(contentViewController: NSHostingController(
+            rootView: MacArtistView(artist: artist, viewModel: model)
+                .environment(PlayerViewModel(engine: AudioEngine()))
+                .environment(FavouritesManager.shared)
+        ))
+        window.setContentSize(CGSize(width: 900, height: 600))
+        window.orderBack(nil)
+        defer { window.close() }
+        var table: NSTableView? { window.contentView?.firstDescendant(of: NSTableView.self) }
+        try await wait { (table?.numberOfRows ?? 0) > 60 }
+        let list = try #require(table)
+        #expect(model.visibleRecents.count == 60, "opening the list must not load every page")
+
+        list.scrollRowToVisible(list.numberOfRows - 1)
+        try await wait { model.visibleRecents.count > 60 }
+        #expect(model.visibleRecents.count == 120)
+    }
+
+    @Test func `a measured load shows a bar`() {
+        let measured = size(LoadPhaseRow(phase: .server(message: "Reading tabs…", done: 2, total: 5)).fixedSize())
+        let unmeasured = size(LoadPhaseRow(phase: .server(message: "Reading tabs…", done: nil, total: nil)).fixedSize())
+        #expect(measured.width - unmeasured.width >= 90)
+    }
+}
+
+private extension NSView {
+    func firstDescendant<View: NSView>(of type: View.Type) -> View? {
+        for child in subviews {
+            if let match = child as? View ?? child.firstDescendant(of: type) { return match }
+        }
+        return nil
+    }
+}
+#endif

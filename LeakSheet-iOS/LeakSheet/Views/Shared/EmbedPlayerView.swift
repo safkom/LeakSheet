@@ -42,6 +42,7 @@ struct EmbedPlayerView: View {
                     }
                 }
         }
+        .macSheetSize(width: 720, height: 405)
     }
 }
 

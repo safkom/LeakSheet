@@ -965,8 +965,29 @@ selection. A second ⌘R while the same URL is re-parsing is ignored to avoid qu
 full parse. A failed refresh writes its error to the loaded view model's `loadNotice`, because
 the loaded copy stays on screen; a nil error means a cancel and says nothing. The loading pane
 shows phase progress only when `loadingURL` is its own tracker's, since a queued open waits
-behind another tracker's load. The recent-plays shelf is `fixedSize` vertically: the lazy row
-would otherwise take the pane's slack.
+behind another tracker's load. `TrackerLoader` keeps one error per URL (`error(for:)`), because
+queued loads start and fail one after the other: with a single error the next load wiped it, and the
+pane spun with nothing running. The pane shows its own tracker's error, and Browse that of the last
+load it started (`browseURL`). `keepsBrowseError` drops it when the user leaves Browse with nothing
+loading; a load that fails while the user is elsewhere still shows its error on their return. The
+recent-plays shelf is `fixedSize` vertically: the lazy row would otherwise take the pane's slack.
+
+## MiniPlayerBar.swift::column-width — the bar never widens its column
+
+A `safeAreaBar` passes its minimum width on to the detail column. With the volume controls the bar
+needed about 370 points; a 900-point window with the inspector open leaves 328, so the whole split
+view grew past both window edges and cut the sidebar. The bar therefore reports a minimum width of
+zero, and on the Mac `ViewThatFits` drops the volume and output controls when they do not fit. The
+ideal width of the title part is fixed at 260 points, so a long title does not hide them and the
+controls return in a column of about 460 points.
+
+## MacSheetSize.swift::sheet-size — a Mac sheet needs a size
+
+A Mac sheet opens at the ideal size of its content. A `List` and a web view have none, so the sheet
+shrinks to its title and buttons, about 113 points high. A `ScrollView` has the full height of its
+content, so a long timeline opens as tall as the screen. `macSheetSize` sets the size on the Mac
+only; `MacViewTests` measures every sheet the Mac opens except the file details. The Done button is added below that height, so Photo Credits stays under the 520 points of
+the Settings window.
 
 ## MacSidebar.swift::remove — selection moves before the row goes
 
