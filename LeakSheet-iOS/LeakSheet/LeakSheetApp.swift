@@ -28,7 +28,6 @@ struct LeakSheetApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             SidebarCommands()
-            InspectorCommands()
             LeakSheetCommands()
         }
         .onChange(of: scenePhase) { _, newPhase in

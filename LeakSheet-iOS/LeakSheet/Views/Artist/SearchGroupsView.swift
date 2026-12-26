@@ -135,6 +135,7 @@ struct TabEntryRow: View {
     let eraArt: (String) -> String?
     let onShowDescription: (DescriptionSheet.Payload) -> Void
     let onOpenLink: (MiscLink) -> Void
+    var onMark: ((SongDetailPayload) -> Void)?
 
     @Environment(PlayerViewModel.self) private var player
 
@@ -151,12 +152,18 @@ struct TabEntryRow: View {
         .contentShape(Rectangle())
         .accessibilityAddTraits(.isButton)
         .onTapGesture {
-            onShowDescription(DescriptionSheet.Payload(
+            (onMark ?? onShowDescription)(DescriptionSheet.Payload(
                 song: nil, version: entry.asSongVersion,
                 artistName: artistName, artistSlug: artistSlug,
                 eraName: entry.eraName, eraArt: eraArt(entry.eraName), entry: entry
             ))
+            #if os(macOS)
+            if MacClick.isDouble { play() }
+            #endif
         }
+        #if os(macOS)
+        .modifier(MacEntryMark(entryID: entry.id))
+        #endif
     }
 
     private func play() {

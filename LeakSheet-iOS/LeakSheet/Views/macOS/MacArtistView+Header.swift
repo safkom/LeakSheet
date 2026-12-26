@@ -251,14 +251,6 @@ extension MacArtistView {
             } label: {
                 Label("More", systemImage: "ellipsis")
             }
-
-            Button {
-                uiState.inspectorTab = .queue
-                uiState.showInspector = true
-            } label: {
-                Label("Queue", systemImage: "list.bullet")
-            }
-            .help("Show the queue")
         }
     }
 }

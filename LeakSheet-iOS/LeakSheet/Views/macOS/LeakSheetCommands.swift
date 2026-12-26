@@ -4,9 +4,6 @@ import SwiftUI
 struct LeakSheetCommands: Commands {
     private static let skipInterval: TimeInterval = 15
 
-    private var showingQueue: Bool { uiState.showInspector && uiState.inspectorTab == .queue }
-    private var showingDetails: Bool { uiState.showInspector && uiState.inspectorTab == .details }
-
     @State private var player = PlayerViewModel.shared
     @State private var uiState = MacUIState.shared
     @Environment(\.openWindow) private var openWindow
@@ -77,24 +74,20 @@ struct LeakSheetCommands: Commands {
         }
 
         CommandGroup(after: .toolbar) {
-            Button(showingDetails ? "Hide Song Details" : "Show Song Details") {
-                if showingDetails {
-                    uiState.showInspector = false
-                } else {
-                    uiState.inspectorTab = .details
-                    uiState.showInspector = true
-                }
+            Button(uiState.showInspector ? "Hide Panel" : "Show Panel") {
+                uiState.togglePanel(hasTrack: player.currentTrack != nil)
+                openWindow(id: "main")
+            }
+            .keyboardShortcut("i", modifiers: [.control, .command])
+
+            Button(uiState.isShowing(.details) ? "Hide Song Details" : "Show Song Details") {
+                uiState.toggle(.details)
                 openWindow(id: "main")
             }
             .keyboardShortcut("i", modifiers: .command)
 
-            Button(showingQueue ? "Hide Queue" : "Show Queue") {
-                if showingQueue {
-                    uiState.showInspector = false
-                } else {
-                    uiState.inspectorTab = .queue
-                    uiState.showInspector = true
-                }
+            Button(uiState.isShowing(.playing) ? "Hide Queue" : "Show Queue") {
+                uiState.toggle(.playing)
                 openWindow(id: "main")
             }
             .keyboardShortcut("q", modifiers: [.option, .command])

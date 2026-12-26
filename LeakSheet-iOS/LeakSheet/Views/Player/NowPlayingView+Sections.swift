@@ -132,8 +132,7 @@ extension NowPlayingView {
         HStack(spacing: 16) {
             Button {
                 #if os(macOS)
-                MacUIState.shared.inspectorTab = .queue
-                MacUIState.shared.showInspector = true
+                MacUIState.shared.show(.playing)
                 openWindow(id: "main")
                 #else
                 showQueue = true

@@ -1,0 +1,39 @@
+#if os(macOS)
+import SwiftUI
+
+@MainActor
+struct MacClickHost {
+    private final class ClickableHostingView<Content: View>: NSHostingView<Content> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
+    private let window: NSWindow
+
+    init(_ view: some View, size: CGSize) {
+        window = NSWindow(
+            contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = ClickableHostingView(rootView: view.frame(width: size.width, height: size.height))
+        window.orderFrontRegardless()
+        window.layoutIfNeeded()
+    }
+
+    func click(at point: CGPoint, count: Int) async throws {
+        for press in 1...count {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: press, pressure: 1
+                ) else { return }
+                NSApp.postEvent(event, atStart: false)
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+
+    func close() { window.close() }
+}
+#endif

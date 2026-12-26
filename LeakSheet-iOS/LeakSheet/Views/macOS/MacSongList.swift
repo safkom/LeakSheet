@@ -207,14 +207,9 @@ struct MacSongList<Header: View>: View {
     private func click(_ row: MacListRow) -> Bool {
         select(row.id)
         listFocused = true
-        guard Self.isDoubleClick else { return false }
+        guard MacClick.isDouble else { return false }
         if let version = row.playableVersion { onPlay(version, row) }
         return true
-    }
-
-    private static var isDoubleClick: Bool {
-        guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return false }
-        return event.clickCount == 2
     }
 
     private func setSelectionExpanded(_ expand: Bool) -> KeyPress.Result {

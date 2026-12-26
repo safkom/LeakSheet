@@ -34,8 +34,9 @@ extension MacArtistView {
                         artistName: artist.name,
                         artistSlug: artist.slug,
                         eraArtByLowercasedName: eraArtByLowercasedName,
-                        onShowDescription: showDetails,
-                        onOpenLink: openLink
+                        onShowDescription: uiState.inspect,
+                        onOpenLink: openLink,
+                        onMark: { uiState.selectedSong = $0 }
                     )
                 }
                 .id(tabKey)
@@ -84,7 +85,7 @@ extension MacArtistView {
             onPlay: { version, row in play(version, from: row, in: rows) },
             onChoose: { viewModel.choose($0.section) },
             onOpenLink: openLink,
-            onShowDescription: showDetails,
+            onShowDescription: uiState.inspect,
             onSelect: { row in
                 uiState.selectedSong = row?.payload(artistName: artist.name, artistSlug: artist.slug)
             },
@@ -234,14 +235,7 @@ extension MacArtistView {
 
     func showEraInfo(_ name: String) {
         uiState.selectedEra = name
-        uiState.inspectorTab = .era
-        uiState.showInspector = true
-    }
-
-    private func showDetails(_ payload: DescriptionSheet.Payload) {
-        uiState.selectedSong = payload
-        uiState.inspectorTab = .details
-        uiState.showInspector = true
+        uiState.show(.era)
     }
 
     private func openLink(_ link: MiscLink) {

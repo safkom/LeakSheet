@@ -7,6 +7,7 @@ struct MiscListView: View {
     let eraArtByLowercasedName: [String: String?]
     let onShowDescription: (DescriptionSheet.Payload) -> Void
     let onOpenLink: (MiscLink) -> Void
+    var onMark: ((SongDetailPayload) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedEras: Set<String> = []
@@ -84,7 +85,8 @@ struct MiscListView: View {
                         artistSlug: artistSlug,
                         eraArt: eraArtUrl,
                         onShowDescription: onShowDescription,
-                        onOpenLink: onOpenLink
+                        onOpenLink: onOpenLink,
+                        onMark: onMark
                     )
                     .songPanel(viewModel.eraDisplay[colorKey(eraName)], isLast: isLast)
                 }

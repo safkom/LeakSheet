@@ -59,7 +59,10 @@ struct MacArtistView: View {
         .searchable(text: $viewModel.searchQuery, prompt: "Search this tracker…")
         .searchFocused($searchFocused)
         .onChange(of: uiState.focusSearchToken) { _, _ in searchFocused = true }
-        .onChange(of: openEra) { _, _ in uiState.selectedEra = nil }
+        .onChange(of: openEra) { _, _ in
+            uiState.selectedEra = nil
+            uiState.selectedSong = nil
+        }
         .toolbar { toolbarItems }
         .onExitCommand {
             guard openEra != nil else { return }
