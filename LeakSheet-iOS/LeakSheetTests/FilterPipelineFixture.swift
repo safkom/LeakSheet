@@ -11,7 +11,8 @@ extension FilterPipelineFixture {
     func version(
         _ name: String, tag: String? = nil, badge: String? = nil,
         available: String? = "Full", quality: String? = "High Quality",
-        leakDate: String? = nil, previewDate: String? = nil,
+        length: String? = nil,
+        leakDate: String? = nil, fileDate: String? = nil, previewDate: String? = nil,
         link: String? = "https://pillows.su/f/abc123",
         altTitles: [String]? = nil
     ) -> SongVersion {
@@ -19,7 +20,7 @@ extension FilterPipelineFixture {
             name: name, versionTag: tag, badge: badge, featuring: nil,
             producers: nil, collaboration: nil, refs: nil, director: nil, creditedArtists: nil, altTitles: altTitles,
             notes: nil, ogFilename: nil, ogFilenames: nil, samples: nil,
-            trackLength: nil, fileDate: nil, leakDate: leakDate, previewDate: previewDate,
+            trackLength: length, fileDate: fileDate, leakDate: leakDate, previewDate: previewDate,
             availableLength: available, quality: quality, streaming: nil,
             links: link.map { [$0] }, dateOfRecording: nil, type: nil,
             sources: nil, rating: nil
