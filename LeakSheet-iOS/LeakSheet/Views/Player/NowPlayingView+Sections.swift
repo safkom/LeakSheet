@@ -1,3 +1,4 @@
+#if os(iOS)
 import AVKit
 import SwiftUI
 
@@ -76,12 +77,7 @@ extension NowPlayingView {
     var secondaryControls: some View {
         HStack(spacing: 16) {
             Button {
-                #if os(macOS)
-                MacUIState.shared.show(.playing)
-                openWindow(id: "main")
-                #else
                 showQueue = true
-                #endif
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.body)
@@ -195,3 +191,4 @@ extension NowPlayingView {
             .font(.system(size: 48))
     }
 }
+#endif

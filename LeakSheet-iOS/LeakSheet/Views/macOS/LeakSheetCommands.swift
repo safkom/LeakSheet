@@ -74,7 +74,7 @@ struct LeakSheetCommands: Commands {
         }
 
         CommandGroup(after: .toolbar) {
-            Button(uiState.showInspector ? "Hide Panel" : "Show Panel") {
+            Button(uiState.isPanelVisible ? "Hide Panel" : "Show Panel") {
                 uiState.togglePanel(hasTrack: player.currentTrack != nil)
                 openWindow(id: "main")
             }
@@ -86,11 +86,11 @@ struct LeakSheetCommands: Commands {
             }
             .keyboardShortcut("i", modifiers: .command)
 
-            Button(uiState.isShowing(.playing) ? "Hide Queue" : "Show Queue") {
+            Button(uiState.isShowing(.playing) ? "Hide Now Playing" : "Show Now Playing") {
                 uiState.toggle(.playing)
                 openWindow(id: "main")
             }
-            .keyboardShortcut("q", modifiers: [.option, .command])
+            .keyboardShortcut("0", modifiers: [.shift, .command])
         }
     }
 }

@@ -6,7 +6,7 @@ struct MacPanelButton: View {
     @Environment(PlayerViewModel.self) private var player
 
     var body: some View {
-        let title = uiState.showInspector ? "Hide Panel" : "Show Panel"
+        let title = uiState.isPanelVisible ? "Hide Panel" : "Show Panel"
         Button(title, systemImage: "sidebar.trailing") {
             uiState.togglePanel(hasTrack: player.currentTrack != nil)
         }

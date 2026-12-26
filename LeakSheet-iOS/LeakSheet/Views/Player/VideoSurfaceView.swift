@@ -20,13 +20,6 @@ struct VideoSurfaceView: NSViewRepresentable {
     }
 }
 
-struct NativeFullScreenVideoPresenter: View {
-    let player: AVPlayer?
-    @Binding var isPresented: Bool
-
-    var body: some View { EmptyView() }
-}
-
 #else
 
 struct VideoSurfaceView: UIViewRepresentable {

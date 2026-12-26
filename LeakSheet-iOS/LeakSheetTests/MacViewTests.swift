@@ -16,13 +16,15 @@ struct MacViewTests: FilterPipelineFixture {
         for _ in 0..<100 where !isDone() { try await Task.sleep(for: .milliseconds(50)) }
     }
 
-    private var playerBar: some View {
+    private func playerBar(duration: TimeInterval = 200, showing tab: MacUIState.InspectorTab? = nil) -> some View {
         let engine = AudioEngine()
         engine.currentTrack = version("A Song With A Rather Long Working Title", tag: "V2")
         engine.artistName = "Test Artist"
         engine.eraName = "The Long Winter"
-        engine.duration = 200
-        return MiniPlayerBar().environment(PlayerViewModel(engine: engine))
+        engine.duration = duration
+        let state = MacUIState()
+        if let tab { state.show(tab) }
+        return MiniPlayerBar(uiState: state).environment(PlayerViewModel(engine: engine))
     }
 
     private var credited: SongVersion {
@@ -90,18 +92,31 @@ struct MacViewTests: FilterPipelineFixture {
         #expect(height + Self.sheetButtonBarHeight <= Self.settingsContentHeight)
     }
 
-    @Test(arguments: [608, 328, 120] as [CGFloat])
-    func `the player bar never widens its column`(column: CGFloat) {
-        let width = NSHostingController(rootView: playerBar).sizeThatFits(in: CGSize(width: column, height: 200)).width
-        #expect(width <= column)
+    @Test(arguments: [608, 328, 120] as [CGFloat], [200, 5025] as [TimeInterval])
+    func `the player bar never widens its column`(column: CGFloat, duration: TimeInterval) {
+        let host = NSHostingController(rootView: playerBar(duration: duration))
+        #expect(host.sizeThatFits(in: CGSize(width: column, height: 200)).width <= column)
     }
 
     @Test(arguments: [(470, true), (328, false)] as [(CGFloat, Bool)])
     func `the volume and output controls show when there is room`(column: CGFloat, shown: Bool) {
-        let host = NSHostingView(rootView: playerBar)
-        host.frame = CGRect(x: 0, y: 0, width: column, height: 80)
+        #expect(hasOutputControls(playerBar(), width: column) == shown)
+    }
+
+    @Test(arguments: [(.playing, false), (.details, true)] as [(MacUIState.InspectorTab, Bool)])
+    func `the bar leaves the volume to the Playing tab`(tab: MacUIState.InspectorTab, shown: Bool) {
+        #expect(hasOutputControls(playerBar(showing: tab), width: 900) == shown)
+    }
+
+    private func hasOutputControls(_ bar: some View, width: CGFloat) -> Bool {
+        let host = NSHostingView(rootView: bar)
+        host.frame = CGRect(x: 0, y: 0, width: width, height: 80)
         host.layoutSubtreeIfNeeded()
-        #expect((host.firstDescendant(of: AVRoutePickerView.self) != nil) == shown)
+        return host.firstDescendant(of: AVRoutePickerView.self) != nil
+    }
+
+    @Test func `closing the window keeps the app running`() {
+        #expect(!MacAppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
     }
 
     @Test func `a failed load stays on Browse until the user leaves it`() {

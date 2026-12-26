@@ -84,6 +84,20 @@ struct MacPanelTests: FilterPipelineFixture {
         #expect(state.selectedSong == nil && state.selectedEra == nil)
     }
 
+    @Test func `a menu command opens the panel in a window that was closed with it`() {
+        let state = MacUIState()
+        state.show(.playing)
+        state.isWindowOpen = false
+        #expect(!state.isShowing(.playing))
+        state.toggle(.playing)
+        state.isWindowOpen = true
+        #expect(state.isShowing(.playing))
+        state.isWindowOpen = false
+        state.togglePanel(hasTrack: true)
+        state.isWindowOpen = true
+        #expect(state.isShowing(.playing))
+    }
+
     @Test func `another tracker keeps the panel and drops the old song`() {
         let state = MacUIState()
         state.inspect(payload("Paper Moon", slug: "a"))

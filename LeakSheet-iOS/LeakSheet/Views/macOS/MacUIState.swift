@@ -32,6 +32,7 @@ final class MacUIState {
     var selection: MacSelection? = .browse
 
     var showInspector = false
+    var isWindowOpen = true
     var inspectorTab: InspectorTab = .details
 
     var selectedEra: String?
@@ -52,7 +53,9 @@ final class MacUIState {
 
     // MARK: - Panel
 
-    func isShowing(_ tab: InspectorTab) -> Bool { showInspector && inspectorTab == tab }
+    var isPanelVisible: Bool { isWindowOpen && showInspector }
+
+    func isShowing(_ tab: InspectorTab) -> Bool { isPanelVisible && inspectorTab == tab }
 
     func show(_ tab: InspectorTab) {
         inspectorTab = tab
@@ -64,8 +67,11 @@ final class MacUIState {
     }
 
     func togglePanel(hasTrack: Bool) {
-        if !showInspector, inspectorTab == .details, selectedSong == nil, hasTrack { inspectorTab = .playing }
-        showInspector.toggle()
+        if isPanelVisible {
+            showInspector = false
+        } else {
+            show(inspectorTab == .details && selectedSong == nil && hasTrack ? .playing : inspectorTab)
+        }
     }
 
     func inspect(_ payload: SongDetailPayload) {

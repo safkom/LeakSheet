@@ -6,6 +6,9 @@ import OSLog
 struct LeakSheetApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .platformDefault
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var appDelegate: MacAppDelegate
+    #endif
 
     private static let log = Logger(subsystem: "si.safko.LeakSheet", category: "App")
 
@@ -37,17 +40,6 @@ struct LeakSheetApp: App {
                 Task { await SpotlightIndexer.refresh() }
             }
         }
-
-        Window("Now Playing", id: "now-playing") {
-            NowPlayingView()
-                .environment(PlayerViewModel.shared)
-                .environment(FavouritesManager.shared)
-                .environment(MacUIState.shared.trackers[PlayerViewModel.shared.artistSlug]?.viewModel)
-                .preferredColorScheme(appearance.colorScheme)
-        }
-        .defaultSize(width: 460, height: 700)
-        .windowResizability(.contentMinSize)
-        .keyboardShortcut("0", modifiers: [.command, .shift])
 
         Settings {
             SettingsView(embedded: true)
@@ -81,3 +73,9 @@ struct LeakSheetApp: App {
         #endif
     }
 }
+
+#if os(macOS)
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+#endif

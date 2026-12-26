@@ -60,7 +60,11 @@ struct MacRootView: View {
             Task { await open(pasted) }
         }
         .onChange(of: DeepLinkRouter.shared.pending) { _, _ in consumeDeepLink() }
-        .onAppear { consumeDeepLink() }
+        .onAppear {
+            uiState.isWindowOpen = true
+            consumeDeepLink()
+        }
+        .onDisappear { uiState.isWindowOpen = false }
         .onChange(of: uiState.selection) { left, selection in
             uiState.pageChanged(to: selection)
             if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { browseURL = nil }
