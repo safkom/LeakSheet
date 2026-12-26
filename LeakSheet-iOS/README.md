@@ -79,12 +79,11 @@ Per platform:
 | Song actions | swipe + context menu | hover controls, double-click, right-click |
 | Details | sheet | inspector panel |
 | Refresh | pull to refresh | ⌘R |
-| Queue | sheet | inspector panel (⌥⌘Q) |
-| Now Playing | sheet | its own window (⇧⌘0) |
+| Now Playing and queue | two sheets | Playing tab of the inspector panel (⇧⌘0) |
 | Settings | sheet | `Settings` scene (⌘,) |
 | Web links | in-app Safari | default browser |
 | Embeds | WKWebView | WKWebView |
-| Video | inline `AVPlayerLayer` + native fullscreen | AVKit `VideoPlayer` |
+| Video | inline `AVPlayerLayer` + native fullscreen | AVKit `AVPlayerView` |
 | Extras | haptics | menu bar commands, hover states |
 
 Both follow the system appearance; the palette is appearance-aware
@@ -104,16 +103,16 @@ Shared/                 — no platform's own views
 └── Views/              — BadgePill, BadgeRowView, CreditTagsView, CachedImage, FlowLayout
 
 LeakSheet/              — iOS + macOS
-├── LeakSheetApp.swift  — Scene body forks; macOS adds a Now Playing window and commands
+├── LeakSheetApp.swift  — Scene body forks; macOS adds commands and an app delegate
 ├── ContentView.swift   — iOS NavigationStack root
 ├── Assets.xcassets
 └── Views/
     ├── Landing/        — LandingView, TrackerInput, BrowseArtists, RecentTrackers*
     ├── Artist/         — ArtistView + ArtistContentLists + ArtistRowViews, EraCard, SongRow, …
-    ├── Player/         — MiniPlayerBar, NowPlayingView, VideoSurfaceView
+    ├── Player/         — MiniPlayerBar, NowPlayingView (iOS), PlayingTrackInfo, VideoSurfaceView
     ├── Shared/         — SongDescriptionSheet, Settings, Queue, Favourites, sheets
     └── macOS/          — MacRootView, MacSidebar, MacArtistView, MacEraGrid,
-                          MacSongList, MacSongRow, MacInspector,
+                          MacSongList, MacSongRow, MacInspector, MacPlayingTab,
                           LeakSheetCommands, MacUIState
 
 LeakSheetTests/         — Swift Testing suites (filter pipeline, queue logic, models, cache, colours, …)

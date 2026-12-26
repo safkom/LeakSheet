@@ -4,23 +4,24 @@ import SwiftUI
 
 #if os(macOS)
 
-struct VideoSurfaceView: View {
+struct VideoSurfaceView: NSViewRepresentable {
     let player: AVPlayer?
 
-    var body: some View {
-        if let player {
-            VideoPlayer(player: player)
-        } else {
-            Color.black
-        }
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.showsFullScreenToggleButton = true
+        view.updatesNowPlayingInfoCenter = false
+        return view
     }
-}
 
-struct NativeFullScreenVideoPresenter: View {
-    let player: AVPlayer?
-    @Binding var isPresented: Bool
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
 
-    var body: some View { EmptyView() }
+    static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
+        view.player = nil
+    }
 }
 
 #else

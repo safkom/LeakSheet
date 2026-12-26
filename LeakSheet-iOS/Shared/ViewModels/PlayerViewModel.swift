@@ -15,6 +15,22 @@ final class PlayerViewModel {
     var artistSlug: String { engine.artistSlug }
     var eraName: String { engine.eraName }
 
+    var detailPayload: SongDetailPayload? {
+        currentTrack.map {
+            SongDetailPayload(
+                song: nil, version: $0, artistName: artistName, artistSlug: artistSlug,
+                eraName: eraName, eraArt: artUrl.isEmpty ? nil : artUrl
+            )
+        }
+    }
+
+    func queueCurrentTrack() {
+        guard let currentTrack else { return }
+        addToQueue(
+            currentTrack, artistName: artistName, eraName: eraName, artUrl: artUrl, artistSlug: artistSlug
+        )
+    }
+
     func isNowPlaying(_ version: SongVersion?, inEra era: String) -> Bool {
         guard let version, let current = currentTrack else { return false }
         guard current.name == version.name,
@@ -34,6 +50,7 @@ final class PlayerViewModel {
     var error: String { engine.error }
     var queue: [QueueItem] { engine.queue }
     var upNext: [PlaybackListItem] { engine.upNext }
+    var upNextCount: Int { engine.upNextCount }
     var streamFormat: StreamFormatInfo? { engine.streamFormat }
     var hasVideo: Bool { engine.hasVideo }
     var videoAspectRatio: Double? { engine.videoAspectRatio }
@@ -106,6 +123,10 @@ final class PlayerViewModel {
 
     func playFromQueue(at index: Int) {
         engine.playFromQueue(at: index)
+    }
+
+    func playUpNext(_ item: PlaybackListItem, at offset: Int) {
+        engine.playUpNext(item, at: offset)
     }
 
     func playNext() {

@@ -4,6 +4,7 @@ import SwiftUI
 struct MacInspector: View {
     @State private var uiState = MacUIState.shared
     @Environment(ArtistViewModel.self) private var artistVM: ArtistViewModel?
+    @Environment(PlayerViewModel.self) private var player
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,7 +25,7 @@ struct MacInspector: View {
                 case .details:
                     if let payload = uiState.selectedSong {
                         SongDescriptionSheet(payload: payload, presentation: .inspector)
-                            .environment(artistVM)
+                            .environment(uiState.detailsTracker(playing: player.artistSlug))
                             .id(payload.id)
                     } else {
                         ContentUnavailableView(
@@ -47,8 +48,8 @@ struct MacInspector: View {
                             description: Text("Select an era's info button to see its description, dates and credits.")
                         )
                     }
-                case .queue:
-                    QueueSheet(embedded: true)
+                case .playing:
+                    MacPlayingTab()
                 }
             }
             .frame(maxHeight: .infinity)

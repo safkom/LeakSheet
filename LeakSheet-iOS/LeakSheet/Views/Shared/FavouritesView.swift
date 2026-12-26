@@ -60,6 +60,7 @@ struct FavouritesView: View {
                                         Button {
                                             #if os(macOS)
                                             selectedKey = entry.key
+                                            if MacClick.isDouble { play(entry) }
                                             #endif
                                             if let payload = entry.toDescriptionPayload {
                                                 if let onShowDescription {

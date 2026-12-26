@@ -134,6 +134,14 @@ the same art — pinned by `duplicate era names disambiguate via recorded
 position`). Requiring it broke the common case to serve the rare one; as a
 tiebreaker it serves the rare case without touching the common one.
 
+
+## PlaybackQueueLogic.swift::playUpcoming — a jump keeps the own queue
+
+A double-click on an "Up next" song plays it and goes on from there; the songs before it are passed
+over, and the own queue stays, because the person built it. `next()` is the same step with offset 0.
+`AudioEngine.playUpNext(_:at:)` plays only when the song at that position is still the one the row
+was drawn with. The row ids cover the other half (`QueueList.swift::queue`).
+
 ## ArtistViewModel.swift::song-ordinal — disambiguating same-baseName songs
 
 `ordinal` is the song's position within its era's flattened song list. Leak trackers
@@ -424,12 +432,22 @@ on the big ones.
 
 ## LeakSheetApp.swift::window-scene — `Window`, not `WindowGroup`
 
-The commands raise the main window by id (⌘I and ⌥⌘Q drive an inspector only
+The commands raise the main window by id (⌘I, ⇧⌘0 and ⌃⌘I drive a panel only
 that window shows). `openWindow(id:)` on a `WindowGroup` opens ANOTHER instance
 instead of bringing the existing one forward, which produced two identical main
 windows. A `Window` scene is a singleton, and it also removes File ▸ New and
 contributes its own Window-menu item, so the explicit
 `CommandGroup(replacing: .newItem)` and hand-rolled menu items are unnecessary.
+
+## LeakSheetApp.swift::keeps-running — an app delegate for one window
+
+An app whose only scene is a `Window` quits when that window closes, and the music stops with it.
+The second window, Now Playing, prevented that by accident. `MacAppDelegate` answers "no" instead;
+the Dock icon and every command that calls `openWindow(id: "main")` bring the window back. macOS
+also remembers "no window" when the app is killed in that state, and the next start would show
+nothing. `defaultLaunchBehavior(.presented)` and `restorationBehavior(.disabled)` do not change
+that (tried on macOS 27). So the delegate asks for the window at the end of the launch when none is
+up, with `applicationOpenUntitledFile`, the call AppKit itself makes after a click on the Dock icon.
 
 ## LeakSheetCommands.swift::arrow-modifiers — ⌥⌘←/→ for previous/next
 
@@ -518,12 +536,13 @@ roughly half that, and rows sized for a finger waste about a third of a desktop
 window's vertical space. Forked once rather than at the ~15 call sites that would
 otherwise each carry an `#if os(macOS)`.
 
-## QueueSheet.swift::embedded-chrome — no navigation chrome in the inspector
+## QueueList.swift::panel-chrome — headings, not navigation chrome, in the panel
 
 The inspector sits OUTSIDE the detail column's navigation container, so
 `navigationTitle`/`toolbar` there do not label the panel — they overwrite the
-window's own title and drop Clear into the main toolbar. The embedded path
-renders its count and Clear as an inline header instead.
+window's own title and drop Clear into the main toolbar. On the Mac the list
+therefore has the headings "Your queue · 2", with Clear, and "Up next · 53".
+`QueueSheet` is the iPhone's sheet around the same list.
 
 ## PlayerViewModel.swift::facade-kept — the wrapper over AudioEngine stays
 
@@ -930,12 +949,12 @@ which must not push the last item onto a row that was never measured.
 
 Play/Pause has no bare-`Space` shortcut: a modifier-less menu shortcut fires even while a
 `TextField` has focus. Skip Forward is also disabled while `duration` is 0: before the asset
-reports its length `min(currentTime + 15, 0)` is 0 and the skip would seek to the start. Both
-scenes are singleton `Window`s, so the menu needs no File ▸ New removal and no hand-rolled
+reports its length `min(currentTime + 15, 0)` is 0 and the skip would seek to the start. The main
+scene is a singleton `Window`, so the menu needs no File ▸ New removal and no hand-rolled
 Window-menu items. The empty Help group removes the stock item, since the app has no help book.
-Find (⌘F) and the inspector toggles call `openWindow(id: "main")`: the artist screen's search
-focus and the inspector live only in the main window, so a toggle while Now Playing is key
-would otherwise have no visible effect. Find bumps `focusSearchToken` because the artist
+Find (⌘F) and the panel commands call `openWindow(id: "main")`: the artist screen's search
+focus and the panel live only in the main window, so with Settings in front or the window closed
+they would otherwise have no visible effect. Find bumps `focusSearchToken` because the artist
 screen owns the search field's focus state.
 
 ## MacArtistView.swift::header-and-identity — layout and identity choices
@@ -982,7 +1001,8 @@ needed about 370 points; a 900-point window with the inspector open leaves 328, 
 view grew past both window edges and cut the sidebar. The bar therefore reports a minimum width of
 zero, and on the Mac `ViewThatFits` drops the volume and output controls when they do not fit. The
 ideal width of the title part is fixed at 260 points, so a long title does not hide them and the
-controls return in a column of about 460 points.
+controls return in a column of about 460 points. They also go while the Playing tab is open, which
+shows the same two controls.
 
 ## MacSheetSize.swift::sheet-size — a Mac sheet needs a size
 
@@ -1025,6 +1045,22 @@ reach, not `versions.first`. The also-known-as title is `.secondary`: `.tertiary
 A parsed tracker plus its view model is tens of MB, so `trackers` is capped (eight with 16 GB or
 more, else three). `touch` runs on selection change, not from `tracker(_:)`, which `body` reads.
 Eviction skips the playing tracker: the mini player and Details panel resolve through this cache.
+
+
+## MacUIState.swift::panel-rules — a click marks, only a button opens
+
+One click marks a song everywhere and never opens or closes the panel; a double-click plays. A click
+on a song that is already marked reports it again, because the Playing tab's info button may have put
+another song in Details since; `mark(_:)` ignores the song that Details already shows, or folding a
+marked song would send Details back to its top. The
+panel changes only by its toolbar button, a menu command, a song's info button or a click on the
+player bar. Opened with nothing marked while a song plays, it starts on Playing, because an empty
+Details tab helps nobody. Another page clears the marked song but keeps the panel. Details reads the
+tracker of its own song (`detailsTracker`), not the one in the sidebar, which can be another one
+after a click in Favourites. `isWindowOpen` exists because the state outlives a closed window: the
+menu would say "Hide" for a panel nobody sees, and the command would bring the window back with the
+panel gone. The panel has its own "Show Panel" command, not `InspectorCommands`, whose button cannot
+choose the tab.
 
 ## ArtistView.swift::list-chrome — scroll, inset and toolbar behaviour
 
@@ -1188,11 +1224,11 @@ reported on the bar, not only in Now Playing. The label's empty space is claimed
 
 ## NowPlayingView.swift::layout — what scrolls, what gives way
 
+This screen is the iPhone's only; the Mac shows the playing song in `MacPlayingTab`.
 At standard text sizes the controls are fixed and the artwork gives way; only accessibility
-sizes, where the text alone can outgrow the screen, scroll. On iOS the artwork is a clear square
+sizes, where the text alone can outgrow the screen, scroll. The artwork is a clear square
 the artwork fills rather than an aspect-fit image, because covers are not always square and the
 frame is. Video breaks out of the 1:1 frame and renders full width at its natural aspect ratio.
-There is no `NavigationStack`: this is a window on the Mac and its titlebar supplies the chrome.
 The era-tinted progress indicator is explicitly untinted inside glass buttons: `.tint` applies
 to the whole button subtree and would draw it in the era colour on a button filled with it.
 The secondary controls row has incompressible children, so tight spacing plus horizontal
@@ -1211,11 +1247,13 @@ is hidden from VoiceOver: the slider already speaks the position.
 
 ## VideoSurfaceView.swift::surfaces — macOS and iOS hosts
 
-On the Mac `VideoPlayer` owns its transport chrome and full-screen button, so the full-screen
-presenter is a no-op kept to spare `NowPlayingView` a conditional. On iOS the presenter dismisses
-itself when the track loses its video (autoplay to an audio-only song) so the full-screen player
-is not orphaned, and its view controller reports its own dismissal so the SwiftUI binding stays
-in sync.
+The Mac uses AppKit's `AVPlayerView`, not SwiftUI's `VideoPlayer`, which has no full-screen button.
+`updatesNowPlayingInfoCenter` is off because `AudioEngine` writes that information. The view lets go
+of its player before it is removed: `AVPlayerView` pauses the player when it goes away in full
+screen, so a video that ended there would have silenced the next song. On iOS the presenter
+dismisses itself when the track loses its video (autoplay to an audio-only song) so the full-screen
+player is not orphaned, and its view controller reports its own dismissal so the SwiftUI binding
+stays in sync.
 
 ## EmbedPlayerView.swift::embed — pausing and inline playback
 
@@ -1247,20 +1285,26 @@ itself. Entries read `primaryVersion` first because new writes leave the legacy 
 nil. `swipeActions` are ignored on macOS, so the context menu is its only way to un-favourite.
 Clear All is `Self.clearPlacement` because a Mac puts `.secondaryAction` mid-toolbar, away from
 Smart Shuffle. Done sits where every sheet puts it and Clear All out of the cancel slot; the
-`if` wraps the item so no empty glass capsule remains. Rows have no play glyph: tapping opens
-Details, not playback.
+`if` wraps the item so no empty glass capsule remains. Rows have no play glyph: a tap opens
+Details on the iPhone. On the Mac a click marks the row and a double-click plays it, as in the song
+list. The button counts its own clicks with `MacClick`, because a second tap gesture on the row
+would delay the first click.
 
-## QueueSheet.swift::queue — indices, moves and chrome
+## QueueList.swift::queue — indices, moves, ids and chrome
 
 The item's position is resolved at tap time (`index(of:)`): a captured row index goes stale as
 soon as the queue advances or is reordered. `moveInQueue` takes a destination in the pre-move
 queue, so moving down one lands two past the source, and `.before(id)` is that item's index while
 `.end` is the count. Drag is the only visible way to reorder, which VoiceOver and Switch Control
 cannot do, so per-item move actions exist too, and `swipeActions` are ignored on macOS so remove
-is also in the context menu. Clear sits in `.destructiveAction`, not the leading slot where
-Cancel lives, and asks first; its condition wraps the item or an empty glass capsule would
+is also in the context menu. In the sheet, Clear sits in `.destructiveAction`, not the leading slot
+where Cancel lives, and asks first; its condition wraps the item or an empty glass capsule would
 remain, and the role alone renders neutral text in the glass toolbar, hence the explicit colour.
-The embedded form fills the rail, or a short empty state centres the header in it.
+"Up next" rows have text ids: a queued song's id is a whole number, and with an equal id in both
+sections the Mac list drew the queued song in place of the upcoming one, so a double-click played
+the wrong song. The id counts the songs left from that row on, not its position, so it stays with
+its song when the list moves up. With a position, a song that started between the two clicks of a
+double-click put its neighbour under the half-finished click, and the neighbour played.
 
 ## SongDescriptionSheet.swift::active-version — the sheet follows one value
 
@@ -1379,8 +1423,7 @@ online it deletes everything first so removed favourites do not linger.
 
 Launch sets the `.playback` category but does not activate the session: activating would
 interrupt other apps' audio, and `AudioEngine` activates it right before playback. macOS has no
-`AVAudioSession`. The Now Playing window gets the playing tracker's view model so song details
-resolve the full version set.
+`AVAudioSession`.
 
 ## TVArtistView.swift::focus-sections — up/down stays inside a group
 

@@ -3,11 +3,10 @@ import SwiftUI
 struct MiniPlayerBar: View {
     @Environment(PlayerViewModel.self) private var player
     @Environment(ArtistViewModel.self) private var artistVM: ArtistViewModel?
-    #if !os(macOS)
-    @State private var showNowPlaying = false
-    #endif
     #if os(macOS)
-    @Environment(\.openWindow) private var openWindow
+    var uiState = MacUIState.shared
+    #else
+    @State private var showNowPlaying = false
     #endif
 
     var body: some View {
@@ -15,7 +14,7 @@ struct MiniPlayerBar: View {
         if let track = player.currentTrack {
             VStack(spacing: 0) {
                 if player.duration > 0 {
-                    ScrubberSlider(compact: true)
+                    timeline
                         .frame(height: 16)
                         .padding(.horizontal, 16)
                         .padding(.top, 6)
@@ -43,16 +42,37 @@ struct MiniPlayerBar: View {
         #endif
     }
 
+    private var timeline: some View {
+        #if os(macOS)
+        HStack(spacing: 8) {
+            PlaybackElapsedText()
+                .fixedSize()
+            ScrubberSlider(compact: true)
+            Text(Format.time(player.duration))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .accessibilityHidden(true)
+        }
+        #else
+        ScrubberSlider(compact: true)
+        #endif
+    }
+
     @ViewBuilder
     private func transport(for track: SongVersion) -> some View {
         #if os(macOS)
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                controls(for: track)
-                    .frame(idealWidth: 260, maxWidth: .infinity)
-                MacOutputControls()
-            }
+        if uiState.isShowing(.playing) {
             controls(for: track)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    controls(for: track)
+                        .frame(idealWidth: 260, maxWidth: .infinity)
+                    MacOutputControls()
+                }
+                controls(for: track)
+            }
         }
         #else
         controls(for: track)
@@ -63,7 +83,7 @@ struct MiniPlayerBar: View {
         HStack(spacing: 10) {
             Button {
                 #if os(macOS)
-                openWindow(id: "now-playing")
+                uiState.toggle(.playing)
                 #else
                 showNowPlaying = true
                 #endif
@@ -86,27 +106,7 @@ struct MiniPlayerBar: View {
                     VStack(alignment: .leading, spacing: 2) {
                         TrackTitle(version: track)
                             .font(.subheadline.weight(.medium))
-                        if !player.error.isEmpty {
-                            Text(player.error)
-                                .font(.caption2)
-                                .foregroundStyle(Color.lsError)
-                                .lineLimit(1)
-                        } else {
-                            HStack(spacing: 4) {
-                                Text(
-                                    player.eraName.isEmpty
-                                        ? player.artistName
-                                        : "\(player.artistName) · \(player.eraName)"
-                                )
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                if player.duration > 0 {
-                                    PlaybackElapsedText()
-                                        .fixedSize()
-                                }
-                            }
-                        }
+                        subtitle
                     }
 
                     Spacer(minLength: 0)
@@ -114,6 +114,9 @@ struct MiniPlayerBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            #if os(macOS)
+            .help("Show the playing song and the queue")
+            #endif
 
             HStack(spacing: transportSpacing) {
                 Button {
@@ -159,6 +162,33 @@ struct MiniPlayerBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Next track")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var subtitle: some View {
+        if !player.error.isEmpty {
+            Text(player.error)
+                .font(.caption2)
+                .foregroundStyle(Color.lsError)
+                .lineLimit(1)
+        } else {
+            HStack(spacing: 4) {
+                Text(
+                    player.eraName.isEmpty
+                        ? player.artistName
+                        : "\(player.artistName) · \(player.eraName)"
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                #if !os(macOS)
+                if player.duration > 0 {
+                    PlaybackElapsedText()
+                        .fixedSize()
+                }
+                #endif
             }
         }
     }

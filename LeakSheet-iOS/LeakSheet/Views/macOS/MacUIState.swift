@@ -18,13 +18,13 @@ final class MacUIState {
     static let shared = MacUIState()
 
     enum InspectorTab: String, CaseIterable, Identifiable {
-        case details, era, queue
+        case details, era, playing
         var id: String { rawValue }
         var title: String {
             switch self {
             case .details: "Details"
             case .era: "Era"
-            case .queue: "Queue"
+            case .playing: "Playing"
             }
         }
     }
@@ -32,6 +32,7 @@ final class MacUIState {
     var selection: MacSelection? = .browse
 
     var showInspector = false
+    var isWindowOpen = true
     var inspectorTab: InspectorTab = .details
 
     var selectedEra: String?
@@ -48,7 +49,55 @@ final class MacUIState {
     private var order: [String] = []
     private static let limit = ProcessInfo.processInfo.physicalMemory >= 16 << 30 ? 8 : 3
 
-    private init() {}
+    init() {}
+
+    // MARK: - Panel
+
+    var isPanelVisible: Bool { isWindowOpen && showInspector }
+
+    func isShowing(_ tab: InspectorTab) -> Bool { isPanelVisible && inspectorTab == tab }
+
+    func show(_ tab: InspectorTab) {
+        inspectorTab = tab
+        showInspector = true
+    }
+
+    func toggle(_ tab: InspectorTab) {
+        if isShowing(tab) { showInspector = false } else { show(tab) }
+    }
+
+    func togglePanel(hasTrack: Bool) {
+        if isPanelVisible {
+            showInspector = false
+        } else {
+            show(inspectorTab == .details && selectedSong == nil && hasTrack ? .playing : inspectorTab)
+        }
+    }
+
+    func inspect(_ payload: SongDetailPayload) {
+        selectedSong = payload
+        show(.details)
+    }
+
+    func mark(_ payload: SongDetailPayload?) {
+        if let payload, let selectedSong, payload.showsSameSong(as: selectedSong) { return }
+        selectedSong = payload
+    }
+
+    func marks(_ entryID: String) -> Bool { selectedSong?.entry?.id == entryID }
+
+    func pageChanged(to selection: MacSelection?) {
+        selectedSong = nil
+        selectedEra = nil
+        if selection == .browse || selection == nil, inspectorTab != .playing { showInspector = false }
+    }
+
+    func detailsTracker(playing slug: String) -> ArtistViewModel? {
+        if let own = selectedSong?.artistSlug { return trackers[own]?.viewModel }
+        return (selectedSlug.flatMap { trackers[$0] } ?? trackers[slug])?.viewModel
+    }
+
+    // MARK: - Trackers
 
     var selectedSlug: String? {
         if case .tracker(let slug) = selection { return slug }

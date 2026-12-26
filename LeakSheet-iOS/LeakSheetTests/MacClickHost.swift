@@ -1,0 +1,49 @@
+#if os(macOS)
+import SwiftUI
+
+@MainActor
+struct MacClickHost {
+    private final class ClickableHostingView<Content: View>: NSHostingView<Content> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
+    private let window: NSWindow
+
+    init(_ view: some View, size: CGSize) {
+        window = NSWindow(
+            contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = ClickableHostingView(rootView: view.frame(width: size.width, height: size.height))
+        window.orderFrontRegardless()
+        window.layoutIfNeeded()
+    }
+
+    func center(ofRow row: Int) -> CGPoint? {
+        guard let table = window.contentView?.firstDescendant(of: NSTableView.self), row < table.numberOfRows else {
+            return nil
+        }
+        let frame = table.convert(table.rect(ofRow: row), to: nil)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    func press(at point: CGPoint, clickCount: Int) async throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1
+            ) else { return }
+            NSApp.postEvent(event, atStart: false)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    func click(at point: CGPoint, count: Int) async throws {
+        for clickCount in 1...count { try await press(at: point, clickCount: clickCount) }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+
+    func close() { window.close() }
+}
+#endif

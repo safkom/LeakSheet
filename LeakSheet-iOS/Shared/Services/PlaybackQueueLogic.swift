@@ -87,6 +87,23 @@ nonisolated struct PlaybackQueueLogic {
         }
     }
 
+    var upcomingCount: Int {
+        if let list = playbackList { return listIndex.map { list.count - $0 - 1 } ?? 0 }
+        guard let context = eraSongs, let idx = songIndex else { return 0 }
+        return context.versions.count - idx - 1
+    }
+
+    mutating func playUpcoming(at offset: Int) -> Target? {
+        guard offset >= 0, offset < upcomingCount else { return nil }
+        if let list = playbackList, let idx = listIndex {
+            listIndex = idx + 1 + offset
+            return Self.target(for: list[idx + 1 + offset])
+        }
+        guard let context = eraSongs, let idx = songIndex else { return nil }
+        songIndex = idx + 1 + offset
+        return Self.target(for: context.versions[idx + 1 + offset], in: context)
+    }
+
     mutating func setArtistEras(_ eras: [EraSongContext]) {
         guard let artist = eras.first.map(Self.artistKey) else { return }
         erasByArtist[artist] = eras
@@ -179,19 +196,8 @@ nonisolated struct PlaybackQueueLogic {
             return .play(target)
         }
 
-        if let list = playbackList {
-            if let idx = listIndex, idx + 1 < list.count {
-                listIndex = idx + 1
-                return .play(Self.target(for: list[idx + 1]))
-            }
-            return .stop
-        }
-
-        guard let context = eraSongs else { return .stop }
-        if let idx = songIndex, idx + 1 < context.versions.count {
-            songIndex = idx + 1
-            return .play(Self.target(for: context.versions[idx + 1], in: context))
-        }
+        if let target = playUpcoming(at: 0) { return .play(target) }
+        guard playbackList == nil, let context = eraSongs else { return .stop }
         if let nextEra = advanceToNextEra(after: context) {
             eraSongs = nextEra
             songIndex = 0

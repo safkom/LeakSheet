@@ -44,6 +44,12 @@ struct MacRootView: View {
                 .environment(FavouritesManager.shared)
                 .environment(vmForInspector)
                 .inspectorColumnWidth(min: 280, ideal: 340, max: 460)
+                .toolbar {
+                    ToolbarSpacer(.flexible)
+                    ToolbarItem(placement: .primaryAction) {
+                        MacPanelButton().environment(PlayerViewModel.shared)
+                    }
+                }
         }
         .frame(minWidth: 900, minHeight: 620)
         .onChange(of: uiState.pastedURL) { _, pasted in
@@ -54,13 +60,14 @@ struct MacRootView: View {
             Task { await open(pasted) }
         }
         .onChange(of: DeepLinkRouter.shared.pending) { _, _ in consumeDeepLink() }
-        .onAppear { consumeDeepLink() }
+        .onAppear {
+            uiState.isWindowOpen = true
+            consumeDeepLink()
+        }
+        .onDisappear { uiState.isWindowOpen = false }
         .onChange(of: uiState.selection) { left, selection in
-            uiState.selectedSong = nil
-            uiState.selectedEra = nil
+            uiState.pageChanged(to: selection)
             if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { browseURL = nil }
-            if selection == .browse || selection == nil,
-               uiState.inspectorTab != .queue { uiState.showInspector = false }
             if case .tracker(let slug) = selection { uiState.touch(slug) }
             guard case .tracker(let slug) = selection, uiState.tracker(slug) == nil,
                   let entry = selectedEntry
@@ -97,11 +104,7 @@ struct MacRootView: View {
         case .favourites:
             FavouritesView(
                 embedded: true,
-                onShowDescription: { payload in
-                    uiState.selectedSong = payload
-                    uiState.inspectorTab = .details
-                    uiState.showInspector = true
-                }
+                onShowDescription: { uiState.mark($0) }
             )
             .environment(FavouritesManager.shared)
             .environment(vmForCurrentPlayback)
@@ -167,11 +170,7 @@ struct MacRootView: View {
                     .padding(.bottom, 8)
             }
 
-            RecentPlaysShelfView { payload in
-                uiState.selectedSong = payload
-                uiState.inspectorTab = .details
-                uiState.showInspector = true
-            }
+            RecentPlaysShelfView { uiState.inspect($0) }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.bottom, 12)
             .frame(maxWidth: Metrics.contentMaxWidth)

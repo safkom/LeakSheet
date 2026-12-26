@@ -1,24 +1,18 @@
-import SwiftUI
 #if os(iOS)
 import AVKit
-#endif
+import SwiftUI
 
 struct NowPlayingView: View {
     @Environment(PlayerViewModel.self) var player
     @Environment(FavouritesManager.self) var favourites
     @Environment(ArtistViewModel.self) var artistVM: ArtistViewModel?
     @Environment(\.dismiss) var dismiss
-    #if os(macOS)
-    @Environment(\.openWindow) var openWindow
-    #endif
 
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     @State var accentColor: Color?
-    #if !os(macOS)
     @State var showQueue = false
-    #endif
     @State var showDescription: DescriptionSheet.Payload?
     @State var showFullScreenVideo = false
 
@@ -29,10 +23,6 @@ struct NowPlayingView: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        content
-            .toolbar { overflowMenu }
-        #else
         NavigationStack {
             content
                 .toolbarTitleDisplayMode(.inline)
@@ -58,7 +48,6 @@ struct NowPlayingView: View {
                         .environment(PlayerViewModel.shared)
                 }
         }
-        #endif
     }
 
     @ViewBuilder
@@ -77,7 +66,8 @@ struct NowPlayingView: View {
                 artworkView
                     .shadow(color: (accentColor ?? .black).opacity(0.4), radius: 20, y: 10)
 
-                trackInfo
+                PlayingTrackInfo()
+                    .padding(.horizontal, 24)
                 progressBar
                 transportControls
                 secondaryControls
@@ -121,28 +111,15 @@ struct NowPlayingView: View {
 
 struct ArtworkSquare: ViewModifier {
     func body(content: Content) -> some View {
-        #if os(macOS)
-        GeometryReader { proxy in
-            let side = max(120, min(proxy.size.width - 48, proxy.size.height))
-            content
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .layoutPriority(1)
-        #else
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay { content }
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .frame(maxWidth: 340)
             .padding(.horizontal, 32)
-        #endif
     }
 }
 
-#if os(iOS)
 private struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()

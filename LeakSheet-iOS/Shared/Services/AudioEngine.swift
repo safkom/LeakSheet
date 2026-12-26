@@ -45,6 +45,7 @@ final class AudioEngine {
 
     private(set) var queue: [QueueItem] = []
     private(set) var upNext: [PlaybackListItem] = []
+    private(set) var upNextCount = 0
 
     // MARK: - Private
     var audioCategoryConfigured = false
@@ -248,6 +249,7 @@ final class AudioEngine {
     func syncQueue() {
         queue = logic.queue
         upNext = logic.upcoming(limit: Self.upNextLimit)
+        upNextCount = logic.upcomingCount
     }
 
     private static let upNextLimit = 50
