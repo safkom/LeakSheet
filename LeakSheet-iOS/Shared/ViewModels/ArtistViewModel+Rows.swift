@@ -13,6 +13,7 @@ extension ArtistViewModel {
     func openEra(_ name: String?) {
         guard expandedEra != name else { return }
         expandedEra = name
+        rebuildEraRows()
         applyFilters()
     }
 

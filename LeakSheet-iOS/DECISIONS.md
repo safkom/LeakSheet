@@ -1516,9 +1516,9 @@ stay at the end in both directions: turning a list round should not put the blan
 keep the order of the list before the sort, which is the tracker's. The first click sorts the way
 people look for something (A to Z, longest, newest), the second turns it round, and the third
 brings the tracker's order back, as another list or era does. Recent has no tracker order to
-show, so there the third click brings its newest-first order. The date is the leak
-date, else the file date, else the preview date, and only one that can be read; the row shows the
-same date that the sort uses.
+show, so there the third click brings its newest-first order. The date is the first of leak, file
+and preview date that can be read, so "TBD" or "-" does not hide a real file date; if none can be
+read, the row shows the first one and sorts last. The row shows the same date that the sort uses.
 
 ## FilterTypes.swift::sort-in-state — the sort is part of the filter state
 

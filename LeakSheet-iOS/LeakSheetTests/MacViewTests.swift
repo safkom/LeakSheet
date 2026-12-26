@@ -115,6 +115,22 @@ struct MacViewTests: FilterPipelineFixture {
         }
     }
 
+    @Test func `leaving a sorted era lists the matches of every era at once`() async {
+        let artist = starredTracker
+        let model = await ArtistViewModel.make(artist: artist, openingOn: .all, filtersStayInEra: true)
+        model.openEra("Era A")
+        model.toggleBestOf()
+        model.sort(by: .title)
+        await model.filterTask?.value
+        let page = MacArtistView(artist: artist, viewModel: model)
+        #expect(page.visibleRows.count == 1)
+
+        model.openEra(nil)
+        #expect(page.visibleRows.count == 4, "two era headings with a song each, before the filter pass is done")
+        await model.filterTask?.value
+        #expect(page.visibleRows.count == 4)
+    }
+
     @Test func `scrolling Recent to its end loads the next page`() async throws {
         let songs = (1...150).map { index in
             song("Song \(index)", versions: [version("Song \(index)", leakDate: "01/15/2024")])

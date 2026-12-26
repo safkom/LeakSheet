@@ -74,9 +74,9 @@ nonisolated struct ListedDate: Equatable, Sendable {
 
 extension SongVersion {
     nonisolated var listedDate: ListedDate? {
-        DisplayValue.known(leakDate).map { ListedDate(kind: .leaked, raw: $0) }
-            ?? DisplayValue.known(fileDate).map { ListedDate(kind: .file, raw: $0) }
-            ?? DisplayValue.known(previewDate).map { ListedDate(kind: .preview, raw: $0) }
+        let dates = [(ListedDate.Kind.leaked, leakDate), (.file, fileDate), (.preview, previewDate)]
+            .compactMap { kind, raw in DisplayValue.known(raw).map { ListedDate(kind: kind, raw: $0) } }
+        return dates.first { $0.time != nil } ?? dates.first
     }
 
     nonisolated var listedSeconds: TimeInterval? {

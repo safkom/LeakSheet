@@ -57,4 +57,12 @@ struct SongSortTests: FilterPipelineFixture {
         #expect(version("A", leakDate: "O: Jan 1, 2020\nC: Feb 2, 2021").listedDate?.text
             == "O: Jan 1, 2020; C: Feb 2, 2021")
     }
+
+    @Test(arguments: ["-", "TBD", "Unleaked", "Date Needed"])
+    func `a leak date nobody can read gives way to one that can be read`(placeholder: String) {
+        #expect(version("A", leakDate: placeholder, fileDate: "Oct 14, 2027").listedDate?.text == "file Oct 14, 2027")
+        #expect(version("A", leakDate: placeholder, fileDate: "?", previewDate: "2024").listedDate?.text
+            == "preview 2024")
+        #expect(version("A", leakDate: placeholder, fileDate: "?").listedDate?.text == placeholder)
+    }
 }

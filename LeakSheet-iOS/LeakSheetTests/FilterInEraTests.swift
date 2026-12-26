@@ -66,6 +66,15 @@ struct FilterInEraTests: SectionSearchFixture {
         #expect(model.expandedEra == nil)
     }
 
+    @Test func `an era opened while a filter runs shows its songs at once`() async {
+        let model = await model()
+        model.toggleBestOf()
+        model.openEra("Era A")
+        #expect(songNames(model) == ["Bright A", "Plain A"], "an empty era would say that it has no songs")
+        await settle(model)
+        #expect(songNames(model) == ["Bright A"])
+    }
+
     @Test func `Recent starts with the newest and only turns round`() async {
         let model = await model(on: .recent)
         #expect(model.content.state.sort == .newest)

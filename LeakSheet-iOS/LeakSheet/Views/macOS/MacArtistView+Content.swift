@@ -110,7 +110,11 @@ extension MacArtistView {
     }
 
     private var mixesEras: Bool {
-        openEra == nil && (viewModel.content.page != .eras || viewModel.content.state.sort != nil)
+        openEra == nil && (viewModel.content.page != .eras || sortsAllEras)
+    }
+
+    private var sortsAllEras: Bool {
+        viewModel.content.state.sort != nil && viewModel.content.state.era == nil
     }
 
     @ViewBuilder
@@ -176,7 +180,7 @@ extension MacArtistView {
         case .eras:
             if let openEra { return rows(forEra: openEra) }
             guard viewModel.content.state.hasBadgeFilter else { return [] }
-            return viewModel.content.state.sort == nil ? flatEraRows : rows(of: viewModel.content.sortedSongs)
+            return sortsAllEras ? rows(of: viewModel.content.sortedSongs) : flatEraRows
         }
     }
 
