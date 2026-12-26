@@ -112,70 +112,16 @@ extension MacArtistView {
         }
     }
 
-    private func eraCover(_ artUrl: String?) -> some View {
-        Group {
-            if let artUrl, let url = APIClient.shared.imageProxyURL(for: artUrl, width: 240) {
-                CachedImage(url: url, maxPixelSize: 240) { ArtworkPlaceholder(cornerRadius: 0) }
-            } else {
-                ArtworkPlaceholder(cornerRadius: 0)
-            }
-        }
-        .frame(width: 72, height: 72)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func eraTitles(_ name: String, _ era: Era?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(name)
-                .font(.title2.weight(.semibold))
-                .lineLimit(2)
-            if let alts = era?.altNames, !alts.isEmpty {
-                Text(alts.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            if let stats = viewModel.eraStatsByName[name] {
-                Text("\(stats.total) tracks · \(stats.available) available · \(stats.snippets) snippets")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder
     private func eraHeader(_ name: String) -> some View {
-        let era = artist.eras.first { $0.name == name }
-        HStack(alignment: .center, spacing: 14) {
-            eraCover(era?.artUrl)
-            eraTitles(name, era)
-
-            Spacer(minLength: 8)
-
-            Button {
-                showEraInfo(name)
-            } label: {
-                Image(systemName: "info.circle")
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("\(name) info")
-            .help("About this era")
-
-            if let play = playShownSongs(of: name) {
-                Button(action: play) {
-                    Label("Play", systemImage: "play.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .help("Play this era")
-            }
-        }
-
-        if let desc = era?.description, !desc.isEmpty {
-            Text(desc)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        MacEraHeader(
+            name: name,
+            era: artist.eras.first { $0.name == name },
+            counts: viewModel.eraStatsByName[name].map {
+                "\($0.total) tracks · \($0.available) available · \($0.snippets) snippets"
+            },
+            onInfo: { showEraInfo(name) },
+            onPlay: playShownSongs(of: name)
+        )
     }
 
     private func playShownSongs(of eraName: String) -> (() -> Void)? {

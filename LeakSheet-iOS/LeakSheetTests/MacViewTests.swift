@@ -115,6 +115,25 @@ struct MacViewTests: FilterPipelineFixture {
         return host.firstDescendant(of: AVRoutePickerView.self) != nil
     }
 
+    @Test(arguments: [(288, true), (400, false), (700, false)] as [(CGFloat, Bool)])
+    func `the era header moves its buttons under the name when it is narrow`(width: CGFloat, below: Bool) throws {
+        let header = MacEraHeader(
+            name: "The Long Winter Sessions", era: nil,
+            counts: "84 tracks · 55 available · 9 snippets", onInfo: {}, onPlay: {}
+        )
+        let size = NSHostingController(rootView: header).sizeThatFits(in: CGSize(width: width, height: 400))
+        #expect(size.width <= width)
+        let host = NSHostingView(rootView: header)
+        host.frame = CGRect(x: 0, y: 0, width: width, height: size.height)
+        host.layoutSubtreeIfNeeded()
+        let info = try #require(host.firstDescendant(of: NSButton.self))
+        let frame = info.convert(info.bounds, to: host)
+        let coverAndGap: CGFloat = 86
+        let gapAndPlayButton: CGFloat = 80
+        #expect((frame.minX == coverAndGap) == below)
+        #expect(width - frame.maxX >= gapAndPlayButton, "Play keeps its full width")
+    }
+
     @Test func `closing the window keeps the app running`() {
         #expect(!MacAppDelegate().applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
     }
