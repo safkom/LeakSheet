@@ -16,7 +16,7 @@ struct QueueSheet: View {
         #endif
     }()
 
-    private var totalCount: Int { player.queue.count + player.upNext.count }
+    private var totalCount: Int { player.queue.count + player.upNextCount }
 
     var body: some View {
         Group {
@@ -83,6 +83,11 @@ struct QueueSheet: View {
                             SwiftUI.Section("Up Next") {
                                 ForEach(Array(player.upNext.enumerated()), id: \.offset) { _, item in
                                     upNextRow(item)
+                                }
+                                if player.upNextCount > player.upNext.count {
+                                    Text("\(player.upNextCount - player.upNext.count) more")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }

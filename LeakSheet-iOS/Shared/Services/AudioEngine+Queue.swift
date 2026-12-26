@@ -52,6 +52,12 @@ extension AudioEngine {
         play(target)
     }
 
+    func playUpNext(_ item: PlaybackListItem, at offset: Int) {
+        guard upNext.indices.contains(offset), upNext[offset] == item,
+              let target = logic.playUpcoming(at: offset) else { return }
+        play(target)
+    }
+
     func playInEra(
         _ version: SongVersion,
         eraName: String,

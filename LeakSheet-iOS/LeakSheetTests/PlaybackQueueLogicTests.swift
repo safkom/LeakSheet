@@ -330,4 +330,60 @@ struct CrossArtistEraListTests {
     @Test func `upcoming is empty with no context`() {
         #expect(PlaybackQueueLogic().upcoming(limit: 10).isEmpty)
     }
+
+    @Test func `the count goes past the songs that are listed`() {
+        var logic = PlaybackQueueLogic()
+        _ = logic.playInList((0..<84).map { listItem(version("\($0)")) }, startAt: 0)
+        #expect(logic.upcomingCount == 83)
+        #expect(logic.upcoming(limit: 50).count == 50)
+    }
+
+    @Test func `the count is zero with nothing playing`() {
+        #expect(PlaybackQueueLogic().upcomingCount == 0)
+    }
+
+    @Test func `a jump skips the songs before it and keeps the queue`() {
+        var logic = PlaybackQueueLogic()
+        _ = logic.playInList(["a", "b", "c", "d", "e"].map { listItem(version($0)) }, startAt: 0)
+        logic.addToQueue(version("Q"), artistName: "", eraName: "", artUrl: "")
+        #expect(logic.playUpcoming(at: 2)?.version.name == "d")
+        #expect(logic.upcoming(limit: 10).map(\.version.name) == ["e"])
+        #expect(playedName(logic.next()) == "Q")
+        #expect(playedName(logic.next()) == "e")
+    }
+
+    @Test func `a jump works in an era and Previous goes one song back`() {
+        var logic = PlaybackQueueLogic()
+        let era = EraSongContext(
+            eraName: "Donda", artistName: "Ye", artUrl: "", versions: ["A", "B", "C", "D"].map { version($0) }
+        )
+        _ = logic.playInEra(era.versions[0], context: era)
+        #expect(logic.upcomingCount == 3)
+        #expect(logic.playUpcoming(at: 1)?.version.name == "C")
+        #expect(logic.upcomingCount == 1)
+        #expect(playedName(logic.previous(currentTime: 0)) == "B")
+    }
+
+    @Test(arguments: [9, 2, -1]) func `a jump past the end changes nothing`(offset: Int) {
+        var logic = PlaybackQueueLogic()
+        _ = logic.playInList(["a", "b", "c"].map { listItem(version($0)) }, startAt: 0)
+        #expect(logic.playUpcoming(at: offset) == nil)
+        #expect(logic.upcoming(limit: 10).map(\.version.name) == ["b", "c"])
+    }
+
+    @MainActor
+    @Test func `a jump plays only the song that was clicked`() {
+        let engine = AudioEngine()
+        let items = ["a", "b", "c"].map { listItem(version($0)) }
+        _ = engine.logic.playInList(items, startAt: 0)
+        engine.syncQueue()
+        #expect(engine.upNextCount == 2)
+        engine.playUpNext(items[2], at: 0)
+        #expect(engine.currentTrack == nil, "the queue moved on under the click")
+        engine.playUpNext(items[2], at: 1)
+        #expect(engine.currentTrack?.name == "c")
+        #expect(engine.upNextCount == 0)
+        engine.playUpNext(items[2], at: 0)
+        #expect(engine.currentTrack?.name == "c")
+    }
 }

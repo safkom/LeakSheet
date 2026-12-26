@@ -34,6 +34,7 @@ final class PlayerViewModel {
     var error: String { engine.error }
     var queue: [QueueItem] { engine.queue }
     var upNext: [PlaybackListItem] { engine.upNext }
+    var upNextCount: Int { engine.upNextCount }
     var streamFormat: StreamFormatInfo? { engine.streamFormat }
     var hasVideo: Bool { engine.hasVideo }
     var videoAspectRatio: Double? { engine.videoAspectRatio }
@@ -106,6 +107,10 @@ final class PlayerViewModel {
 
     func playFromQueue(at index: Int) {
         engine.playFromQueue(at: index)
+    }
+
+    func playUpNext(_ item: PlaybackListItem, at offset: Int) {
+        engine.playUpNext(item, at: offset)
     }
 
     func playNext() {
