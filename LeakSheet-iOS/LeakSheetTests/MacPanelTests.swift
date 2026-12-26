@@ -1,4 +1,5 @@
 #if os(macOS)
+import AVKit
 import SwiftUI
 import Testing
 
@@ -82,6 +83,17 @@ struct MacPanelTests: FilterPipelineFixture {
         state.pageChanged(to: .browse)
         #expect(state.showInspector == stays)
         #expect(state.selectedSong == nil && state.selectedEra == nil)
+    }
+
+    @Test func `a video that goes away lets go of the player so that the sound goes on`() throws {
+        let host = NSHostingView(rootView: AnyView(VideoSurfaceView(player: AVPlayer())))
+        host.frame = CGRect(x: 0, y: 0, width: 320, height: 180)
+        host.layoutSubtreeIfNeeded()
+        let video = try #require(host.firstDescendant(of: AVPlayerView.self))
+        #expect(video.player != nil)
+        host.rootView = AnyView(Text("cover"))
+        host.layoutSubtreeIfNeeded()
+        #expect(video.player == nil)
     }
 
     @Test func `a menu command opens the panel in a window that was closed with it`() {
