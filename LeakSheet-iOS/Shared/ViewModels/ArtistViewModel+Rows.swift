@@ -118,7 +118,15 @@ extension ArtistViewModel {
                 rows.append(.divider(eraName: eraName))
                 let startCount = rows.count
                 var ordinal = 0
-                if filtered.sections.isEmpty {
+                if let order = filtered.order {
+                    let songs = filtered.allSongs
+                    for position in order {
+                        ordinal = position
+                        appendSongRows(
+                            &rows, songs: [songs[position]], eraName: eraName, eraArt: eraArt, ordinal: &ordinal
+                        )
+                    }
+                } else if filtered.sections.isEmpty {
                     appendSongRows(&rows, songs: filtered.songs, eraName: eraName, eraArt: eraArt, ordinal: &ordinal)
                 } else {
                     var previousGroup: String?

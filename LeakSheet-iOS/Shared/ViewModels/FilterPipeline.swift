@@ -22,7 +22,25 @@ extension ArtistViewModel {
         if state.recents {
             return recentContent(artist: artist, state: state)
         }
-        return FilteredContent(state: state, eras: filteredEras(artist: artist, state: state, eraStats: eraStats) ?? [])
+        let eras = filteredEras(artist: artist, state: state, eraStats: eraStats) ?? []
+        guard let sort = state.sort else { return FilteredContent(state: state, eras: eras) }
+        if let open = state.era {
+            return FilteredContent(state: state, eras: eras.map { $0.era.name == open ? $0.sorted(by: sort) : $0 })
+        }
+        return FilteredContent(
+            state: state, eras: eras, sortedSongs: state.hasBadgeFilter ? sortedSongs(of: eras, by: sort) : []
+        )
+    }
+
+    private nonisolated static func sortedSongs(of eras: [FilteredEra], by sort: SongSort) -> [SearchResult] {
+        let songs = eras.flatMap { filtered in
+            filtered.allSongs.enumerated().compactMap { ordinal, song in
+                song.bestPlayableVersion.map {
+                    SearchResult(song: song, version: $0, era: filtered.era, score: 0, songOrdinal: ordinal)
+                }
+            }
+        }
+        return sort.order(of: songs, title: \.song.listedTitle, version: \.version).map { songs[$0] }
     }
 
     private nonisolated static func recentContent(artist: Artist, state: FilterState) -> FilteredContent {
@@ -112,7 +130,7 @@ extension ArtistViewModel {
 
     nonisolated static func computeRecentResults(artist: Artist, state: FilterState) -> [RecentResult] {
         var results: [RecentResult] = []
-        for era in artist.eras {
+        for era in artist.eras where state.era == nil || state.era == era.name {
             if Task.isCancelled { return [] }
             for (songOrdinal, song) in era.allSongs.enumerated() where songPassesBadgeFilters(song, state: state) {
                 for version in song.versions where versionPassesFilters(version, state: state) {
@@ -126,6 +144,10 @@ extension ArtistViewModel {
                     ))
                 }
             }
+        }
+        if let sort = state.sort {
+            return sort.order(of: results, title: { $0.song.title(standingFor: $0.version) }, version: \.version)
+                .map { results[$0] }
         }
         results.sort { $0.timestamp > $1.timestamp }
         return results

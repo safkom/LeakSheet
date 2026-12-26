@@ -12,6 +12,17 @@ nonisolated struct FilterState: Equatable, Sendable {
     var tabKey: String? = nil
     var narrowed: TrackerSection? = nil
     var stemsLast = false
+    var era: String?
+    var sort: SongSort?
+
+    var hasBadgeFilter: Bool { bestOf || worstOf || grails }
+
+    var unsorted: FilterState {
+        var state = self
+        state.era = nil
+        state.sort = nil
+        return state
+    }
 }
 
 nonisolated struct FilteredEra: Identifiable, Equatable, Sendable {
@@ -19,6 +30,7 @@ nonisolated struct FilteredEra: Identifiable, Equatable, Sendable {
     let sections: [Section]
     let songs: [Song]
     let stats: ArtistViewModel.Stats
+    var order: [Int]?
 
     var id: String { era.name }
 
@@ -27,7 +39,14 @@ nonisolated struct FilteredEra: Identifiable, Equatable, Sendable {
     }
 
     var streamableVersions: [SongVersion] {
-        allSongs.flatMap(\.versions).filter(\.isStreamable)
+        let songs = allSongs
+        return (order?.map { songs[$0] } ?? songs).flatMap(\.versions).filter(\.isStreamable)
+    }
+
+    func sorted(by sort: SongSort) -> FilteredEra {
+        var era = self
+        era.order = sort.order(of: allSongs, title: \.listedTitle, version: \.bestPlayableVersion)
+        return era
     }
 }
 
@@ -40,6 +59,7 @@ nonisolated struct MiscEraGroup: Identifiable, Equatable, Sendable {
 nonisolated struct FilteredContent: Equatable, Sendable {
     let state: FilterState
     var eras: [FilteredEra] = []
+    var sortedSongs: [ArtistViewModel.SearchResult] = []
     var searchResults: [ArtistViewModel.SearchResult] = []
     var searchGroups: [SearchGroup] = []
     var recentResults: [ArtistViewModel.RecentResult] = []
