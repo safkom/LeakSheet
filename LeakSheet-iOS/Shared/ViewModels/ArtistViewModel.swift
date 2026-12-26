@@ -61,7 +61,9 @@ final class ArtistViewModel {
     var searchQuery: String = "" {
         didSet { scheduleDebounce() }
     }
-    var debouncedQuery: String = ""
+    var debouncedQuery: String = "" {
+        didSet { if debouncedQuery.isEmpty != oldValue.isEmpty { songSort = nil } }
+    }
     var debounceTask: Task<Void, Never>?
 
     // MARK: - Filters
@@ -69,13 +71,23 @@ final class ArtistViewModel {
     var bestOf: Bool = false
     var worstOf: Bool = false
     var grails: Bool = false
-    var recents: Bool = false
+    var recents: Bool = false {
+        didSet { if recents != oldValue { songSort = nil } }
+    }
     var noSnippets: Bool = false
 
     var isBadgeFilterActive: Bool { bestOf || worstOf || grails }
-    var selectedTabKey: String? = nil
-    var narrowed: TrackerSection?
-    var expandedEra: String? = nil
+    var selectedTabKey: String? {
+        didSet { if selectedTabKey != oldValue { songSort = nil } }
+    }
+    var narrowed: TrackerSection? {
+        didSet { if narrowed != oldValue { songSort = nil } }
+    }
+    var expandedEra: String? {
+        didSet { if expandedEra != oldValue { songSort = nil } }
+    }
+    var songSort: SongSort?
+    var filtersStayInEra = false
     var expandedSongs: Set<String> = []
 
     // MARK: - Pipeline output

@@ -13,7 +13,18 @@ extension ArtistViewModel {
     func openEra(_ name: String?) {
         guard expandedEra != name else { return }
         expandedEra = name
-        rebuildEraRows()
+        applyFilters()
+    }
+
+    func sort(by key: SongSort.Key) {
+        songSort = SongSort.afterClick(on: key, showing: currentFilterState.sort)
+        applyFilters()
+    }
+
+    private func closeEra() {
+        guard !filtersStayInEra || expandedEra == nil else { return }
+        expandedEra = nil
+        songSort = nil
     }
 
     func eraChoices() async -> [FilteredEra] {
@@ -60,27 +71,27 @@ extension ArtistViewModel {
     func toggleBestOf() {
         bestOf.toggle()
         if bestOf { worstOf = false; grails = false }
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
     func toggleWorstOf() {
         worstOf.toggle()
         if worstOf { bestOf = false; grails = false }
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
     func toggleGrails() {
         grails.toggle()
         if grails { bestOf = false; worstOf = false }
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
     func toggleRecents() {
         recents.toggle()
-        expandedEra = nil
+        closeEra()
         applyFilters()
     }
 
