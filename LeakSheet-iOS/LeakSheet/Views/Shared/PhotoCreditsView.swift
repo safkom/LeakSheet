@@ -43,9 +43,7 @@ struct PhotoCreditsView: View {
                     }
                 }
         }
-        #if os(macOS)
-        .frame(width: 440, height: 480)
-        #endif
+        .macSheetSize(width: 440, height: 440)
         .task { await load() }
     }
 

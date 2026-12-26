@@ -82,6 +82,7 @@ extension MacArtistView {
             onSelect: { row in
                 uiState.selectedSong = row?.payload(artistName: artist.name, artistSlug: artist.slug)
             },
+            onRowAppear: viewModel.content.page == .recents ? { viewModel.recentAppeared(at: $0) } : nil,
             header: { pageHeader }
         )
         .id(listID)
@@ -220,6 +221,11 @@ extension MacArtistView {
                 from: match.item, artistName: artist.name, artistSlug: artist.slug, eraArt: eraArt
             ) else { return }
             player.playInList(list.items, startAt: list.start)
+            return
+        }
+        if viewModel.content.page == .recents, case .song(_, _, let eraName, _, let ordinal) = row,
+           let playback = viewModel.recentPlayback(of: version, eraName: eraName, songOrdinal: ordinal) {
+            player.playInList(playback.items, startAt: playback.startAt)
             return
         }
         guard let eraName = row.eraName else { return }

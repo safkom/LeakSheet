@@ -158,6 +158,7 @@ struct TrackerStatsSheet: View {
                 }
             }
         }
+        .macSheetSize()
     }
 
     private func statRow(_ row: Row) -> some View {

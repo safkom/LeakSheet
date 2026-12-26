@@ -135,7 +135,7 @@ struct LoadPhaseRow: View {
             case .server(let message, let done, let total):
                 if let total, total > 0 {
                     ProgressView(value: Double(done ?? 0), total: Double(total))
-                        .frame(maxWidth: 120)
+                        .frame(idealWidth: 120, maxWidth: 120)
                 } else {
                     ProgressView()
                         .controlSize(.mini)
@@ -145,7 +145,7 @@ struct LoadPhaseRow: View {
             case .downloading(let received, let expected):
                 if let expected, expected > 0 {
                     ProgressView(value: Double(received), total: Double(expected))
-                        .frame(maxWidth: 120)
+                        .frame(idealWidth: 120, maxWidth: 120)
                     Text("\(Self.formatBytes(received)) of \(Self.formatBytes(expected))")
                 } else {
                     ProgressView()

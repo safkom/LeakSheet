@@ -129,6 +129,7 @@ struct SongDescriptionSheet: View {
                         SongDescriptionSheet(payload: $0, presentation: .pushed) { path.append($0) }
                     }
             }
+            .macSheetSize()
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         case .pushed:
@@ -145,6 +146,7 @@ struct SongDescriptionSheet: View {
                             }
                         }
                     }
+                    .macSheetSize()
                 }
         }
     }

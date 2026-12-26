@@ -63,6 +63,32 @@ struct LoadingResilienceTests {
         #expect(early == late)
     }
 
+    // MARK: - Errors by tracker
+
+    @Test @MainActor func `a failed tracker keeps its error while others load and fail`() {
+        let loader = TrackerLoader()
+        loader.start("first")
+        loader.fail("first failed")
+        loader.start("second")
+        #expect(loader.error(for: "first") == "first failed")
+        #expect(loader.error(for: "second") == nil)
+        loader.fail("second failed")
+        #expect(loader.error(for: "first") == "first failed")
+        #expect(loader.error(for: "second") == "second failed")
+        loader.start("first")
+        #expect(loader.error(for: "first") == nil, "a retry starts clean")
+        #expect(loader.error(for: nil) == nil)
+    }
+
+    @Test @MainActor func `editing the link clears the errors`() {
+        let loader = TrackerLoader()
+        loader.start("first")
+        loader.fail("first failed")
+        loader.start("second")
+        loader.url = "f"
+        #expect(loader.error(for: "first") == nil)
+    }
+
     // MARK: - Connecting label escalation
 
     @Test func `the connecting label escalates with elapsed time`() {

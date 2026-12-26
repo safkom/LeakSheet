@@ -153,6 +153,8 @@ extension ArtistViewModel {
             eraNames.contains { key.hasPrefix($0 + "::") }
         }
         rebuildEraRows()
+        let loaded = max(Self.recentsPageSize, old.visibleRecents.count)
+        visibleRecents = Array(content.recentResults.prefix(loaded))
     }
 
     func applyFilters() {
@@ -229,14 +231,18 @@ extension ArtistViewModel {
         visibleRecents = Array(content.recentResults.prefix(Self.recentsPageSize))
     }
 
-    var hasMoreRecents: Bool {
-        visibleRecents.count < content.recentResults.count
+    func recentAppeared(at index: Int) {
+        let loaded = visibleRecents.count
+        guard index >= loaded - 8, loaded < content.recentResults.count else { return }
+        visibleRecents = Array(content.recentResults.prefix(loaded + Self.recentsPageSize))
     }
 
-    func loadMoreRecents() {
-        guard hasMoreRecents else { return }
-        let next = min(visibleRecents.count + Self.recentsPageSize, content.recentResults.count)
-        visibleRecents = Array(content.recentResults.prefix(next))
+    func recentPlayback(
+        of version: SongVersion, eraName: String, songOrdinal: Int
+    ) -> (items: [PlaybackListItem], startAt: Int)? {
+        content.recentResults
+            .first { $0.version.id == version.id && $0.era.name == eraName && $0.songOrdinal == songOrdinal }
+            .flatMap { recentPlayback(for: $0.id) }
     }
 
     func recentPlayback(for resultId: String) -> (items: [PlaybackListItem], startAt: Int)? {
