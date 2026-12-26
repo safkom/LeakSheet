@@ -79,6 +79,11 @@ final class MacUIState {
         show(.details)
     }
 
+    func mark(_ payload: SongDetailPayload?) {
+        if let payload, let selectedSong, payload.showsSameSong(as: selectedSong) { return }
+        selectedSong = payload
+    }
+
     func marks(_ entryID: String) -> Bool { selectedSong?.entry?.id == entryID }
 
     func pageChanged(to selection: MacSelection?) {

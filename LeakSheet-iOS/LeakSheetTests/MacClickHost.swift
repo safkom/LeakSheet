@@ -28,17 +28,19 @@ struct MacClickHost {
         return CGPoint(x: frame.midX, y: frame.midY)
     }
 
-    func click(at point: CGPoint, count: Int) async throws {
-        for press in 1...count {
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                guard let event = NSEvent.mouseEvent(
-                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: press, pressure: 1
-                ) else { return }
-                NSApp.postEvent(event, atStart: false)
-                try await Task.sleep(for: .milliseconds(20))
-            }
+    func press(at point: CGPoint, clickCount: Int) async throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1
+            ) else { return }
+            NSApp.postEvent(event, atStart: false)
+            try await Task.sleep(for: .milliseconds(20))
         }
+    }
+
+    func click(at point: CGPoint, count: Int) async throws {
+        for clickCount in 1...count { try await press(at: point, clickCount: clickCount) }
         try await Task.sleep(for: .milliseconds(100))
     }
 

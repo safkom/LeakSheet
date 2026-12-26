@@ -55,7 +55,7 @@ struct MacSongList<Header: View>: View {
     }
 
     private func select(_ id: MacListRow.ID?) {
-        guard id != selected.id else { return }
+        guard id != selected.id || !MacClick.isDouble else { return }
         selected.id = id
         onSelect(id.flatMap { id in rows.first { $0.id == id } })
     }

@@ -139,8 +139,8 @@ tiebreaker it serves the rare case without touching the common one.
 
 A double-click on an "Up next" song plays it and goes on from there; the songs before it are passed
 over, and the own queue stays, because the person built it. `next()` is the same step with offset 0.
-`AudioEngine.playUpNext(_:at:)` plays only when the song at that position is still the one that was
-clicked: when the next song starts in that moment, the list has moved, and the neighbour would play.
+`AudioEngine.playUpNext(_:at:)` plays only when the song at that position is still the one the row
+was drawn with. The row ids cover the other half (`QueueList.swift::queue`).
 
 ## ArtistViewModel.swift::song-ordinal — disambiguating same-baseName songs
 
@@ -1049,7 +1049,10 @@ Eviction skips the playing tracker: the mini player and Details panel resolve th
 
 ## MacUIState.swift::panel-rules — a click marks, only a button opens
 
-One click marks a song everywhere and never opens or closes the panel; a double-click plays. The
+One click marks a song everywhere and never opens or closes the panel; a double-click plays. A click
+on a song that is already marked reports it again, because the Playing tab's info button may have put
+another song in Details since; `mark(_:)` ignores the song that Details already shows, or folding a
+marked song would send Details back to its top. The
 panel changes only by its toolbar button, a menu command, a song's info button or a click on the
 player bar. Opened with nothing marked while a song plays, it starts on Playing, because an empty
 Details tab helps nobody. Another page clears the marked song but keeps the panel. Details reads the
@@ -1297,9 +1300,11 @@ cannot do, so per-item move actions exist too, and `swipeActions` are ignored on
 is also in the context menu. In the sheet, Clear sits in `.destructiveAction`, not the leading slot
 where Cancel lives, and asks first; its condition wraps the item or an empty glass capsule would
 remain, and the role alone renders neutral text in the glass toolbar, hence the explicit colour.
-"Up next" rows have text ids (`upNextID`): a queued song's id and a row's position are both whole
-numbers, and with equal ones the Mac list drew the queued song in place of the upcoming one, so a
-double-click played the wrong song.
+"Up next" rows have text ids: a queued song's id is a whole number, and with an equal id in both
+sections the Mac list drew the queued song in place of the upcoming one, so a double-click played
+the wrong song. The id counts the songs left from that row on, not its position, so it stays with
+its song when the list moves up. With a position, a song that started between the two clicks of a
+double-click put its neighbour under the half-finished click, and the neighbour played.
 
 ## SongDescriptionSheet.swift::active-version — the sheet follows one value
 

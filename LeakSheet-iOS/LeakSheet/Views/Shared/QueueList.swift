@@ -57,13 +57,19 @@ struct QueueList: View {
 
     @ViewBuilder
     private var upNextRows: some View {
-        ForEach(Array(player.upNext.enumerated()), id: \.offset.upNextID) { offset, item in
-            upNextRow(item, at: offset)
+        ForEach(numberedUpNext) { row in
+            upNextRow(row.item, at: row.offset)
         }
         if player.upNextCount > player.upNext.count {
             Text("\(player.upNextCount - player.upNext.count) more")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var numberedUpNext: [UpNextRow] {
+        player.upNext.enumerated().map { offset, item in
+            UpNextRow(id: "up-next-\(player.upNextCount - offset)-\(item.version.id)", offset: offset, item: item)
         }
     }
 
@@ -217,6 +223,8 @@ struct QueueList: View {
     }
 }
 
-private extension Int {
-    var upNextID: String { "up-next-\(self)" }
+private struct UpNextRow: Identifiable {
+    let id: String
+    let offset: Int
+    let item: PlaybackListItem
 }

@@ -104,7 +104,7 @@ struct MacRootView: View {
         case .favourites:
             FavouritesView(
                 embedded: true,
-                onShowDescription: { uiState.selectedSong = $0 }
+                onShowDescription: { uiState.mark($0) }
             )
             .environment(FavouritesManager.shared)
             .environment(vmForCurrentPlayback)

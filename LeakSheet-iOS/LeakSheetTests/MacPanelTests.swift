@@ -64,6 +64,18 @@ struct MacPanelTests: FilterPipelineFixture {
         #expect(state.selectedSong?.version.name == "Golden Letters")
     }
 
+    @Test func `marking the shown song again leaves Details where it was`() {
+        let state = MacUIState()
+        state.mark(payload("Paper Moon", slug: "a"))
+        let shown = state.selectedSong?.id
+        state.mark(payload("Paper Moon", slug: "a"))
+        #expect(shown != nil && state.selectedSong?.id == shown)
+        state.mark(payload("Paper Moon", slug: "b"))
+        #expect(state.selectedSong?.artistSlug == "b")
+        state.mark(nil)
+        #expect(state.selectedSong == nil)
+    }
+
     @Test func `a tab's own button hides the panel only when that tab is in front`() {
         let state = MacUIState()
         state.show(.details)
@@ -217,7 +229,9 @@ struct MacPanelTests: FilterPipelineFixture {
         #expect(payload?.eraName == "The Long Winter")
         #expect(payload?.eraArt == nil)
     }
+}
 
+extension MacPanelTests {
     @Test func `a double-click jumps to a song further down and keeps the own queue`() async throws {
         let engine = AudioEngine(inspector: FileInspector { _ in nil }, playbackURL: { _ in nil })
         let player = PlayerViewModel(engine: engine)
@@ -234,6 +248,56 @@ struct MacPanelTests: FilterPipelineFixture {
         #expect(player.currentTrack?.name == "c")
         #expect(player.queue.map(\.version.name) == ["Q"])
         #expect(player.upNext.map(\.version.name) == ["d"])
+    }
+
+    @Test func `a song that starts between the two clicks never makes its neighbour play`() async throws {
+        let engine = AudioEngine(inspector: FileInspector { _ in nil }, playbackURL: { _ in nil })
+        let player = PlayerViewModel(engine: engine)
+        player.playInList(["a", "b", "c", "d", "e"].map { name in
+            PlaybackListItem(version: version(name), artistName: "", eraName: "", artUrl: "", artistSlug: "")
+        }, startAt: 0)
+        let host = MacClickHost(QueueList().environment(player), size: CGSize(width: 300, height: 400))
+        defer { host.close() }
+        let rowOfC = try #require(host.center(ofRow: 2))
+        try await host.press(at: rowOfC, clickCount: 1)
+        try await Task.sleep(for: .milliseconds(60))
+        player.playNext()
+        try await Task.sleep(for: .milliseconds(60))
+        try await host.press(at: rowOfC, clickCount: 2)
+        try await Task.sleep(for: .milliseconds(150))
+        let playing = try #require(player.currentTrack?.name)
+        #expect(["b", "c"].contains(playing))
+    }
+
+    @Test func `a click on the marked song fills the panel again and a double-click reports it once`() async throws {
+        let engine = AudioEngine(inspector: FileInspector { _ in nil }, playbackURL: { _ in nil })
+        let player = PlayerViewModel(engine: engine)
+        let rows: [MacListRow] = ["Paper Moon", "Neon Echo"].enumerated().map { index, name in
+            .song(
+                song(name, versions: [version(name)]), version: version(name), eraName: "Era A", eraArt: nil,
+                ordinal: index
+            )
+        }
+        var reported: [String?] = []
+        let list = MacSongList(
+            rows: rows, artistName: "Test Artist", artistSlug: "a", sourceUrl: nil, columns: [],
+            onPlay: { _, _ in }, onChoose: { _ in }, onOpenLink: { _ in }, onShowDescription: { _ in },
+            onSelect: { reported.append($0?.payload(artistName: "Test Artist", artistSlug: "a")?.version.name) },
+            header: { Text("header") }
+        )
+        let host = MacClickHost(
+            list.environment(player).environment(FavouritesManager.shared), size: CGSize(width: 500, height: 300)
+        )
+        defer { host.close() }
+        let row = try #require(host.center(ofRow: 1))
+        try await host.click(at: row, count: 1)
+        #expect(reported == ["Paper Moon"])
+        try await Task.sleep(for: .milliseconds(600))
+        try await host.click(at: row, count: 1)
+        #expect(reported == ["Paper Moon", "Paper Moon"])
+        try await Task.sleep(for: .milliseconds(600))
+        try await host.click(at: row, count: 2)
+        #expect(reported.count == 3)
     }
 }
 #endif

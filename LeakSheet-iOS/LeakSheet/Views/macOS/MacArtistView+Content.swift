@@ -36,7 +36,7 @@ extension MacArtistView {
                         eraArtByLowercasedName: eraArtByLowercasedName,
                         onShowDescription: uiState.inspect,
                         onOpenLink: openLink,
-                        onMark: { uiState.selectedSong = $0 }
+                        onMark: { uiState.mark($0) }
                     )
                 }
                 .id(tabKey)
@@ -87,7 +87,7 @@ extension MacArtistView {
             onOpenLink: openLink,
             onShowDescription: uiState.inspect,
             onSelect: { row in
-                uiState.selectedSong = row?.payload(artistName: artist.name, artistSlug: artist.slug)
+                uiState.mark(row?.payload(artistName: artist.name, artistSlug: artist.slug))
             },
             onRowAppear: page == .recents ? { viewModel.recentAppeared(at: $0) } : nil,
             header: { pageHeader }
