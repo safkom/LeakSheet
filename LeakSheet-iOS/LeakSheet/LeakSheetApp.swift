@@ -76,6 +76,11 @@ struct LeakSheetApp: App {
 
 #if os(macOS)
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !NSApp.windows.contains(where: \.isVisible) else { return }
+        _ = NSApp.delegate?.applicationOpenUntitledFile?(NSApp)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 #endif
