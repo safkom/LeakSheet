@@ -71,8 +71,7 @@ private struct MacEraTile: View {
                         RoundedRectangle(cornerRadius: 10)
                             .stroke(displayColors?.border ?? Color.lsBorder, lineWidth: 1)
                     }
-                    .shadow(color: .black.opacity(hovering ? 0.45 : 0.25), radius: hovering ? 12 : 6, y: 4)
-                    .scaleEffect(hovering ? 1.02 : 1)
+                    .coverLift(hovering)
 
                 VStack(alignment: .leading, spacing: 2) {
                     EraTitle(era: era, maxHeight: 32) {

@@ -152,7 +152,9 @@ struct MacRootView: View {
     }
 
     private var browsePane: some View {
-        VStack(spacing: 0) {
+        MacBrowsePage(opening: []) { artist in
+            Task { await open(artist.url, artistName: artist.name) }
+        } head: {
             TrackerInputView(
                 url: $loader.url,
                 loading: loader.loading,
@@ -160,8 +162,8 @@ struct MacRootView: View {
             ) {
                 await open(loader.url)
             }
-            .padding(16)
-            .frame(maxWidth: Metrics.contentMaxWidth)
+            .padding(.horizontal, Metrics.pageMargin)
+            .padding(.bottom, 16)
 
             if let error = loader.error(for: browseURL) {
                 Text(error)
@@ -173,20 +175,9 @@ struct MacRootView: View {
             }
 
             RecentPlaysShelfView { uiState.inspect($0) }
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, 12)
-            .frame(maxWidth: Metrics.contentMaxWidth)
-
-            Divider().overlay(Color.lsBorder)
-                .frame(maxWidth: Metrics.contentMaxWidth)
-
-            BrowseArtistsView(
-                onPick: { pickedUrl, pickedName in
-                    Task { await open(pickedUrl, artistName: pickedName) }
-                },
-                embedded: true
-            )
-            .frame(maxWidth: Metrics.contentMaxWidth)
+                .padding(.bottom, 24)
+        } strip: {
+            EmptyView()
         }
         .navigationTitle("Browse")
     }

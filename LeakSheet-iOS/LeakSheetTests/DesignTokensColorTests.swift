@@ -110,6 +110,12 @@ struct DesignTokensColorTests {
         #expect(Color.lsStar.contrastRatio(against: .lsBackground, in: scheme) >= 3, "lsStar \(scheme)")
     }
 
+    @Test("Tracker warnings clear AA on their label", arguments: [ColorScheme.dark, .light])
+    func trackerWarningContrast(scheme: ColorScheme) {
+        expectAA(.lsWarning, on: .lsCard, "outdated", scheme)
+        expectAA(.lsError, on: .lsCard, "dead links", scheme)
+    }
+
     private func expectAA(
         _ color: Color, on background: Color, _ label: String, _ scheme: ColorScheme,
         sourceLocation: SourceLocation = #_sourceLocation

@@ -3,49 +3,28 @@ import SwiftUI
 struct BrowseArtistsView: View {
     var onPick: (String, String?) -> Void
 
-    var embedded = false
-
-    @State private var artists: [DiscoveryArtist] = []
-    @State private var searchText = ""
-    @State private var loading = false
-    @State private var error: String?
+    @State private var model = BrowseViewModel()
     @State private var loadingUrl = ""
-    @State private var recommended: [DiscoveryArtist] = []
-    @State private var libraryAccess = MusicLibraryService.access
-    @State private var recommendTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
-    #if os(macOS)
-    @FocusState private var searchFocused: Bool
-    #endif
-
-    private var filtered: [DiscoveryArtist] {
-        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty else { return artists }
-        return artists.filter { $0.name.lowercased().contains(query) }
-    }
 
     var body: some View {
-        if embedded {
+        NavigationStack {
             content
-        } else {
-            NavigationStack {
-                content
-                    .navigationTitle("Explore Trackers")
-                    #if os(iOS)
-                    .toolbarTitleDisplayMode(.inline)
-                    #endif
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { dismiss() }
-                        }
+                .navigationTitle("Explore Trackers")
+                #if os(iOS)
+                .toolbarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
                     }
-            }
+                }
         }
     }
 
     private var content: some View {
             Group {
-                if loading && artists.isEmpty {
+                if model.loading && model.artists.isEmpty {
                     VStack(spacing: 12) {
                         ProgressView()
                         Text("Loading trackers...")
@@ -53,65 +32,61 @@ struct BrowseArtistsView: View {
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let error {
+                } else if let error = model.error {
                     ContentUnavailableView {
                         Label("Failed to Load", systemImage: "wifi.exclamationmark")
                     } description: {
                         Text(error)
                     } actions: {
-                        Button("Retry") { Task { await loadArtists() } }
+                        Button("Retry") { Task { await model.load() } }
                             .buttonStyle(.borderedProminent)
                     }
                 } else {
                     List {
-                        if libraryAccess == .unknown && searchText.isEmpty {
+                        if model.libraryAccess == .unknown && model.searchText.isEmpty {
                             Button("Find trackers for my music library", systemImage: "music.note.list") {
-                                Task { await recommendFromLibrary(request: true) }
+                                Task { await model.recommendFromLibrary(request: true) }
                             }
                             .listRowBackground(Color.clear)
                         }
-                        if libraryAccess == .denied && searchText.isEmpty {
+                        if model.libraryAccess == .denied && model.searchText.isEmpty {
                             Label("Music access is off, so there are no recommendations from your library.",
                                   systemImage: "music.note.list")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .listRowBackground(Color.clear)
                         }
-                        if !recommended.isEmpty && searchText.isEmpty {
-                            SwiftUI.Section("For you") { ForEach(recommended, content: row) }
-                            SwiftUI.Section("All trackers") { ForEach(filtered, content: row) }
+                        if !model.recommended.isEmpty && model.searchText.isEmpty {
+                            SwiftUI.Section("For you") { ForEach(model.recommended, content: row) }
+                            SwiftUI.Section("All trackers") { ForEach(model.filtered, content: row) }
                         } else {
-                            ForEach(filtered, content: row)
+                            ForEach(model.filtered, content: row)
                         }
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                     .refreshable {
                         MusicLibraryService.forgetLibrary()
-                        await loadArtists(force: true)
+                        await model.load(force: true)
                     }
                     #if os(iOS)
                     .searchable(
-                        text: $searchText,
+                        text: $model.searchText,
                         placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search trackers..."
                     )
-                    #else
-                    .searchable(text: $searchText, prompt: "Search trackers...")
-                    .searchFocused($searchFocused)
-                    .onChange(of: MacUIState.shared.focusSearchToken) { _, _ in searchFocused = true }
                     #endif
                     .overlay {
-                        if filtered.isEmpty && !searchText.isEmpty {
-                            ContentUnavailableView.search(text: searchText)
+                        if model.filtered.isEmpty && !model.searchText.isEmpty {
+                            ContentUnavailableView.search(text: model.searchText)
                         }
                     }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.lsBackground)
-            .task { await loadArtists() }
-            .onDisappear { recommendTask?.cancel() }
+            .task { await model.load() }
+            .onDisappear { model.cancel() }
             .onAppear { loadingUrl = "" }
     }
 
@@ -176,42 +151,5 @@ struct BrowseArtistsView: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-    }
-
-    private func loadArtists(force: Bool = false) async {
-        guard force || artists.isEmpty else { return }
-        loading = true
-        error = nil
-        defer { loading = false }
-
-        do {
-            artists = try await APIClient.shared.fetchTrackers()
-                .sorted { lhs, rhs in
-                    if lhs.best == true && rhs.best != true { return true }
-                    if lhs.best != true && rhs.best == true { return false }
-                    return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-                }
-            RecentTrackersManager.shared.noteListed(artists)
-            recommendTask?.cancel()
-            recommendTask = Task { await recommendFromLibrary() }
-        } catch where error is CancellationError || (error as? URLError)?.code == .cancelled {
-        } catch {
-            if artists.isEmpty {
-                self.error = error.localizedDescription
-            }
-        }
-    }
-
-    private func recommendFromLibrary(request: Bool = false) async {
-        if request { _ = await MusicLibraryService.requestAccess() }
-        libraryAccess = MusicLibraryService.access
-        guard libraryAccess == .granted else { return }
-        let library = await MusicLibraryService.libraryArtists()
-        guard !Task.isCancelled else { return }
-        recommended = LibraryMatcher.recommend(library: library, trackers: artists)
-        let missing = LibraryMatcher.unmatched(library: library, trackers: artists, limit: 15)
-        let aliases = await ArtistAliasService.shared.aliases(for: missing.map(\.name))
-        guard !Task.isCancelled else { return }
-        recommended = LibraryMatcher.recommend(library: library, trackers: artists, aliases: aliases)
     }
 }

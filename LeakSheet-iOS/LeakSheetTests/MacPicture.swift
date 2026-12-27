@@ -3,13 +3,15 @@ import AppKit
 import Testing
 
 @MainActor
-struct MacPicture: Equatable {
+struct MacPicture: Equatable, @MainActor CustomTestStringConvertible {
     private static let smallestInk = 21
 
     private let bytes: [UInt8]
     private let columns: Int
     private let rows: Int
     private let scale: CGFloat
+
+    var testDescription: String { "picture of \(columns) × \(rows) pixels" }
 
     init(of view: NSView) throws {
         let drawn = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -55,6 +57,11 @@ struct MacPicture: Equatable {
             }
         }
         return top == .max ? nil : CGPoint(x: CGFloat(left) / scale, y: CGFloat(top) / scale)
+    }
+
+    func color(at point: CGPoint) -> (red: UInt8, green: UInt8, blue: UInt8) {
+        let at = (Int(point.y * scale) * columns + Int(point.x * scale)) * 4
+        return (bytes[at], bytes[at + 1], bytes[at + 2])
     }
 
     func matches(_ other: MacPicture, in region: CGRect) -> Bool {

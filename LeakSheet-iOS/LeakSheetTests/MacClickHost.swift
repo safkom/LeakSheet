@@ -59,6 +59,11 @@ struct MacClickHost {
         return last
     }
 
+    func scrollToEnd() {
+        guard let content = window.contentView?.firstDescendant(of: NSScrollView.self)?.documentView else { return }
+        content.scroll(CGPoint(x: 0, y: content.isFlipped ? content.bounds.maxY : 0))
+    }
+
     func close() { window.close() }
 }
 #endif
