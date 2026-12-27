@@ -980,26 +980,26 @@ a missing one makes a filtered-out tracker claim it is empty.
 
 ## MacRootView.swift::detail-column — modifier order and load bookkeeping
 
-The mini player's `safeAreaBar` sits on the detail column, not the split view: window-wide it
-covers the sidebar and inspector. `.frame(minWidth:minHeight:)` comes after `.inspector` so the
-minimum covers the inspector; before it, the content minimum grew past the default window when
-the inspector opened. A selection change clears `selectedSong` and `selectedEra` so the Details
-panel cannot resolve a stale song against another tracker's era tree. `MacUIState.selection` does
-that itself: an `onChange` of the window does not run while the window is closed, and ⌘1 works then.
-`MacUIState.open` keeps the last tracker chosen on Browse
-(`browseChoice`), and only that one opens when its load ends, so a queued earlier load finishing late
-does not steal the selection. A second ⌘R while the same URL is re-parsing is ignored to avoid queuing another
-full parse. A failed refresh writes its error to the loaded view model's `loadNotice`, because
-the loaded copy stays on screen; a nil error means a cancel and says nothing. The loading pane
-shows phase progress only when `loadingURL` is its own tracker's, since a queued open waits
-behind another tracker's load. `TrackerLoader` keeps one error per URL (`error(for:)`), because
-queued loads start and fail one after the other: with a single error the next load wiped it, and the
-pane spun with nothing running. The pane shows its own tracker's error, and Browse that of the last
-load it started (`browseChoice`). `keepsBrowseError` drops it when the user leaves Browse with
-nothing loading; a load that fails while the user is elsewhere still shows its error on their
-return. A tracker that already loads is not queued again: a double-click
-loaded it twice, and going back to it after another click waited for the second load. The panel button has a high visibility priority, because an open
-search field takes the toolbar's space and can push the button into the overflow menu.
+The mini player's `safeAreaBar` sits on the detail column, not the split view: window-wide it covers
+the sidebar and inspector. `.frame(minWidth:minHeight:)` comes after `.inspector` so the minimum
+covers the inspector; before it, the content minimum grew past the default window when the inspector
+opened. A selection change clears `selectedSong` and `selectedEra` so the Details panel cannot
+resolve a stale song against another tracker's era tree. `MacUIState.selection` does that itself: an
+`onChange` of the window does not run while the window is closed, and ⌘1 works then.
+`MacUIState.open` keeps the last tracker chosen on Browse (`browseChoice`), and only that one opens
+when its load ends, so a queued earlier load finishing late does not steal the selection. A second
+⌘R while the same URL is re-parsing is ignored to avoid queuing another full parse. A failed refresh
+writes its error to the loaded view model's `loadNotice`, because the loaded copy stays on screen; a
+nil error means a cancel and says nothing. The loading pane shows phase progress only when
+`loadingURL` is its own tracker's, since a queued open waits behind another tracker's load.
+`TrackerLoader` keeps one error per URL (`error(for:)`), because queued loads start and fail one
+after the other: with a single error the next load wiped it, and the pane spun with nothing running.
+The pane shows its own tracker's error, and Browse that of the last load it started
+(`browseChoice`). `keepsBrowseError` drops it when the user leaves Browse with nothing loading; a
+load that fails while the user is elsewhere still shows its error on their return. A tracker that
+already loads is not queued again: a double-click loaded it twice, and going back to it after
+another click waited for the second load. The panel button has a high visibility priority, because
+an open search field takes the toolbar's space and can push the button into the overflow menu.
 
 ## MiniPlayerBar.swift::column-width — the bar never widens its column
 
