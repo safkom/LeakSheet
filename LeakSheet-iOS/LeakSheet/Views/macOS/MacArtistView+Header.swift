@@ -56,9 +56,13 @@ extension MacArtistView {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
         .padding(.bottom, 10)
+    }
+
+    var scrolledHeader: some View {
+        pageHeader
+            .padding(.horizontal, Metrics.pageMargin)
+            .padding(.top, MacPage.top)
     }
 
     @ViewBuilder
@@ -136,7 +140,7 @@ extension MacArtistView {
     }
 
     private func statRow(_ stats: ArtistViewModel.Stats) -> some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
             statTile(stats.total, "Total", .secondary)
             statTile(stats.available, "Available", Color.lsSuccess)
             statTile(stats.snippets, "Snippets", Color.lsWarning)

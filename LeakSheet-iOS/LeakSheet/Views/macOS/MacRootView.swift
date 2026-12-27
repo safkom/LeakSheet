@@ -108,6 +108,8 @@ struct MacRootView: View {
             )
             .environment(FavouritesManager.shared)
             .environment(vmForCurrentPlayback)
+            .frame(maxWidth: Metrics.contentMaxWidth)
+            .frame(maxWidth: .infinity)
         case .tracker(let slug):
             if let loaded = uiState.tracker(slug) {
                 MacArtistView(artist: loaded.artist, viewModel: loaded.viewModel)

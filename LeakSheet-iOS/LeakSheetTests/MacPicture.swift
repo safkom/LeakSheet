@@ -1,0 +1,67 @@
+#if os(macOS)
+import AppKit
+import Testing
+
+@MainActor
+struct MacPicture: Equatable {
+    private static let smallestInk = 21
+
+    private let bytes: [UInt8]
+    private let columns: Int
+    private let rows: Int
+    private let scale: CGFloat
+
+    init(of view: NSView) throws {
+        let drawn = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: drawn)
+        let image = try #require(drawn.cgImage)
+        columns = image.width
+        rows = image.height
+        scale = CGFloat(image.width) / view.bounds.width
+        let context = try #require(CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let pixels = try #require(context.data)
+        bytes = Array(UnsafeRawBufferPointer(start: pixels, count: image.width * image.height * 4))
+    }
+
+    func firstInk(in region: CGRect) -> CGPoint? {
+        let pixels = pixelRanges(of: region)
+        let ground = (4 * columns + 4) * 4
+        var left = Int.max
+        var top = Int.max
+        bytes.withUnsafeBufferPointer { bytes in
+            for y in pixels.rows {
+                for x in pixels.columns where x < left || top == .max {
+                    let at = (y * columns + x) * 4
+                    let distance = (0..<3).reduce(0) { $0 + abs(Int(bytes[at + $1]) - Int(bytes[ground + $1])) }
+                    guard distance >= Self.smallestInk else { continue }
+                    left = min(left, x)
+                    top = min(top, y)
+                    break
+                }
+            }
+        }
+        return top == .max ? nil : CGPoint(x: CGFloat(left) / scale, y: CGFloat(top) / scale)
+    }
+
+    func matches(_ other: MacPicture, in region: CGRect) -> Bool {
+        let pixels = pixelRanges(of: region)
+        return pixels.rows.allSatisfy { y in
+            let row = (y * columns + pixels.columns.lowerBound) * 4..<(y * columns + pixels.columns.upperBound) * 4
+            return bytes[row] == other.bytes[row]
+        }
+    }
+
+    private func pixelRanges(of region: CGRect) -> (columns: Range<Int>, rows: Range<Int>) {
+        func range(_ low: CGFloat, _ high: CGFloat, limit: Int) -> Range<Int> {
+            let low = min(max(Int(low * scale), 0), limit)
+            return low..<max(low, min(Int(high * scale), limit))
+        }
+        return (range(region.minX, region.maxX, limit: columns), range(region.minY, region.maxY, limit: rows))
+    }
+}
+#endif

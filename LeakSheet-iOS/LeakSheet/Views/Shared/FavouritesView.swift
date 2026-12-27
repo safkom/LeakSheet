@@ -135,12 +135,18 @@ struct FavouritesView: View {
                                                 favourites.remove(key: entry.key)
                                             }
                                         }
+                                        #if os(macOS)
+                                        .listRowInsets(MacPage.row)
+                                        #endif
                                         .tag(entry.key)
                                     }
                                 }
                             } header: {
                                 Text(artistGroup.artistName)
                                     .font(.subheadline.weight(.semibold))
+                                    #if os(macOS)
+                                    .padding(.leading, MacPage.rowSide)
+                                    #endif
                             }
                         }
                     }

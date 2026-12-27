@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import Testing
 
 @MainActor
 struct MacClickHost {
@@ -9,11 +10,12 @@ struct MacClickHost {
 
     private let window: NSWindow
 
-    init(_ view: some View, size: CGSize) {
+    init(_ view: some View, size: CGSize, appearance: NSAppearance.Name = .darkAqua) {
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -4000, y: -4000), size: size),
             styleMask: .borderless, backing: .buffered, defer: false
         )
+        window.appearance = NSAppearance(named: appearance)
         window.isReleasedWhenClosed = false
         window.contentView = ClickableHostingView(rootView: view.frame(width: size.width, height: size.height))
         window.orderFrontRegardless()
@@ -42,6 +44,19 @@ struct MacClickHost {
     func click(at point: CGPoint, count: Int) async throws {
         for clickCount in 1...count { try await press(at: point, clickCount: clickCount) }
         try await Task.sleep(for: .milliseconds(100))
+    }
+
+    func picture() async throws -> MacPicture {
+        let view = try #require(window.contentView)
+        var last = try MacPicture(of: view)
+        var repeats = 0
+        for _ in 0..<60 where repeats < 3 {
+            try await Task.sleep(for: .milliseconds(50))
+            let next = try MacPicture(of: view)
+            repeats = next == last && next.firstInk(in: view.bounds) != nil ? repeats + 1 : 0
+            last = next
+        }
+        return last
     }
 
     func close() { window.close() }

@@ -46,12 +46,11 @@ struct MacSongList<Header: View>: View {
     @FocusState private var listFocused: Bool
 
     private static var widthStep: CGFloat { 10 }
-    private static var rowInset: CGFloat { 10 }
 
     private var selection: MacListRow.ID? { selected.id }
 
     private var shownColumns: [MacSongColumn] {
-        MacSongColumn.fitting(columns, in: width - 2 * Self.rowInset)
+        MacSongColumn.fitting(columns, in: width - 2 * Metrics.pageMargin)
     }
 
     private func select(_ id: MacListRow.ID?) {
@@ -65,7 +64,7 @@ struct MacSongList<Header: View>: View {
         ScrollViewReader { proxy in
             List {
                 header
-                    .listRowInsets(EdgeInsets())
+                    .listRowInsets(MacPage.header)
                     .listRowSeparator(.hidden)
                     .selectionDisabled()
 
@@ -73,7 +72,9 @@ struct MacSongList<Header: View>: View {
                     MacColumnTitles(
                         columns: shownColumns, sort: sort, hasArrows: onToggleExpansion != nil, onSort: onSort
                     )
+                    .listRowInsets(MacPage.row)
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                    .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
                     .selectionDisabled()
                 }
 
@@ -81,14 +82,16 @@ struct MacSongList<Header: View>: View {
                     HStack(spacing: 0) { rowView(row, columns: shownColumns) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .listRowSeparator(row.isSelectable ? .automatic : .hidden)
+                        .listRowInsets(MacPage.row)
                         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                        .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
                         .selectionDisabled(!row.isSelectable)
                         .onAppear { onRowAppear?(index) }
                         .listRowBackground(MacSelectionFill(selected: selected, id: row.id))
                         .modifier(MacSelectedTrait(selected: selected, id: row.id))
                 }
             }
-            .listStyle(.inset)
+            .listStyle(.plain)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 (proxy.size.width / Self.widthStep).rounded(.down) * Self.widthStep
             } action: { width = $0 }
@@ -254,7 +257,7 @@ private struct MacSelectionFill: View {
         if selected.id == id {
             RoundedRectangle(cornerRadius: 6)
                 .fill(Color.lsSelection(colorScheme))
-                .padding(.horizontal, 6)
+                .padding(.horizontal, Metrics.pageMargin / 2)
         }
     }
 }

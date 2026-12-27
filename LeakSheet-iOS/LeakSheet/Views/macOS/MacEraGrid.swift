@@ -8,7 +8,7 @@ struct MacEraGrid: View {
 
     @Environment(PlayerViewModel.self) private var player
 
-    private static let columns = [GridItem(.adaptive(minimum: 168, maximum: 240), spacing: 16)]
+    private static let columns = [GridItem(.adaptive(minimum: 168, maximum: 240), spacing: 16, alignment: .top)]
 
     var body: some View {
         if viewModel.content.eras.isEmpty {
@@ -40,7 +40,7 @@ struct MacEraGrid: View {
                     )
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Metrics.pageMargin)
             .padding(.bottom, 24)
         }
     }

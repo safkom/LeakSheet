@@ -73,7 +73,7 @@ struct MiscListView: View {
                             viewModel.setEraColor(eraName: colorKey(group.eraName), dominant: color)
                         }
                     )
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Metrics.pageMargin)
                     .padding(.top, 8)
                 case .section(let name, let eraName, _):
                     MiscSectionHeader(name: name, displayColors: viewModel.eraDisplay[colorKey(eraName)])

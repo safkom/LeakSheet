@@ -17,7 +17,7 @@ struct SongPanel: ViewModifier {
                     topTrailingRadius: isFirst ? 16 : 0
                 )
             )
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Metrics.pageMargin)
     }
 }
 

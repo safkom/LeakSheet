@@ -15,7 +15,7 @@ extension MacArtistView {
             eraGridContent
         } else if rows.isEmpty {
             VStack(spacing: 0) {
-                pageHeader
+                scrolledHeader
                     .frame(maxWidth: Metrics.contentMaxWidth)
                 emptyState
             }
@@ -27,7 +27,7 @@ extension MacArtistView {
     private func miscContent(_ tabKey: String) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                pageHeader
+                scrolledHeader
                 LazyVStack(spacing: 0) {
                     MiscListView(
                         viewModel: viewModel,
@@ -50,7 +50,7 @@ extension MacArtistView {
     private var eraGridContent: some View {
         ScrollView {
             VStack(spacing: 0) {
-                pageHeader
+                scrolledHeader
                 MacEraGrid(
                     viewModel: viewModel,
                     onSelect: { eraName in
