@@ -45,6 +45,8 @@ final class MacUIState {
 
     var focusSearchToken = 0
 
+    private(set) var openingURLs: [String] = []
+
     private(set) var trackers: [String: LoadedTracker] = [:]
     private var order: [String] = []
     private static let limit = ProcessInfo.processInfo.physicalMemory >= 16 << 30 ? 8 : 3
@@ -98,6 +100,14 @@ final class MacUIState {
     }
 
     // MARK: - Trackers
+
+    func opening<T>(_ url: String, _ body: () async -> T) async -> T {
+        openingURLs.append(url)
+        defer {
+            if let index = openingURLs.firstIndex(of: url) { openingURLs.remove(at: index) }
+        }
+        return await body()
+    }
 
     var selectedSlug: String? {
         if case .tracker(let slug) = selection { return slug }

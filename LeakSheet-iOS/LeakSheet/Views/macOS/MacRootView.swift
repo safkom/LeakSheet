@@ -8,7 +8,7 @@ struct MacRootView: View {
     @State private var loader = TrackerLoader()
     @State private var selectToken = 0
     @State private var paneLoad: Task<Void, Never>?
-    @State private var browseURL: String?
+    @State private var browseChoice: MacBrowseChoice?
 
     private var vmForCurrentPlayback: ArtistViewModel? {
         uiState.trackers[PlayerViewModel.shared.artistSlug]?.viewModel
@@ -67,19 +67,19 @@ struct MacRootView: View {
         .onDisappear { uiState.isWindowOpen = false }
         .onChange(of: uiState.selection) { left, selection in
             uiState.pageChanged(to: selection)
-            if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { browseURL = nil }
+            if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { browseChoice = nil }
             if case .tracker(let slug) = selection { uiState.touch(slug) }
             guard case .tracker(let slug) = selection, uiState.tracker(slug) == nil,
                   let entry = selectedEntry
             else { return }
-            paneLoad = Task { await open(entry.sourceUrl, artistName: entry.name, select: false) }
+            paneLoad = Task { await load(entry.sourceUrl, artistName: entry.name) }
         }
         .onChange(of: uiState.refreshToken) { _, _ in
             guard let slug = uiState.selectedSlug,
                   let url = uiState.tracker(slug)?.artist.sourceUrl ?? selectedEntry?.sourceUrl
             else { return }
             guard !(loader.loading && loader.loadingURL == url) else { return }
-            paneLoad = Task { await open(url, forceRefresh: true, select: false) }
+            paneLoad = Task { await load(url, forceRefresh: true) }
         }
     }
 
@@ -152,49 +152,39 @@ struct MacRootView: View {
     }
 
     private var browsePane: some View {
-        MacBrowsePage(opening: []) { artist in
+        MacBrowsePage(opening: uiState.openingURLs) { artist in
             Task { await open(artist.url, artistName: artist.name) }
         } head: {
-            TrackerInputView(
-                url: $loader.url,
-                loading: loader.loading,
-                loadPhase: loader.loadPhase
-            ) {
+            TrackerInputView(url: $loader.url, loading: loader.loading) {
                 await open(loader.url)
             }
             .padding(.horizontal, Metrics.pageMargin)
             .padding(.bottom, 16)
 
-            if let error = loader.error(for: browseURL) {
-                Text(error)
-                    .font(.callout)
-                    .foregroundStyle(Color.lsError)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-            }
-
             RecentPlaysShelfView { uiState.inspect($0) }
                 .padding(.bottom, 24)
         } strip: {
-            EmptyView()
+            MacLoadStrip(choice: browseChoice, loader: loader)
         }
         .navigationTitle("Browse")
     }
 
     // MARK: - Loading
 
-    private func open(
+    private func open(_ url: String, artistName: String? = nil) async {
+        guard browseChoice?.url != url || !uiState.openingURLs.contains(url) else { return }
+        selectToken += 1
+        browseChoice = MacBrowseChoice(url: url, name: artistName ?? recents.savedName(forSourceUrl: url))
+        await uiState.opening(url) { await load(url, artistName: artistName, select: true) }
+    }
+
+    private func load(
         _ url: String,
         artistName: String? = nil,
         forceRefresh: Bool = false,
-        select: Bool = true
+        select: Bool = false
     ) async {
         let shown = uiState.selectedSlug.flatMap { uiState.tracker($0) }
-        if select {
-            selectToken += 1
-            browseURL = url
-        }
         let token = selectToken
         guard let artist = await loader.load(
             url, artistName: artistName, forceRefresh: forceRefresh, waitForInFlight: true, recents: recents
@@ -219,7 +209,7 @@ struct MacRootView: View {
         viewModel.loadNotice = notice
         uiState.store(LoadedTracker(artist: artist, viewModel: viewModel))
         if select && token == selectToken {
-            browseURL = nil
+            browseChoice = nil
             uiState.selection = .tracker(slug: artist.slug)
         }
     }

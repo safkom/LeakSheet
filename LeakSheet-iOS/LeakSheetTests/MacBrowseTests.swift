@@ -97,6 +97,95 @@ struct MacBrowseTests {
         #expect(picture.firstInk(in: CGRect(x: 0, y: 130, width: 948, height: 300)) != nil)
     }
 
+    // MARK: - Opening a tracker
+
+    private struct LoadingPage: View {
+        let model: BrowseViewModel
+        let loader: TrackerLoader
+        let choice: MacBrowseChoice
+
+        var body: some View {
+            MacBrowsePage(model: model, opening: [], onPick: { _ in }) {
+                Color(red: 1, green: 0, blue: 0).frame(height: MacBrowseTests.headHeight)
+            } strip: {
+                MacLoadStrip(choice: choice, loader: loader)
+            }
+        }
+    }
+
+    @Test func `a tile stops spinning when its load ends, also after a failure`() async {
+        let state = MacUIState()
+        let failed: Artist? = await state.opening("a") {
+            #expect(state.openingURLs == ["a"])
+            let sawBoth = await state.opening("b") { state.openingURLs == ["a", "b"] }
+            #expect(sawBoth && state.openingURLs == ["a"])
+            return nil
+        }
+        #expect(failed == nil && state.openingURLs.isEmpty)
+    }
+
+    @Test func `a tile that opens shows it`() {
+        let tile = { (isOpening: Bool) in
+            NSHostingView(rootView: MacTrackerTile(artist: listed("Nova Quill"), isOpening: isOpening) {}
+                .frame(width: 118))
+        }
+        #expect(tile(true).fittingSize == tile(false).fittingSize)
+        #expect(tile(false).firstDescendant(of: NSProgressIndicator.self) == nil)
+        let host = tile(true)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.firstDescendant(of: NSProgressIndicator.self) != nil)
+    }
+
+    @Test(arguments: ["Zed Marlow", nil] as [String?])
+    func `the strip shows the error of the chosen tracker and its name if it is known`(name: String?) {
+        let loader = TrackerLoader()
+        loader.start("a")
+        loader.fail("Tracker not found.")
+        let strip = MacLoadStrip(choice: MacBrowseChoice(url: "a", name: name), loader: loader)
+        #expect(strip.error == "Tracker not found." && strip.name == name && strip.phase == nil)
+        #expect(MacLoadStrip(choice: MacBrowseChoice(url: "b", name: "Mara Okoro"), loader: loader).error == nil)
+        #expect(MacLoadStrip(choice: nil, loader: loader).error == nil)
+    }
+
+    @Test func `the strip never gives the progress of one tracker the name of another`() async {
+        let loader = TrackerLoader()
+        loader.start("a")
+        await loader.preparing {
+            let own = MacLoadStrip(choice: MacBrowseChoice(url: "a", name: "Zed Marlow"), loader: loader)
+            let other = MacLoadStrip(choice: MacBrowseChoice(url: "b", name: "Mara Okoro"), loader: loader)
+            #expect(own.phase == .preparing && own.name == "Zed Marlow")
+            #expect(other.phase == .preparing && other.name == nil)
+        }
+    }
+
+    @Test func `the error stays in view and covers nothing`() async throws {
+        let model = BrowseViewModel { named(60) }
+        await model.load()
+        let loader = TrackerLoader()
+        let host = MacClickHost(
+            LoadingPage(model: model, loader: loader, choice: MacBrowseChoice(url: "a", name: "Zed Marlow")),
+            size: Self.size
+        )
+        defer { host.close() }
+        func headRows(_ picture: MacPicture) -> [Int] {
+            (0..<200).filter {
+                let color = picture.color(at: CGPoint(x: 100, y: CGFloat($0)))
+                return color.red > 200 && color.green < 60 && color.blue < 60
+            }
+        }
+        #expect(headRows(try await host.picture()).first == 14)
+        loader.start("a")
+        loader.fail("Tracker not found. Check the link and try again.")
+        let failed = try await host.picture()
+        let strip = CGRect(x: 0, y: 0, width: 900, height: 24)
+        #expect(failed.firstInk(in: strip) != nil)
+        #expect(headRows(failed).count == 100 && (headRows(failed).first ?? 0) > 38)
+        host.scrollToEnd()
+        #expect((try await host.picture()).matches(failed, in: strip))
+        model.searchText = "artist 1"
+        #expect((try await host.picture()).matches(failed, in: strip))
+    }
+
     @Test func `a tile says all it shows`() {
         let full = listed("Nova Quill", credit: "Demo Editor", best: true, upToDate: false, workingLinks: false)
         #expect(MacTrackerTile.spoken(full) == "Nova Quill, by Demo Editor, best of, outdated, dead links")
