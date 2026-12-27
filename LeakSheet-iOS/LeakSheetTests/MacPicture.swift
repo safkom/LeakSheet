@@ -28,6 +28,13 @@ struct MacPicture: Equatable {
         bytes = Array(UnsafeRawBufferPointer(start: pixels, count: image.width * image.height * 4))
     }
 
+    var isBlank: Bool {
+        bytes.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress else { return true }
+            return memcmp(start, start + 4, bytes.count - 4) == 0
+        }
+    }
+
     func firstInk(in region: CGRect) -> CGPoint? {
         let pixels = pixelRanges(of: region)
         let ground = (4 * columns + 4) * 4
@@ -37,7 +44,9 @@ struct MacPicture: Equatable {
             for y in pixels.rows {
                 for x in pixels.columns where x < left || top == .max {
                     let at = (y * columns + x) * 4
-                    let distance = (0..<3).reduce(0) { $0 + abs(Int(bytes[at + $1]) - Int(bytes[ground + $1])) }
+                    let distance = abs(Int(bytes[at]) - Int(bytes[ground]))
+                        + abs(Int(bytes[at + 1]) - Int(bytes[ground + 1]))
+                        + abs(Int(bytes[at + 2]) - Int(bytes[ground + 2]))
                     guard distance >= Self.smallestInk else { continue }
                     left = min(left, x)
                     top = min(top, y)

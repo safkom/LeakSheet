@@ -6,20 +6,39 @@ import Testing
 
 @MainActor
 struct MacLayoutTests: SectionSearchFixture {
+    private static let halfBorder: CGFloat = 0.5
+    private static let filterRow = CGRect(x: 0, y: 0, width: 948, height: 38)
+    private static let gapBelowFilters = CGRect(x: 0, y: 39, width: 948, height: 8)
     private static let belowHeader = CGRect(x: 0, y: 90, width: 948, height: 300)
 
-    private func page(
-        _ artist: Artist? = nil, width: CGFloat = 948, change: (ArtistViewModel) -> Void = { _ in }
-    ) async throws -> MacPicture {
-        let artist = artist ?? starredTracker
+    private func expectFilterRow(in picture: MacPicture, sourceLocation: SourceLocation = #_sourceLocation) {
+        let start = picture.firstInk(in: Self.filterRow)
+        let isInPlace = start.map { abs($0.x - 20) <= Self.halfBorder && abs($0.y - 14) <= Self.halfBorder }
+        #expect(isInPlace == true, "starts at \(String(describing: start))", sourceLocation: sourceLocation)
+    }
+
+    private typealias Change = @MainActor (ArtistViewModel) -> Void
+
+    private func model(of artist: Artist, change: Change) async -> ArtistViewModel {
         let model = await ArtistViewModel.make(artist: artist, openingOn: .all, filtersStayInEra: true)
         change(model)
+        await model.debounceTask?.value
         await model.filterTask?.value
+        return model
+    }
+
+    private func page(
+        _ artist: Artist? = nil, width: CGFloat = 948, change: Change = { _ in }
+    ) async throws -> MacPicture {
+        try await picture(of: await model(of: artist ?? starredTracker, change: change), width: width)
+    }
+
+    private func picture(of model: ArtistViewModel, width: CGFloat = 948) async throws -> MacPicture {
         let host = MacClickHost(
-            MacArtistView(artist: artist, viewModel: model)
+            MacArtistView(artist: model.artist, viewModel: model)
                 .environment(PlayerViewModel(engine: AudioEngine()))
                 .environment(FavouritesManager.shared),
-            size: CGSize(width: width, height: 700)
+            size: CGSize(width: width, height: 400)
         )
         defer { host.close() }
         return try await host.picture()
@@ -27,11 +46,8 @@ struct MacLayoutTests: SectionSearchFixture {
 
     @Test(arguments: [948, 328] as [CGFloat])
     func `a filter keeps the header where it was`(width: CGFloat) async throws {
-        let region = CGRect(x: 0, y: 0, width: width, height: 40)
-        let grid = try await page(width: width).firstInk(in: region)
-        let list = try await page(width: width) { $0.toggleBestOf() }.firstInk(in: region)
-        #expect(grid == CGPoint(x: 20, y: 14))
-        #expect(list == grid)
+        expectFilterRow(in: try await page(width: width))
+        expectFilterRow(in: try await page(width: width) { $0.toggleBestOf() })
     }
 
     @Test func `the content under the header starts at the same edge`() async throws {
@@ -40,8 +56,72 @@ struct MacLayoutTests: SectionSearchFixture {
             try await page { $0.toggleBestOf() },
             try await page(sectioned([stems])) { $0.selectTab(stems.id) }
         ].map { $0.firstInk(in: Self.belowHeader)?.x }
-        let borderHalf: CGFloat = 0.5
-        #expect(edges.allSatisfy { $0.map { abs($0 - 20) <= borderHalf } ?? false }, "\(edges)")
+        #expect(edges.allSatisfy { $0.map { abs($0 - 20) <= Self.halfBorder } ?? false }, "\(edges)")
+    }
+
+    nonisolated enum Page: String, CaseIterable, Sendable {
+        case eraCovers, hideSnippets, worstOfWithoutMatch, recent, stems, openEra, openEraBestOf, search, searchInStems
+
+        @MainActor func open(in model: ArtistViewModel) {
+            switch self {
+            case .eraCovers: break
+            case .hideSnippets: model.toggleNoSnippets()
+            case .worstOfWithoutMatch: model.toggleWorstOf()
+            case .recent: model.toggleRecents()
+            case .stems: model.selectTab(model.availableTabs.first?.id)
+            case .openEra: model.openEra("Era A")
+            case .openEraBestOf:
+                model.openEra("Era A")
+                model.toggleBestOf()
+            case .search: model.searchQuery = "lantern"
+            case .searchInStems:
+                model.selectTab(model.availableTabs.first?.id)
+                model.searchQuery = "lantern"
+            }
+        }
+
+        @MainActor var header: MacHeaderContent {
+            switch self {
+            case .eraCovers, .hideSnippets: MacHeaderContent(notices: true, numbers: true)
+            case .worstOfWithoutMatch, .recent, .stems: MacHeaderContent(notices: true)
+            case .openEra, .openEraBestOf: MacHeaderContent(era: "Era A")
+            case .search, .searchInStems: MacHeaderContent()
+            }
+        }
+    }
+
+    @Test(arguments: Page.allCases)
+    func `each page shows its own header under a filter row that stays`(page: Page) async throws {
+        let model = await model(of: sectioned([stems]), change: page.open)
+        #expect(MacArtistView(artist: model.artist, viewModel: model).headerContent == page.header)
+        let picture = try await picture(of: model)
+        expectFilterRow(in: picture)
+        #expect(picture.firstInk(in: Self.gapBelowFilters) == nil)
+    }
+
+    @Test func `the filter row is there while the first filter pass runs`() async throws {
+        let model = await model(of: starredTracker) { _ in }
+        model.content = FilteredContent(state: FilterState())
+        model.isFiltering = true
+        let picture = try await picture(of: model)
+        expectFilterRow(in: picture)
+        #expect(picture.firstInk(in: Self.belowHeader) != nil)
+    }
+
+    @Test(arguments: [("Era A", ""), (nil, "bright")] as [(String?, String)])
+    func `a failed refresh shows on every page`(era: String?, query: String) async throws {
+        let model = await model(of: starredTracker) {
+            $0.openEra(era)
+            $0.searchQuery = query
+        }
+        let below = CGRect(x: 0, y: 40, width: 948, height: 300)
+        let quiet = try #require(try await picture(of: model).firstInk(in: below))
+        model.loadNotice = "Refresh failed."
+        let picture = try await picture(of: model)
+        let notice = try #require(picture.firstInk(in: CGRect(x: 0, y: 40, width: 948, height: 24)))
+        #expect((20...22).contains(notice.x) && (44...62).contains(notice.y))
+        let content = try #require(picture.firstInk(in: CGRect(x: 0, y: 66, width: 948, height: 300)))
+        #expect(content.y >= quiet.y + 12)
     }
 
     @Test func `covers in a row start at the same height`() async throws {

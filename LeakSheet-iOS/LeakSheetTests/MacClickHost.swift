@@ -53,7 +53,7 @@ struct MacClickHost {
         for _ in 0..<60 where repeats < 3 {
             try await Task.sleep(for: .milliseconds(50))
             let next = try MacPicture(of: view)
-            repeats = next == last && next.firstInk(in: view.bounds) != nil ? repeats + 1 : 0
+            repeats = next == last && !next.isBlank ? repeats + 1 : 0
             last = next
         }
         return last

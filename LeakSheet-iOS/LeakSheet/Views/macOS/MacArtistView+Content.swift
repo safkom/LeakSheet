@@ -9,8 +9,12 @@ extension MacArtistView {
         if case .entries(let tabKey) = viewModel.content.page {
             miscContent(tabKey)
         } else if openEra == nil && viewModel.isFiltering && rows.isEmpty && viewModel.content.eras.isEmpty {
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                scrolledHeader
+                    .frame(maxWidth: Metrics.contentMaxWidth)
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         } else if openEra == nil && !isFlatMode {
             eraGridContent
         } else if rows.isEmpty {

@@ -1,18 +1,25 @@
 #if os(macOS)
 import SwiftUI
 
+struct MacHeaderContent: Equatable {
+    var era: String?
+    var notices = false
+    var numbers = false
+}
+
 extension MacArtistView {
     // MARK: - Page header
 
+    var headerContent: MacHeaderContent {
+        if let openEra { return MacHeaderContent(era: openEra) }
+        guard !viewModel.showsSearch else { return MacHeaderContent() }
+        return MacHeaderContent(notices: true, numbers: !isFlatMode)
+    }
+
     @ViewBuilder
     var pageHeader: some View {
+        let shown = headerContent
         VStack(alignment: .leading, spacing: 10) {
-            if let openEra {
-                eraHeader(openEra)
-            } else {
-                trackerHeader
-            }
-
             FlowLayout(spacing: 8) {
                 sectionChips
                 MacFilterChip(
@@ -55,6 +62,15 @@ extension MacArtistView {
                 ) { viewModel.toggleNoSnippets() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let notice = viewModel.loadNotice {
+                Text(notice)
+                    .font(.caption2)
+                    .foregroundStyle(Color.lsError)
+            }
+            if let era = shown.era { eraHeader(era) }
+            if shown.notices { notices }
+            if shown.numbers { numbers }
         }
         .padding(.bottom, 10)
     }
@@ -94,7 +110,7 @@ extension MacArtistView {
     }
 
     @ViewBuilder
-    private var trackerHeader: some View {
+    private var notices: some View {
         if let notices = artist.notices, !notices.isEmpty {
             VStack(spacing: 4) {
                 ForEach(notices) { notice in
@@ -102,12 +118,12 @@ extension MacArtistView {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var numbers: some View {
         statRow(viewModel.artistStats)
-        if let notice = viewModel.loadNotice {
-            Text(notice)
-                .font(.caption2)
-                .foregroundStyle(Color.lsError)
-        } else if let lastUpdated {
+        if viewModel.loadNotice == nil, let lastUpdated {
             TimelineView(.periodic(from: .now, by: 15)) { _ in
                 Text("Updated \(lastUpdated.formatted(.relative(presentation: .named)))")
                     .font(.caption2)
