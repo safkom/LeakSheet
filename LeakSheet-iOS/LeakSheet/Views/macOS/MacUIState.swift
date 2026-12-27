@@ -48,6 +48,7 @@ final class MacUIState {
     var focusSearchToken = 0
 
     private(set) var openingURLs: [String] = []
+    var browseChoice: MacBrowseChoice?
 
     private(set) var trackers: [String: LoadedTracker] = [:]
     private var order: [String] = []
@@ -103,12 +104,15 @@ final class MacUIState {
 
     // MARK: - Trackers
 
-    func opening<T>(_ url: String, _ body: () async -> T) async -> T {
-        openingURLs.append(url)
-        defer {
-            if let index = openingURLs.firstIndex(of: url) { openingURLs.remove(at: index) }
-        }
-        return await body()
+    func open(_ choice: MacBrowseChoice, _ load: () async -> String?) async {
+        browseChoice = choice
+        guard !openingURLs.contains(choice.url) else { return }
+        openingURLs.append(choice.url)
+        let slug = await load()
+        openingURLs.removeAll { $0 == choice.url }
+        guard let slug, browseChoice?.url == choice.url else { return }
+        browseChoice = nil
+        selection = .tracker(slug: slug)
     }
 
     var selectedSlug: String? {

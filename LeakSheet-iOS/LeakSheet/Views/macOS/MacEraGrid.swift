@@ -25,7 +25,7 @@ struct MacEraGrid: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 48)
         } else {
-            LazyVGrid(columns: Self.columns, spacing: 16) {
+            LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 16) {
                 ForEach(viewModel.content.eras) { filtered in
                     MacEraTile(
                         era: filtered.era,

@@ -23,12 +23,12 @@ struct MacBrowseTests {
     private func named(_ count: Int) -> [DiscoveryArtist] { (10..<10 + count).map { listed("Artist \($0)") } }
 
     private func browse(
-        _ model: BrowseViewModel, width: CGFloat = size.width, head: Bool = false,
+        _ model: BrowseViewModel, width: CGFloat = size.width, head: Bool = false, opening: [String] = [],
         onPick: @escaping (DiscoveryArtist) -> Void = { _ in }
     ) async throws -> MacClickHost {
         await model.load()
         return MacClickHost(
-            MacBrowsePage(model: model, opening: [], onPick: onPick) {
+            MacBrowsePage(model: model, opening: opening, onPick: onPick) {
                 if head { Color(red: 1, green: 0, blue: 0).frame(height: Self.headHeight) }
             } strip: {
                 EmptyView()
@@ -54,6 +54,7 @@ struct MacBrowseTests {
 
     @Test func `tiles in a row start at the same height and at the page edge`() async throws {
         let model = BrowseViewModel { [listed("Ivo & Lark"), listed("The Paper Lanterns with the Night Choir")] }
+        model.searchText = "i"
         let host = try await browse(model)
         defer { host.close() }
         let picture = try await host.picture()
@@ -63,11 +64,22 @@ struct MacBrowseTests {
         #expect(starts[1]?.y == first.y)
     }
 
+    @Test func `results of a search start at the page edge in a column with room to spare`() async throws {
+        let model = BrowseViewModel { named(4) }
+        model.searchText = "artist"
+        let host = try await browse(model, width: 390)
+        defer { host.close() }
+        let start = try #require(try await host.picture().firstInk(in: CGRect(x: 0, y: 0, width: 390, height: 300)))
+        #expect(abs(start.x - 20) <= 0.5)
+    }
+
     @Test(arguments: [(948, 7), (328, 2)] as [(CGFloat, Int)])
     func `the row holds as many tiles as fit`(width: CGFloat, count: Int) async throws {
-        let secondRow = CGRect(x: 0, y: 230, width: width, height: 200)
+        let secondRow = CGRect(x: 0, y: 200, width: width, height: 200)
         for (trackers, wraps) in [(count, false), (count + 1, true)] {
-            let host = try await browse(BrowseViewModel { named(trackers) }, width: width)
+            let model = BrowseViewModel { named(trackers) }
+            model.searchText = "artist"
+            let host = try await browse(model, width: width)
             defer { host.close() }
             #expect((try await host.picture().firstInk(in: secondRow) != nil) == wraps, "\(trackers) trackers")
         }
@@ -90,11 +102,14 @@ struct MacBrowseTests {
     }
 
     @Test func `a list that fails leaves the paste field`() async throws {
-        let host = try await browse(BrowseViewModel { throw Offline() }, head: true)
-        defer { host.close() }
-        let picture = try await host.picture()
-        #expect(showsHead(picture))
-        #expect(picture.firstInk(in: CGRect(x: 0, y: 130, width: 948, height: 300)) != nil)
+        let belowTheLibraryButton = CGRect(x: 0, y: 150, width: 948, height: 300)
+        for (model, fails) in [(BrowseViewModel { throw Offline() }, true), (BrowseViewModel { [] }, false)] {
+            let host = try await browse(model, head: true)
+            defer { host.close() }
+            let picture = try await host.picture()
+            #expect(showsHead(picture))
+            #expect((picture.firstInk(in: belowTheLibraryButton) != nil) == fails)
+        }
     }
 
     // MARK: - Opening a tracker
@@ -113,15 +128,55 @@ struct MacBrowseTests {
         }
     }
 
+    private let first = MacBrowseChoice(url: "a", name: "Zed Marlow")
+    private let second = MacBrowseChoice(url: "b", name: "Mara Okoro")
+
     @Test func `a tile stops spinning when its load ends, also after a failure`() async {
         let state = MacUIState()
-        let failed: Artist? = await state.opening("a") {
+        await state.open(first) {
             #expect(state.openingURLs == ["a"])
-            let sawBoth = await state.opening("b") { state.openingURLs == ["a", "b"] }
-            #expect(sawBoth && state.openingURLs == ["a"])
+            await state.open(second) {
+                #expect(state.openingURLs == ["a", "b"])
+                return nil
+            }
+            #expect(state.openingURLs == ["a"])
             return nil
         }
-        #expect(failed == nil && state.openingURLs.isEmpty)
+        #expect(state.openingURLs.isEmpty && state.selection == .browse)
+        #expect(state.browseChoice == second, "the strip shows the error of the last choice")
+    }
+
+    @Test func `the tracker chosen last opens`() async {
+        let state = MacUIState()
+        await state.open(first) {
+            await state.open(second) { "mara-okoro" }
+            return "zed-marlow"
+        }
+        #expect(state.selection == .tracker(slug: "mara-okoro") && state.browseChoice == nil)
+    }
+
+    @Test func `a tracker chosen again while it loads opens when that load ends`() async {
+        let state = MacUIState()
+        await state.open(first) {
+            await state.open(second) {
+                await state.open(first) {
+                    Issue.record("the tracker loads twice")
+                    return nil
+                }
+                return "mara-okoro"
+            }
+            #expect(state.selection == .browse && state.browseChoice == first)
+            return "zed-marlow"
+        }
+        #expect(state.selection == .tracker(slug: "zed-marlow"))
+    }
+
+    @Test(arguments: [["https://x.example/Nova Quill"], []] as [[String]])
+    func `the page spins the tile of the tracker that opens`(opening: [String]) async throws {
+        let host = try await browse(BrowseViewModel { [listed("Nova Quill"), listed("Ember Vale")] }, opening: opening)
+        defer { host.close() }
+        _ = try await host.picture()
+        #expect(host.shows(NSProgressIndicator.self) == !opening.isEmpty)
     }
 
     @Test func `a tile that opens shows it`() {

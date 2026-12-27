@@ -6,9 +6,7 @@ struct MacRootView: View {
 
     @State private var uiState = MacUIState.shared
     @State private var loader = TrackerLoader()
-    @State private var selectToken = 0
     @State private var paneLoad: Task<Void, Never>?
-    @State private var browseChoice: MacBrowseChoice?
 
     private var vmForCurrentPlayback: ArtistViewModel? {
         uiState.trackers[PlayerViewModel.shared.artistSlug]?.viewModel
@@ -67,7 +65,7 @@ struct MacRootView: View {
         }
         .onDisappear { uiState.isWindowOpen = false }
         .onChange(of: uiState.selection) { left, selection in
-            if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { browseChoice = nil }
+            if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { uiState.browseChoice = nil }
             if case .tracker(let slug) = selection { uiState.touch(slug) }
             guard case .tracker(let slug) = selection, uiState.tracker(slug) == nil,
                   let entry = selectedEntry
@@ -171,7 +169,7 @@ struct MacRootView: View {
             RecentPlaysShelfView { uiState.inspect($0) }
                 .padding(.bottom, 24)
         } strip: {
-            MacLoadStrip(choice: browseChoice, loader: loader)
+            MacLoadStrip(choice: uiState.browseChoice, loader: loader)
         }
         .navigationTitle("Browse")
     }
@@ -179,27 +177,20 @@ struct MacRootView: View {
     // MARK: - Loading
 
     private func open(_ url: String, artistName: String? = nil) async {
-        guard browseChoice?.url != url || !uiState.openingURLs.contains(url) else { return }
-        selectToken += 1
-        browseChoice = MacBrowseChoice(url: url, name: artistName ?? recents.savedName(forSourceUrl: url))
-        await uiState.opening(url) { await load(url, artistName: artistName, select: true) }
+        let choice = MacBrowseChoice(url: url, name: artistName ?? recents.savedName(forSourceUrl: url))
+        await uiState.open(choice) { await load(url, artistName: artistName) }
     }
 
-    private func load(
-        _ url: String,
-        artistName: String? = nil,
-        forceRefresh: Bool = false,
-        select: Bool = false
-    ) async {
+    @discardableResult
+    private func load(_ url: String, artistName: String? = nil, forceRefresh: Bool = false) async -> String? {
         let shown = uiState.selectedSlug.flatMap { uiState.tracker($0) }
-        let token = selectToken
         guard let artist = await loader.load(
             url, artistName: artistName, forceRefresh: forceRefresh, waitForInFlight: true, recents: recents
         ) else {
             if let shown, shown.artist.sourceUrl == url, let error = loader.error(for: url) {
                 shown.viewModel.loadNotice = error
             }
-            return
+            return nil
         }
         let notice = loader.staleNotice
         let refreshed = forceRefresh ? uiState.tracker(artist.slug)?.viewModel : nil
@@ -215,10 +206,7 @@ struct MacRootView: View {
         }
         viewModel.loadNotice = notice
         uiState.store(LoadedTracker(artist: artist, viewModel: viewModel))
-        if select && token == selectToken {
-            browseChoice = nil
-            uiState.selection = .tracker(slug: artist.slug)
-        }
+        return artist.slug
     }
 }
 #endif

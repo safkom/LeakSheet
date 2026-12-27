@@ -59,6 +59,21 @@ struct MacLayoutTests: SectionSearchFixture {
         #expect(edges.allSatisfy { $0.map { abs($0 - 20) <= Self.halfBorder } ?? false }, "\(edges)")
     }
 
+    @Test func `a single column of covers starts at the left edge`() async throws {
+        let model = await model(of: starredTracker) { _ in }
+        let host = MacClickHost(
+            MacEraGrid(viewModel: model, onSelect: { _ in }, onInfo: { _ in })
+                .environment(PlayerViewModel(engine: AudioEngine()))
+                .padding(.top, 20)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(Color.lsBackground),
+            size: CGSize(width: 368, height: 400)
+        )
+        defer { host.close() }
+        let cover = try #require(try await host.picture().firstInk(in: CGRect(x: 0, y: 0, width: 368, height: 200)))
+        #expect(abs(cover.x - 20) <= Self.halfBorder)
+    }
+
     nonisolated enum Page: String, CaseIterable, Sendable {
         case eraCovers, hideSnippets, worstOfWithoutMatch, recent, stems, openEra, openEraBestOf, search, searchInStems
 
