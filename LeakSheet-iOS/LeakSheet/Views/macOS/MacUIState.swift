@@ -29,7 +29,9 @@ final class MacUIState {
         }
     }
 
-    var selection: MacSelection? = .browse
+    var selection: MacSelection? = .browse {
+        didSet { if selection != oldValue { pageChanged(to: selection) } }
+    }
 
     var showInspector = false
     var isWindowOpen = true
@@ -133,6 +135,12 @@ final class MacUIState {
             order.removeAll { $0 == victim }
             trackers.removeValue(forKey: victim)
         }
+    }
+
+    func remove(_ entry: RecentTrackersManager.RecentTracker, from recents: RecentTrackersManager) {
+        if selectedSlug == entry.slug { selection = .browse }
+        forget(slug: entry.slug)
+        recents.remove(entry)
     }
 
     func forget(slug: String) {

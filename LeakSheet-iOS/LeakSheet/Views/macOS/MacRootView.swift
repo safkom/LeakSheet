@@ -49,6 +49,7 @@ struct MacRootView: View {
                     ToolbarItem(placement: .primaryAction) {
                         MacPanelButton().environment(PlayerViewModel.shared)
                     }
+                    .visibilityPriority(.high)
                 }
         }
         .frame(minWidth: 900, minHeight: 620)
@@ -66,7 +67,6 @@ struct MacRootView: View {
         }
         .onDisappear { uiState.isWindowOpen = false }
         .onChange(of: uiState.selection) { left, selection in
-            uiState.pageChanged(to: selection)
             if !Self.keepsBrowseError(leaving: left, loading: loader.loading) { browseChoice = nil }
             if case .tracker(let slug) = selection { uiState.touch(slug) }
             guard case .tracker(let slug) = selection, uiState.tracker(slug) == nil,
@@ -128,7 +128,14 @@ struct MacRootView: View {
                     .foregroundStyle(Color.lsError)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
-                Button("Try Again") { uiState.refreshToken += 1 }
+                HStack {
+                    Button("Try Again") { uiState.refreshToken += 1 }
+                    if let selectedEntry {
+                        Button("Remove from Sidebar", role: .destructive) {
+                            uiState.remove(selectedEntry, from: recents)
+                        }
+                    }
+                }
             } else {
                 if let phase = loader.loadPhase, loader.loadingURL == selectedEntry?.sourceUrl {
                     LoadPhaseRow(phase: phase)

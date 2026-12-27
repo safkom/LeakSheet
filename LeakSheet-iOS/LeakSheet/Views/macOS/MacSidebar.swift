@@ -32,7 +32,7 @@ struct MacSidebar: View {
                                     .disabled(entry.sourceUrl.isEmpty)
                                 Divider()
                                 Button("Remove from Sidebar", role: .destructive) {
-                                    remove(entry)
+                                    MacUIState.shared.remove(entry, from: recents)
                                 }
                             }
                     }
@@ -43,7 +43,7 @@ struct MacSidebar: View {
             guard case .tracker(let slug) = selection,
                   let entry = recents.trackers.first(where: { $0.slug == slug })
             else { return }
-            remove(entry)
+            MacUIState.shared.remove(entry, from: recents)
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 320)
         .safeAreaInset(edge: .bottom) {
@@ -71,12 +71,6 @@ struct MacSidebar: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-    }
-
-    private func remove(_ entry: RecentTrackersManager.RecentTracker) {
-        if selection == .tracker(slug: entry.slug) { selection = .browse }
-        MacUIState.shared.forget(slug: entry.slug)
-        recents.remove(entry)
     }
 }
 

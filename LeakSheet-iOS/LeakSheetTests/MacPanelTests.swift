@@ -108,6 +108,34 @@ struct MacPanelTests: FilterPipelineFixture {
         #expect(video.player == nil)
     }
 
+    @Test func `another page drops the old song even while the window is closed`() {
+        let state = MacUIState()
+        state.selection = .tracker(slug: "a")
+        state.inspect(payload("Paper Moon", slug: "a"))
+        state.selection = .tracker(slug: "a")
+        #expect(state.selectedSong != nil && state.showInspector, "the same page keeps the song")
+        state.isWindowOpen = false
+        state.selection = .browse
+        #expect(state.selectedSong == nil && !state.showInspector)
+    }
+
+    @Test(arguments: [true, false])
+    func `removing the shown tracker goes back to Browse`(isShown: Bool) {
+        let recents = RecentTrackersManager.shared
+        let entry = RecentTrackersManager.RecentTracker(
+            name: "Removed", slug: "removed-in-a-test", sourceUrl: "", totalSongs: 1, artUrl: nil,
+            availableCount: 0, snippetCount: 0
+        )
+        recents.trackers.append(entry)
+        let state = MacUIState()
+        state.store(loaded(entry.slug))
+        state.selection = .tracker(slug: isShown ? entry.slug : "another")
+        state.remove(entry, from: recents)
+        #expect(state.selection == (isShown ? .browse : .tracker(slug: "another")))
+        #expect(state.tracker(entry.slug) == nil)
+        #expect(!recents.trackers.contains { $0.slug == entry.slug })
+    }
+
     @Test func `a menu command opens the panel in a window that was closed with it`() {
         let state = MacUIState()
         state.show(.playing)

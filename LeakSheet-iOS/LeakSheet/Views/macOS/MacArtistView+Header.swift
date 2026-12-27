@@ -191,8 +191,8 @@ extension MacArtistView {
 
     @ToolbarContentBuilder
     var toolbarItems: some ToolbarContent {
-        ToolbarItemGroup {
-            if openEra != nil {
+        if openEra != nil {
+            ToolbarItem(placement: .navigation) {
                 Button {
                     viewModel.openEra(nil)
                     uiState.selectedSong = nil
@@ -202,7 +202,8 @@ extension MacArtistView {
                 .keyboardShortcut("[", modifiers: .command)
                 .help("Back to all eras (⌘[)")
             }
-
+        }
+        ToolbarItem {
             Menu {
                 if artist.trackerStats != nil {
                     Button { showStats = true } label: { Label("Stats", systemImage: "chart.bar.xaxis") }
