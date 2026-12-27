@@ -42,9 +42,9 @@ SwiftUI apps (`LeakSheet-iOS/`: iOS and macOS from one project).
 - CI runs these in the `nightly-hardening` job when `NIGHTLY=1` is set on a scheduled or web pipeline.
 - iOS: the Xcode MCP (`mcp__xcode__*`: BuildProject, RunAllTests) or
   `xcodebuild test -project LeakSheet-iOS/LeakSheet.xcodeproj -scheme LeakSheet -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`.
-  Also build the `My Mac` destination: it compiles its own views. `MacViewTests` and
-  `MacPanelTests` run only there:
-  `-only-testing:LeakSheetTests/MacViewTests -only-testing:LeakSheetTests/MacPanelTests -destination 'platform=macOS' PRODUCT_BUNDLE_IDENTIFIER=local.leaksheet.tests CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=`
+  Also build the `My Mac` destination: it compiles its own views. `MacViewTests`,
+  `MacPanelTests`, `MacLayoutTests` and `MacBrowseTests` run only there:
+  `-only-testing:LeakSheetTests/MacViewTests -only-testing:LeakSheetTests/MacPanelTests -only-testing:LeakSheetTests/MacLayoutTests -only-testing:LeakSheetTests/MacBrowseTests -destination 'platform=macOS' PRODUCT_BUNDLE_IDENTIFIER=local.leaksheet.tests CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=`
   (its own bundle id keeps the tests away from the data of the installed app).
 - Deploy: `ops/deploy.sh` on the server. Never `docker compose up` in the checkout.
 

@@ -74,6 +74,7 @@ Per platform:
 | | iOS | macOS |
 |---|---|---|
 | Shell | NavigationStack | NavigationSplitView, sidebar selection |
+| Browse trackers | sheet with a list | page of photo tiles |
 | Era browsing | accordion | grid of covers, drill into one |
 | Song list | flattened LazyVStack | `List(selection:)` |
 | Song actions | swipe + context menu | hover controls, double-click, right-click |
@@ -97,7 +98,7 @@ Shared/                 — no platform's own views
 ├── Models/             — Artist, Era, Song, SongVersion, Badge, StreamResolver, SongDetailPayload
 ├── Services/           — APIClient/CacheService/ImageCache (actors), AudioEngine (@MainActor), PlaybackQueueLogic
 ├── ViewModels/         — ArtistViewModel + FilterPipeline (pure, off-main), TrackerLoader,
-│                         PlayerVM, Favourites, RecentTrackers
+│                         BrowseViewModel, PlayerVM, Favourites, RecentTrackers
 ├── Utilities/          — DesignTokens, Platform (the whole shim surface), BadgeLogic,
 │                         EraColorExtractor, Haptics, …
 └── Views/              — BadgePill, BadgeRowView, CreditTagsView, CachedImage, FlowLayout
@@ -107,11 +108,12 @@ LeakSheet/              — iOS + macOS
 ├── ContentView.swift   — iOS NavigationStack root
 ├── Assets.xcassets
 └── Views/
-    ├── Landing/        — LandingView, TrackerInput, BrowseArtists, RecentTrackers*
+    ├── Landing/        — LandingView, TrackerInput, BrowseArtists (iOS sheet), RecentTrackers*
     ├── Artist/         — ArtistView + ArtistContentLists + ArtistRowViews, EraCard, SongRow, …
     ├── Player/         — MiniPlayerBar, NowPlayingView (iOS), PlayingTrackInfo, VideoSurfaceView
     ├── Shared/         — SongDescriptionSheet, Settings, Queue, Favourites, sheets
-    └── macOS/          — MacRootView, MacSidebar, MacArtistView, MacEraGrid,
+    └── macOS/          — MacRootView, MacSidebar, MacBrowsePage, MacTrackerTile,
+                          MacLoadStrip, MacPage, MacArtistView, MacEraGrid,
                           MacSongList, MacSongRow, MacInspector, MacPlayingTab,
                           LeakSheetCommands, MacUIState
 

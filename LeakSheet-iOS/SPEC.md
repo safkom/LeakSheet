@@ -14,6 +14,7 @@ services, view models and platform-neutral views; each platform owns its own vie
 |---|---|---|
 | Target | `LeakSheet` | `LeakSheet` |
 | Shell | `NavigationStack` | `NavigationSplitView`, selection-driven detail |
+| Browse trackers | sheet with a list (`BrowseArtistsView`) | page of photo tiles (`MacBrowsePage`) |
 | Era browsing | accordion (`EraCardView`) | `LazyVGrid` of covers, drill-in |
 | Song list | flattened `LazyVStack` | `List(selection:)` |
 | Player bar | `safeAreaBar` | `safeAreaBar` (window bottom) |
@@ -125,7 +126,8 @@ NowPlayingView (sheet)
 Sheets:
   ├── SongDescriptionSheet — full song/version metadata (CachedImage)
   ├── QueueSheet           — reorderable playback queue
-  ├── BrowseArtistsView    — searchable TrackerHub list (GET /trackers)
+  ├── BrowseArtistsView    — searchable TrackerHub list (GET /trackers). The Mac shows
+  │                          the same list as photo tiles on its Browse page (MacBrowsePage)
   ├── FavouritesView       — all favourites
   └── SettingsView         — cache management, about
 ```
@@ -328,7 +330,7 @@ date: String
 event: String
 ```
 
-### DiscoveryArtist (BrowseArtistsView)
+### DiscoveryArtist (BrowseViewModel)
 ```
 name: String
 url: String

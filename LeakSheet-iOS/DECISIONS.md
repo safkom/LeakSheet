@@ -463,7 +463,8 @@ can safely bind Space because `onKeyPress` only fires while the list has focus.
 from — `CachedImage` is already `.resizable().aspectRatio(.fill)`, so the pair
 grew without bound and tiles painted over the header and out of the window. A
 `Color.clear` square sized by the grid cell, with the cover drawn into it as an
-overlay and clipped, bounds it.
+overlay and clipped, bounds it. The tracker tiles of Browse are built the same way, and `coverLift`
+gives both the same shadow and hover.
 
 ## MacArtistView.swift::flat-modes — badge filters skip the grid
 
@@ -963,7 +964,9 @@ The filter chips use `FlowLayout`, not a horizontal scroller: a Mac shows no scr
 on an indicator-less strip, so chips past the fold would be invisible. The section menu's label
 is one `Label` with the chevron inside its text: a separate image becomes a second menu button
 for VoiceOver. The header sits inside the scrolling list so it does not take the top part of
-a short window. The era-playback hook is keyed on the view model's identity, not the slug, since
+a short window. The filter chips are its first row on every page, so a click on a filter does not
+move the chips away from the pointer; the era header, notices and numbers follow them. "All Eras" is
+a toolbar item of its own beside the title: in one group with the menus it sat at the far right. The era-playback hook is keyed on the view model's identity, not the slug, since
 ⌘R replaces the parsed tracker in place under the same slug. The era header reads the tracker
 (`artist.eras`, `eraStatsByName`), not the filtered eras: a filter that leaves nothing in the era
 would take its cover, name and text away.
@@ -981,7 +984,9 @@ The mini player's `safeAreaBar` sits on the detail column, not the split view: w
 covers the sidebar and inspector. `.frame(minWidth:minHeight:)` comes after `.inspector` so the
 minimum covers the inspector; before it, the content minimum grew past the default window when
 the inspector opened. A selection change clears `selectedSong` and `selectedEra` so the Details
-panel cannot resolve a stale song against another tracker's era tree. `selectToken` makes the
+panel cannot resolve a stale song against another tracker's era tree. `MacUIState.selection` does
+that itself: an `onChange` of the window does not run while the window is closed, and ⌘1 works then.
+`selectToken` makes the
 latest selecting `open` win, so a queued earlier open finishing late does not steal the
 selection. A second ⌘R while the same URL is re-parsing is ignored to avoid queuing another
 full parse. A failed refresh writes its error to the loaded view model's `loadNotice`, because
@@ -990,9 +995,11 @@ shows phase progress only when `loadingURL` is its own tracker's, since a queued
 behind another tracker's load. `TrackerLoader` keeps one error per URL (`error(for:)`), because
 queued loads start and fail one after the other: with a single error the next load wiped it, and the
 pane spun with nothing running. The pane shows its own tracker's error, and Browse that of the last
-load it started (`browseURL`). `keepsBrowseError` drops it when the user leaves Browse with nothing
-loading; a load that fails while the user is elsewhere still shows its error on their return. The
-recent-plays shelf is `fixedSize` vertically: the lazy row would otherwise take the pane's slack.
+load it started (`browseChoice`). `keepsBrowseError` drops it when the user leaves Browse with
+nothing loading; a load that fails while the user is elsewhere still shows its error on their
+return. `open` ignores a second click on the tracker it is opening: a double-click loaded it twice,
+and only the second load opened it. The panel button has a high visibility priority, because an open
+search field takes the toolbar's space and can push the button into the overflow menu.
 
 ## MiniPlayerBar.swift::column-width — the bar never widens its column
 
@@ -1014,8 +1021,9 @@ the Settings window.
 
 ## MacSidebar.swift::remove — selection moves before the row goes
 
-`remove` sets the selection to Browse before forgetting the tracker: removing the row the split
-view is showing leaves the detail column pointed at a slug with no source URL.
+`MacUIState.remove` sets the selection to Browse before forgetting the tracker: removing the row the
+split view is showing leaves the detail column pointed at a slug with no source URL. The page of a
+tracker that fails to load offers the same step, so it lives in `MacUIState` and not in the sidebar.
 
 ## MacSongList.swift::clicks — taps, not a second gesture
 
@@ -1149,12 +1157,11 @@ element per song names its actions.
 
 ## BrowseArtistsView.swift::browse — states and refresh
 
-The list stays mounted (with its search field) and the no-results state overlays it when a query
-matches nothing. The view fills the pane: otherwise the enclosing detail column centres a
-content-sized block and the URL field floats mid-window. The search field uses the artist
-screen's placement because `.automatic` puts it in the bottom slot on iPhone. `.task` runs once
+This is the iPhone's sheet; the Mac has `MacBrowsePage`, and both share `BrowseViewModel`. The list
+stays mounted (with its search field) and the no-results state overlays it when a query matches
+nothing. The search field uses the artist screen's placement because `.automatic` puts it in the bottom slot on iPhone. `.task` runs once
 per process, so pull-to-refresh and Retry are how the list picks up feed changes or recovers
-from an error. The list is re-sorted locally (best first, then name) so the order survives a
+from an error. `BrowseViewModel` re-sorts the list (best first, then name) so the order survives a
 backend that does not. The library recommendation pass is not awaited: alias lookups take
 seconds and would hold the refresh spinner. Cancellation arrives as `URLError.cancelled`, not
 `CancellationError`, and a failed refresh keeps the list on screen. Denied and restricted
@@ -1592,3 +1599,38 @@ A tracker repeats its dates: 6,670 dated versions of the largest one hold far fe
 reading them took 1.9 s. The fixed formats come first when the text has no line break, and each
 distinct text is read once per launch, which takes 0.12 s. The cache grows with the distinct
 dates of the trackers opened since launch (about 22,000 in all saved trackers together).
+
+## MacPage.swift::margins — one edge for lists and scroll pages
+
+Every Mac page starts 20 points from the side (`Metrics.pageMargin`) and 14 from the top. A plain
+`List` adds 8 points at each side on its own and nothing at the top, and it ignores
+`contentMargins`, so its rows take 12 points through `listRowInsets`. Section headers ignore
+`listRowInsets` too: they get the same 12 points as padding. The 24-point minimum row height of the
+list can add space above a low row, which is why the header row carries the top margin itself.
+
+## MacBrowsePage.swift::one-scroll — the paste field scrolls with the tiles
+
+The paste field and the recent plays used to stay above a scrolling list and took half of a short
+window. Now the page is one scroll view. A search hides them and shows only its results, and each
+change of the search goes back to the top, because the offset of the long list lies past the end of
+a short result. Loading, a failed list and an empty search replace only the tiles, so a tracker can
+be pasted while the list is down. The search field belongs to the page and not to one of those
+states: attached to the list, it was missing while the list loaded or failed. A row of tiles is aligned at
+its top, since names take one or two lines.
+
+## MacLoadStrip.swift::always-in-view — progress and errors stay at the top
+
+A tile can be clicked far down the page, where a message above the first tile is out of sight. The
+strip is a `safeAreaInset`, so it stays in view and pushes the page down instead of covering it. It
+names the tracker because the message no longer sits beside what was clicked, but progress gets a
+name only if the running load is the chosen one: a queued tracker waits behind another one's
+progress. The strip sits in a `VStack` in `MacBrowsePage`: on macOS 27 a `safeAreaInset` whose
+content is an `EmptyView` drops the whole page.
+
+## MacPicture.swift::ink — layout tests read drawn pixels
+
+`accessibilityChildren()` is empty in a test window, so the Mac layout tests draw the page and look
+for the first pixel that differs from the background. The sum of the three colour differences must
+reach 21: the shadow of a cover stays below that and the fill of a card above it. A 1-point border is
+centred on its edge, so its ink starts half a point outside the view, and tests allow that half point.
+`picture()` waits for three equal drawings, because covers and lists arrive over several frames.
