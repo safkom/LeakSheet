@@ -150,6 +150,74 @@ struct MacLayoutTests: SectionSearchFixture {
         #expect(tops[0] != nil && tops[0] == tops[1])
     }
 
+    private func rootWindow(showing selection: MacSelection, width: CGFloat = 1180) -> NSWindow {
+        MacUIState.shared.selection = selection
+        let host = NSHostingController(
+            rootView: MacRootView()
+                .environment(RecentTrackersManager.shared)
+                .environment(PlayerViewModel.shared)
+                .environment(FavouritesManager.shared)
+        )
+        host.sceneBridgingOptions = .all
+        let window = NSWindow(
+            contentRect: CGRect(x: -4000, y: -4000, width: width, height: 760),
+            styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentViewController = host
+        window.setContentSize(CGSize(width: width, height: 760))
+        window.orderFrontRegardless()
+        return window
+    }
+
+    private func visibleButtons(of window: NSWindow) -> [String] {
+        (window.toolbar?.items ?? []).filter(\.isVisible).map(\.label).filter { !$0.isEmpty }
+    }
+
+    @Test(arguments: [(1180, false), (900, false), (900, true)] as [(CGFloat, Bool)])
+    func `the panel button is the last one and stays when the search opens`(width: CGFloat, panel: Bool) async throws {
+        let artist = starredTracker
+        let state = MacUIState.shared
+        state.store(LoadedTracker(artist: artist, viewModel: ArtistViewModel(artist: artist)))
+        state.showInspector = panel
+        let window = rootWindow(showing: .tracker(slug: artist.slug), width: width)
+        defer {
+            window.close()
+            state.showInspector = false
+            state.forget(slug: artist.slug)
+        }
+        let button = panel ? "Hide Panel" : "Show Panel"
+        let expected = ["Hide Sidebar", "More", button, "Search"]
+        #expect(await AudioFixture.waitUntil(.seconds(5)) { visibleButtons(of: window) == expected }, "\(visibleButtons(of: window))")
+
+        state.focusSearchToken += 1
+        #expect(await AudioFixture.waitUntil(.seconds(5)) { window.firstResponder is NSTextView })
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(visibleButtons(of: window) == expected, "\(visibleButtons(of: window))")
+
+        state.selection = .favourites
+        #expect(await AudioFixture.waitUntil(.seconds(5)) {
+            visibleButtons(of: window) == ["Hide Sidebar", "Smart Shuffle", button]
+        }, "\(visibleButtons(of: window))")
+    }
+
+    @Test func `the message for no favourites is in the middle`() async throws {
+        let stored = FavouritesManager.shared.entries
+        FavouritesManager.shared.entries = []
+        let window = rootWindow(showing: .favourites)
+        defer {
+            window.close()
+            FavouritesManager.shared.entries = stored
+        }
+        let page = CGRect(x: 300, y: 80, width: 800, height: 600)
+        var top: CGFloat?
+        for _ in 0..<40 where top == nil {
+            try await Task.sleep(for: .milliseconds(50))
+            top = try MacPicture(of: #require(window.contentView)).firstInk(in: page)?.y
+        }
+        #expect(try #require(top) > 200)
+    }
+
     @Test func `Favourites starts at the same edge`() async throws {
         let stored = FavouritesManager.shared.entries
         defer { FavouritesManager.shared.entries = stored }

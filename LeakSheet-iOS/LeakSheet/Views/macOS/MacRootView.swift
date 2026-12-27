@@ -26,8 +26,11 @@ struct MacRootView: View {
             MacSidebar(selection: $uiState.selection)
         } detail: {
             GeometryReader { proxy in
-                detail
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                ZStack {
+                    detail
+                    panelButton
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             }
             .safeAreaBar(edge: .bottom) {
                 MiniPlayerBar()
@@ -42,13 +45,6 @@ struct MacRootView: View {
                 .environment(FavouritesManager.shared)
                 .environment(vmForInspector)
                 .inspectorColumnWidth(min: 280, ideal: 340, max: 460)
-                .toolbar {
-                    ToolbarSpacer(.flexible)
-                    ToolbarItem(placement: .primaryAction) {
-                        MacPanelButton().environment(PlayerViewModel.shared)
-                    }
-                    .visibilityPriority(.high)
-                }
         }
         .frame(minWidth: 900, minHeight: 620)
         .onChange(of: uiState.pastedURL) { _, pasted in
@@ -93,6 +89,16 @@ struct MacRootView: View {
     }
 
     // MARK: - Detail column
+
+    private var panelButton: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .toolbar {
+                ToolbarItem {
+                    MacPanelButton().environment(PlayerViewModel.shared)
+                }
+            }
+    }
 
     @ViewBuilder
     private var detail: some View {

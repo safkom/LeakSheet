@@ -960,18 +960,19 @@ screen owns the search field's focus state.
 
 ## MacArtistView.swift::header-and-identity — layout and identity choices
 
-The filter chips use `FlowLayout`, not a horizontal scroller: a Mac shows no scroll affordance
-on an indicator-less strip, so chips past the fold would be invisible. The section menu's label
-is one `Label` with the chevron inside its text: a separate image becomes a second menu button
-for VoiceOver. The header sits inside the scrolling list so it does not take the top part of
-a short window. The filter chips are its first row on every page, so a click on a filter does not
-move the chips away from the pointer; the era header, notices and numbers follow them. "All Eras" is
-a toolbar item of its own beside the title: in one group with the menus it sat at the far right. The era-playback hook is keyed on the view model's identity, not the slug, since
-⌘R replaces the parsed tracker in place under the same slug. The era header reads the tracker
-(`artist.eras`, `eraStatsByName`), not the filtered eras: a filter that leaves nothing in the era
-would take its cover, name and text away.
-`MacArtistView+Content` re-ids the list per page and era so selection starts fresh, and clears
-`selectedSong` itself because the new list starts unselected without reporting it.
+The filter chips use `FlowLayout`, not a horizontal scroller: a Mac shows no scroll affordance on an
+indicator-less strip, so chips past the fold would be invisible. The section menu's label is one
+`Label` with the chevron inside its text: a separate image becomes a second menu button for
+VoiceOver. The header sits inside the scrolling list so it does not take the top part of a short
+window. The filter chips are its first row on every page, so a click on a filter does not move the
+chips away from the pointer; the era header, notices and numbers follow them. "All Eras" is a
+toolbar item of its own beside the title: in one group with the menus it sat at the far right. The
+era-playback hook is keyed on the view model's identity, not the slug, since ⌘R replaces the parsed
+tracker in place under the same slug. The era header reads the tracker (`artist.eras`,
+`eraStatsByName`), not the filtered eras: a filter that leaves nothing in the era would take its
+cover, name and text away. `MacArtistView+Content` re-ids the list per page and era so selection
+starts fresh, and clears `selectedSong` itself because the new list starts unselected without
+reporting it.
 
 ## MacEraGrid.swift::empty-state — every emptying chip is listed
 
@@ -998,8 +999,12 @@ The pane shows its own tracker's error, and Browse that of the last load it star
 (`browseChoice`). `keepsBrowseError` drops it when the user leaves Browse with nothing loading; a
 load that fails while the user is elsewhere still shows its error on their return. A tracker that
 already loads is not queued again: a double-click loaded it twice, and going back to it after
-another click waited for the second load. The panel button has a high visibility priority, because
-an open search field takes the toolbar's space and can push the button into the overflow menu.
+another click waited for the second load. The panel button is a toolbar item of the detail column,
+on a clear view listed after the page. In the inspector's toolbar it shared a narrow section with
+the search field: opening the search pushed the button into the overflow menu although the window had
+room, and a high visibility priority did not change that. As a `.toolbar` on the column itself it
+came before the page's own buttons, because SwiftUI lists a parent's items first. The clear view fills
+the column, so a page smaller than it, such as Favourites without songs, stands in the middle.
 
 ## MiniPlayerBar.swift::column-width — the bar never widens its column
 
