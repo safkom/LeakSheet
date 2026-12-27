@@ -1464,6 +1464,10 @@ live API about each file, and its "deleted" answer emptied the player in the nex
 test takes longer. With 8 seconds a song that started late on an overloaded runner failed the test, although
 the player's own limit is 15 seconds. The time limit of one minute still ends a test that hangs.
 
+A test that needs an answer to arrive while a song plays sends it itself, through `answerAfter:` of
+`AudioFixture.engine()`. It used to come after 400 milliseconds. On a slow runner the song was not ready by
+then, so the player rightly stopped it as a zip, and no wait was long enough for it to play.
+
 ## SongFilter.swift::remembered — what the app remembers about filters
 
 Only the four chips are stored. Worst Of, Grails & Wanted and Hide Snippets are for one visit:
