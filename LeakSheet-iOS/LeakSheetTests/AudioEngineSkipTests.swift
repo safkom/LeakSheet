@@ -54,7 +54,7 @@ struct AudioEngineSkipTests {
     @Test func `a pause during the check holds after the skip`() async throws {
         let files = try AudioFixture()
         let list = [try files.zip("a"), try files.zip("b"), try files.song("song")]
-        let engine = files.engine(zips: ["a", "b"], answerAfter: .milliseconds(50))
+        let engine = files.engine(zips: ["a", "b"], answerAfter: { try await Task.sleep(for: .milliseconds(50)) })
         engine.playInList(list.map(AudioFixture.item), startAt: 0, skipping: true)
         engine.pause()
         #expect(await AudioFixture.waitUntil { engine.currentTrack?.name == "song" })
@@ -69,11 +69,12 @@ struct AudioEngineSkipTests {
 
     @Test func `a song that already plays is not stopped by its type`() async throws {
         let files = try AudioFixture()
-        let engine = files.engine(zips: ["song"], answerAfter: .milliseconds(400))
+        let (songPlays, answer) = AsyncStream.makeStream(of: Void.self)
+        let engine = files.engine(zips: ["song"], answerAfter: { for await _ in songPlays {} })
         engine.playInList([AudioFixture.item(try files.song("song"))], startAt: 0, skipping: true)
         #expect(await AudioFixture.waitUntil { engine.isPlaying })
-        _ = await engine.inspector.verdict(for: "https://pillows.su/f/song")
-        try await Task.sleep(for: .milliseconds(100))
+        answer.finish()
+        await engine.fileCheckTask?.value
         #expect(engine.isPlaying && engine.error.isEmpty)
         engine.stopTrack()
     }

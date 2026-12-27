@@ -30,13 +30,14 @@ struct AudioFixture {
     }
 
     func engine(
-        zips: Set<String> = [], gone: Set<String> = [], answerAfter delay: Duration = .zero,
+        zips: Set<String> = [], gone: Set<String> = [],
+        answerAfter wait: @escaping () async throws -> Void = {},
         savesData: @escaping () -> Bool = { false }
     ) -> AudioEngine {
         AudioEngine(
             inspector: FileInspector { link in
                 let name = Self.name(link)
-                try await Task.sleep(for: delay)
+                try await wait()
                 if gone.contains(name) { throw APIError.httpError(status: 410, message: "Gone") }
                 let fields = zips.contains(name)
                     ? ["media_kind": "not_media", "mime_type": "application/zip"] : ["media_kind": "audio"]
